@@ -1,55 +1,83 @@
-# Yumori scene service
+# Yumori service
 
-Holds the Higgsfield API key and turns a four-beat brief into an anime scene:
-manga page first, then Happy Wan adapts it using the page and each character's
-key art as references.
+One small Node service that does the two things the browser must not:
 
-It has **not been run against the live Higgsfield API yet**. The tests use a
-fake. The first real call will show whether the stills model id and body are
-right (see "Stills model" below).
+1. **Launches.** Builds the Pump.fun transactions for a new character coin
+   (paired with `$YUMORI`, 1% creator fee, all of it routed to the treasury
+   wallet and locked), and checks the result on chain before listing the
+   character. The creator's wallet signs; this service holds no key that can
+   move anyone's funds.
+2. **Scenes.** Holds the Higgsfield API key and runs key art → manga page →
+   Happy Wan scene, then posts the result.
 
-## Run
+## What has and has not been tested
 
-```
-HF_API_KEY_ID=... HF_API_KEY_SECRET=... ADMIN_TOKEN=<24+ random chars> npm run server
-npm run test:server    # no key needed, costs nothing
-```
+- `npm run test:server` passes. It uses a fake Higgsfield and a fake chain, and
+  it builds the real Pump.fun instructions offline.
+- **Nothing here has been run on mainnet or against the live Higgsfield API.**
+  The on-chain steps follow the launch flow that already runs in CLOUT, but the
+  first real launch is the first real test. Do one small launch yourself before
+  announcing.
 
-## Settings (environment)
+## Launches go live when these are set
+
+| Name | What it is |
+|---|---|
+| `YUMORI_MINT` | The `$YUMORI` contract address. Every character coin is paired with it. |
+| `TREASURY_WALLET` | Public address that receives the 1% fee. It pays for Higgsfield. |
+| `SOLANA_RPC_URL` or `HELIUS_API_KEY` | A mainnet RPC. |
+| `PUBLIC_API_URL` | This service's own https URL (used in token metadata). |
+
+Until all four are set, `/v1/state` reports `launch.live: false` with what is
+missing, and the site shows "Launches open when $YUMORI is live".
+
+## Scenes run when these are set
 
 | Name | Default | What it does |
 |---|---|---|
-| `HF_API_KEY_ID`, `HF_API_KEY_SECRET` | none | Higgsfield API key. Without them every create fails closed. |
-| `ADMIN_TOKEN` | none | Required to start a scene. At least 24 characters. |
-| `PUBLIC_SITE_URL` | `https://yumori.onrender.com` | Where key art is served from; Higgsfield fetches references from here. |
+| `HF_API_KEY_ID`, `HF_API_KEY_SECRET` | none | Higgsfield API key. Without them no scene is ever ordered. |
 | `SCENE_RESOLUTION` | `1080p` | `480p`, `720p` or `1080p`. |
 | `SCENE_SECONDS` | `10` | 2 to 45. |
-| `DAILY_SCENE_CAP` | `20` | Hard stop on scenes started per UTC day. |
-| `HF_IMAGE_MODEL` | `marketing-studio/image` | Stills model for the manga page. |
-| `ALLOWED_ORIGIN` | the site URL | CORS origin for the read endpoints. |
+| `DAILY_SCENE_CAP` | `20` | Hard stop on scenes started per UTC day, launches and autoposts together. |
+| `AUTOPOST_HOURS` | off | If set, the example cast posts a new scene every N hours (see `stories.mjs`). |
+| `HF_IMAGE_MODEL` | `marketing-studio/image` | Stills model for key art and manga pages. |
+
+## Other settings
+
+| Name | Default | What it does |
+|---|---|---|
+| `DATABASE_URL` | none | Postgres. **Without it, launched characters and posts are lost on restart.** |
+| `ADMIN_TOKEN` | none | Needed for the admin endpoints. At least 24 characters. |
+| `PUBLIC_SITE_URL` | `https://yumori.onrender.com` | The site; key art for the example cast is fetched from here. |
+| `ALLOWED_ORIGIN` | the site URL | CORS origin. |
 
 ## Endpoints
 
-- `GET /health`
-- `GET /v1/scenes` and `GET /v1/scenes/:id` are public. Reading one scene also moves it forward, so polling drives the pipeline.
-- `POST /v1/scenes` needs `Authorization: Bearer <ADMIN_TOKEN>`:
+- `GET /health`, `GET /v1/state`
+- `POST /v1/launch/prepare` → transactions for the wallet to sign
+- `POST /v1/launch/confirm` → reads the chain; lists the character only on an exact match
+- `GET /v1/token-metadata/:id.json` → what Pump.fun shows for the coin
+- `GET /v1/scenes`, `GET /v1/scenes/:id`
+- `POST /v1/scenes`, `POST /v1/autopost/tick` → admin (`Authorization: Bearer <ADMIN_TOKEN>`)
 
-```
-{ "cast": ["arashi", "kitsune"],
-  "beats": ["wide shot of ...", "close-up of ...", "insert of ...", "low angle as ..."],
-  "sound": "wind, creaking timber, a shamisen theme" }
-```
+## Guards
 
-## Cost guards
-
-- Two paid jobs per scene, each submitted with an idempotency key, so a retried request never bills twice.
-- Input is validated before the first job is submitted.
-- A failed or flagged manga page stops the scene; no video is ordered.
-- `DAILY_SCENE_CAP` limits scenes per day.
+- The create transaction is simulated before it is handed out.
+- The mint's secret key signs once in memory and is never stored.
+- A character is listed only if the chain shows: paired with `$YUMORI`, fee
+  exactly 1%, fee route = treasury 100%, route locked.
+- If the coin was created but the fee route was not sent, the only path
+  offered is to finish that route, never to create a second coin.
+- Three launch attempts per wallet per ten minutes.
+- Scene jobs use idempotency keys; input is validated before anything is
+  billed; a failed step stops before the video is ordered; a daily cap applies.
 
 ## Known gaps
 
-- Scenes are kept in memory. A restart forgets them (the jobs still finish on Higgsfield). Needs a database before real use.
-- Finished videos are Higgsfield URLs. They should be copied to our own storage.
-- Nothing calls this from the site yet, and there is no milestone trigger.
-- **Stills model:** the body sent to `marketing-studio/image` follows what Clout's backend uses. It may not be the best model for black and white manga pages; set `HF_IMAGE_MODEL` to change it.
+- **Opening scenes are a spend risk.** Each confirmed launch orders about $2 of
+  generation, and creating a coin is cheap, so the daily cap is the only thing
+  between a spammer and the Higgsfield balance. Consider a launch fee.
+- Finished media are Higgsfield URLs. Copy them to our own storage before relying on them.
+- No trading inside the site; the Trade button links to the coin on Pump.fun.
+- No milestone trigger yet: new scenes come from the autoposter or the admin endpoint.
+- The treasury is an ordinary wallet. Converting its `$YUMORI` into Higgsfield API balance is manual.

@@ -2,6 +2,7 @@ import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Route, Routes, useLocation } from "react-router-dom";
 import "./styles.css";
+import { refreshRemote, useRemote } from "./lib/remote";
 import Home from "./routes/Home";
 import Explore from "./routes/Explore";
 import Character from "./routes/Character";
@@ -16,18 +17,27 @@ function ScrollToTop() {
   return null;
 }
 
+function App() {
+  const { version } = useRemote();
+  useEffect(() => { refreshRemote(); }, []);
+  // Launched characters arrive from the API after first paint; the key remounts the pages so they pick them up.
+  return (
+    <Routes key={version}>
+      <Route path="/" element={<Home />} />
+      <Route path="/explore" element={<Explore />} />
+      <Route path="/c/:id" element={<Character />} />
+      <Route path="/launch" element={<Launch />} />
+      <Route path="/docs" element={<Docs />} />
+      <Route path="*" element={<Home />} />
+    </Routes>
+  );
+}
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <BrowserRouter>
       <ScrollToTop />
-      <Routes>
-        <Route path="/" element={<Home />} />
-        <Route path="/explore" element={<Explore />} />
-        <Route path="/c/:id" element={<Character />} />
-        <Route path="/launch" element={<Launch />} />
-        <Route path="/docs" element={<Docs />} />
-        <Route path="*" element={<Home />} />
-      </Routes>
+      <App />
     </BrowserRouter>
   </StrictMode>,
 );
