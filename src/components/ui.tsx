@@ -168,6 +168,8 @@ const nav = [
   { to: "/docs", icon: "doc", en: "Docs", jp: "資料" },
 ] as const;
 
+const X_URL = "https://x.com/YumoriStudios";
+
 export function Shell({ children, rail, wide }: { children: ReactNode; rail?: ReactNode; wide?: boolean }) {
   return (
     <div className={`shell${wide ? " wide" : ""}`}>
@@ -179,6 +181,9 @@ export function Shell({ children, rail, wide }: { children: ReactNode; rail?: Re
               <Icon name={n.icon} /><span>{n.en}</span><span className="jp">{n.jp}</span>
             </NavLink>
           ))}
+          <a href={X_URL} target="_blank" rel="noreferrer" className="nav-item nav-x">
+            <span className="x-mark" aria-hidden="true">X</span><span>@YumoriStudios</span><span className="jp">↗</span>
+          </a>
         </nav>
         <Link to="/launch" className="btn" style={{ marginTop: 24 }}><Icon name="plus" size={16} />Create character</Link>
         <div className="side-foot">
@@ -190,7 +195,7 @@ export function Shell({ children, rail, wide }: { children: ReactNode; rail?: Re
       <main className="canvas">
         <div className="mobile-brand"><Link to="/"><Logo /></Link></div>
         {children}
-        <div className="mobile-foot"><PoweredBy /></div>
+        <div className="mobile-foot"><a href={X_URL} target="_blank" rel="noreferrer" className="nav-item nav-x"><span className="x-mark" aria-hidden="true">X</span><span>@YumoriStudios</span></a><PoweredBy /></div>
       </main>
       {rail && <aside className="rail">{rail}</aside>}
       <nav className="mobile-nav" aria-label="Mobile navigation">

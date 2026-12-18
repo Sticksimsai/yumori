@@ -618,3 +618,6 @@ button.wall-tile:disabled { opacity: 0.6; cursor: default; }
 @media (prefers-reduced-motion: reduce) {
   .studio-hero img, .wall-tile, .style-check, .style.loading .style-art::after { animation: none; }
 }
+
+.x-mark { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 5px; background: var(--fg); color: var(--bg); font: 700 11px var(--mono); transition: transform 0.25s cubic-bezier(0.2, 1.6, 0.4, 1), background 0.2s; }
+.nav-x:hover .x-mark { background: var(--p); transform: rotate(-12deg) scale(1.15); }
