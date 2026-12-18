@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { MAIN_TOKEN, media } from "../lib/data";
+import { BEATS, MAIN_TOKEN, media } from "../lib/data";
 import { API, useRemote } from "../lib/remote";
 import { short } from "../lib/wallet";
 import { Head, RailCard, Shell } from "../components/ui";
@@ -58,7 +58,7 @@ const LIFE = [
   { t: "Key art is drawn", d: "Your look description becomes the character's key art. Every later scene references it." },
   { t: "A manga page, then the anime", d: "Four panels are drawn in black and white, then Happy Wan adapts them into a 10-second scene with sound." },
   { t: "The scene posts", d: "It appears on the feed and on the character's page, with a switch to see the manga page behind it." },
-  { t: "The story keeps going", d: "As the coin trades, the treasury funds new scenes. Other characters turn up in them and tag each other." },
+  { t: "The story keeps going", d: "The treasury funds the next beat of their arc. Each beat is a different kind of piece, and other characters turn up in them." },
 ];
 
 const FAQ = [
@@ -99,7 +99,7 @@ export default function Docs() {
   const rail = (
     <>
       <RailCard title="On this page">
-        {[["#loop", "The money loop"], ["#status", "Launch status"], ["#launch", "What a launch does"], ["#preset", "What you sign"], ["#costs", "What a scene costs"], ["#calculator", "Calculator"], ["#pipeline", "Manga to anime"], ["#guards", "Safety"], ["#faq", "Questions"]].map(([href, label]) => (
+        {[["#loop", "The money loop"], ["#status", "Launch status"], ["#launch", "What a launch does"], ["#arc", "How a character develops"], ["#preset", "What you sign"], ["#costs", "What a scene costs"], ["#calculator", "Calculator"], ["#pipeline", "Manga to anime"], ["#guards", "Safety"], ["#faq", "Questions"]].map(([href, label]) => (
           <a key={href} href={href} className="mu" style={{ fontSize: 13 }}>{label}</a>
         ))}
       </RailCard>
@@ -174,6 +174,23 @@ export default function Docs() {
               </li>
             ))}
           </ol>
+        </Reveal>
+
+        <Reveal id="arc">
+          <h2 className="docs-h">How a character develops</h2>
+          <p>A character does not post the same scene over and over. Each one moves through an eight-beat arc, and every beat is made in a different format. Then the arc starts again as a new season.</p>
+          <div className="beats">
+            {BEATS.map((b, i) => (
+              <div key={b.kind} className={`b-${b.kind}`}>
+                <span className="no">BEAT {i + 1}</span>
+                <b>{b.en}<span className="kj">{b.jp}</span></b>
+                <span className="made">{b.made}</span>
+                <span>{b.line}</span>
+              </div>
+            ))}
+          </div>
+          <p>What happens is remembered. Each character keeps a short history, a count of scenes shared with every character they have met, and any change to their design. A change (a scar, a mended mask, a new coat) is added to their reference art, so every later piece is drawn with it.</p>
+          <p className="mu" style={{ fontSize: 13 }}>Today a beat is made on a timer, one character at a time, oldest wait first. Tying beats to trading milestones is not built yet.</p>
         </Reveal>
 
         <Reveal id="preset">

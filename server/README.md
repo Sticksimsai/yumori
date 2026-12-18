@@ -7,8 +7,12 @@ One small Node service that does the two things the browser must not:
    wallet and locked), and checks the result on chain before listing the
    character. The creator's wallet signs; this service holds no key that can
    move anyone's funds.
-2. **Scenes.** Holds the Higgsfield API key and runs key art → manga page →
-   Happy Wan scene, then posts the result.
+2. **Story.** Holds the Higgsfield API key and develops each character
+   through an eight-beat arc (`story.mjs`). Every beat is a different kind of
+   piece: an action scene, a still, a two-hander with another character, a
+   sepia flashback, a manga page with no video, a daylight montage, a change
+   to their design that later pieces are drawn with, and a long-take finale.
+   The pipeline (`pipeline.mjs`) makes scenes, stills and manga pages.
 
 ## What has and has not been tested
 
@@ -38,10 +42,12 @@ missing, and the site shows "Launches open when $YUMORI is live".
 | `HF_API_KEY_ID`, `HF_API_KEY_SECRET` | none | Higgsfield API key. Without them no scene is ever ordered. |
 | `SCENE_RESOLUTION` | `1080p` | `480p`, `720p` or `1080p`. |
 | `SCENE_SECONDS` | `10` | 2 to 45. |
-| `DAILY_SCENE_CAP` | `20` | Hard stop on scenes started per UTC day, launches and autoposts together. |
+| `DAILY_SCENE_CAP` | `20` | Hard stop on pieces (scenes, stills, pages) started per UTC day. |
 | `DAILY_PREVIEW_CAP` | `40` | Launch-studio preview rounds per UTC day. One round is three stills. |
 | `PREVIEWS_PER_HOUR` | `3` | Preview rounds one visitor (by IP) may start per hour. |
-| `AUTOPOST_HOURS` | off | If set, the example cast posts a new scene every N hours (see `stories.mjs`). |
+| `STORY_HOURS` | off | If set, every N hours one character's story moves on by one beat: whoever has waited longest, launched characters before the example cast. (`AUTOPOST_HOURS` still works.) |
+| `ANTHROPIC_API_KEY` | none | Optional. With it, each beat is written for that character from their sheet and history; without it, built-in templates are used. |
+| `STORY_MODEL` | `claude-haiku-5-5` | Model used for that writing. |
 | `HF_IMAGE_MODEL` | `marketing-studio/image` | Stills model for key art and manga pages. |
 
 ## Other settings
@@ -61,7 +67,8 @@ missing, and the site shows "Launches open when $YUMORI is live".
 - `POST /v1/launch/confirm` → reads the chain; lists the character only on an exact match
 - `GET /v1/token-metadata/:id.json` → what Pump.fun shows for the coin
 - `GET /v1/scenes`, `GET /v1/scenes/:id`
-- `POST /v1/scenes`, `POST /v1/autopost/tick` → admin (`Authorization: Bearer <ADMIN_TOKEN>`)
+- `POST /v1/scenes` → admin: order one piece by hand
+- `POST /v1/story/tick` `{ id? }` → admin: move one character's story on now (`Authorization: Bearer <ADMIN_TOKEN>`)
 
 ## Guards
 
@@ -85,5 +92,7 @@ missing, and the site shows "Launches open when $YUMORI is live".
   between a spammer and the Higgsfield balance. Consider a launch fee.
 - Finished media are Higgsfield URLs. Copy them to our own storage before relying on them.
 - No trading inside the site; the Trade button links to the coin on Pump.fun.
-- No milestone trigger yet: new scenes come from the autoposter or the admin endpoint.
+- No milestone trigger yet: beats come from the timer or the admin endpoint, not from trading.
+- Without `ANTHROPIC_API_KEY`, two characters at the same beat get similar episodes with their own names and worlds filled in.
+- A piece that has not finished after an hour is marked failed. A beat that fails twice is skipped.
 - The treasury is an ordinary wallet. Converting its `$YUMORI` into Higgsfield API balance is manual.

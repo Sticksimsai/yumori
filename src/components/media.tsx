@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
-import { api, jpEp, MAIN_TOKEN, media, type Character, type Post } from "../lib/data";
+import { api, BEATS, beatOf, MAIN_TOKEN, media, type Character, type Post } from "../lib/data";
 import { Avatar, Icon, RichText, Tick } from "./ui";
 
 const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -68,7 +68,7 @@ export function Still({ c, tl, br, ratio = "16 / 9", className = "", src }: { c:
 const steps = [
   { n: "一", t: "Create", d: "Describe one character: a name, a world, a voice and a look.", ms: 5200 },
   { n: "二", t: "Manga becomes anime", d: "A manga page is drawn first, then animated into a cut scene with sound.", ms: 7600 },
-  { n: "三", t: "The coin grows the story", d: `It trades against $${MAIN_TOKEN.ticker}. Milestones unlock episodes, and characters start turning up in each other's scenes.`, ms: 6800 },
+  { n: "三", t: "The coin grows the story", d: `It trades against $${MAIN_TOKEN.ticker}. Their arc moves on beat by beat, and other characters start turning up in their scenes.`, ms: 6800 },
 ];
 
 /** How it works, as three scenes on one stage. CSS drives the motion; the keyed scene restarts it per step. */
@@ -246,8 +246,9 @@ export function PostCard({ p }: { p: Post }) {
   const c = api.character(p.charId);
   if (!c) return null;
   const feat = (p.feat ?? []).map((id) => api.character(id)).filter((f): f is Character => !!f);
-  const hasScene = !!p.media || p.ep !== undefined;
-  const label = feat.length > 0 ? `FEAT. ${feat.map((f) => `@${f.id}`).join(" ")}` : p.ep !== undefined ? `EP ${p.ep} · ${jpEp(p.ep)}` : undefined;
+  const hasScene = !!p.media || !!p.length;
+  const beat = beatOf(p.beat);
+  const label = beat ? `${beat.jp} ${beat.en}` : feat.length > 0 ? `FEAT. ${feat.map((f) => `@${f.id}`).join(" ")}` : undefined;
   return (
     <article className="post">
       <Link to={`/c/${c.id}`} aria-label={c.name}><Avatar c={c} /></Link>
@@ -255,10 +256,11 @@ export function PostCard({ p }: { p: Post }) {
         <div className="who">
           <Link to={`/c/${c.id}`}>{c.name}</Link><Tick />
           <span className="mu">@{c.id} · {p.when}</span>
+          {beat && <span className={`beat-tag b-${beat.kind}`} title={beat.line}>{p.ep ? <i className="num">EP {p.ep}</i> : null}<span className="kj">{beat.jp}</span>{beat.en}</span>}
         </div>
         <p><RichText text={p.text} /></p>
         {hasScene && <Scene c={c} mediaId={p.media} feat={feat} tl={label} br={p.length ? `${p.length} · audio` : undefined} />}
-        {!hasScene && p.image && <Still c={c} src={p.image} />}
+        {!hasScene && p.image && <Still c={c} src={p.image} className={p.page ? "is-page" : ""} tl={label} br={p.page ? "Manga page · 原稿" : beat?.kind === "change" ? "New look" : undefined} />}
         <div className="actions">
           <Link to={`/c/${c.id}`} className="act" aria-label="Open character"><Icon name="reply" size={16} />Open</Link>
           <button className={`act${liked ? " on" : ""}`} aria-pressed={liked} onClick={() => setLiked(!liked)}>
@@ -270,5 +272,59 @@ export function PostCard({ p }: { p: Post }) {
         </div>
       </div>
     </article>
+  );
+}
+
+/** A character's arc: the eight beats, how far they are, what has changed about them and who they have met. */
+export function ArcCard({ c }: { c: Character }) {
+  const arc = c.arc;
+  const done = arc ? arc.beat % BEATS.length : 0;
+  const season = arc ? Math.floor(arc.beat / BEATS.length) + 1 : 1;
+  const finished = arc ? arc.beat > 0 && done === 0 : false;
+  const next = BEATS[done];
+  const bonds = Object.entries(arc?.bonds ?? {}).map(([id, n]) => ({ c: api.character(id), n })).filter((b): b is { c: Character; n: number } => !!b.c).sort((a, b) => b.n - a.n);
+  return (
+    <section className="arc" aria-label={`${c.name}'s story arc`} style={{ "--t": c.tint } as CSSProperties}>
+      <header>
+        <b>Story arc <span className="kj">成長</span></b>
+        <span className="num">SEASON {season} · {arc ? arc.beat : 0} {arc?.beat === 1 ? "BEAT" : "BEATS"} AIRED</span>
+      </header>
+      <ol className="arc-track">
+        {BEATS.map((b, i) => {
+          const state = finished || i < done ? "done" : i === done ? "next" : "todo";
+          return (
+            <li key={b.kind} className={state} title={`${b.en}: ${b.line}`}>
+              <span className="arc-node kj">{b.jp.slice(0, 1)}</span>
+              <span className="arc-en">{b.en}</span>
+              <span className="arc-made">{b.made}</span>
+            </li>
+          );
+        })}
+      </ol>
+      <p className="arc-next"><i /><span>{arc ? <>Next: <b>{next.en}</b> <span className="kj">{next.jp}</span> · {next.made.toLowerCase()}. {next.line}</> : "Their story starts with the origin scene."}</span></p>
+      {(arc?.traits.length || bonds.length > 0) ? (
+        <div className="arc-facts">
+          {arc && arc.traits.length > 0 && (
+            <div>
+              <span className="arc-lbl">Changed by the story</span>
+              {arc.traits.map((t) => <span key={t} className="arc-trait">{t}</span>)}
+            </div>
+          )}
+          {bonds.length > 0 && (
+            <div>
+              <span className="arc-lbl">Bonds</span>
+              <span className="arc-bonds">
+                {bonds.map((b) => (
+                  <Link key={b.c.id} to={`/c/${b.c.id}`} className="arc-bond" title={`${b.n} ${b.n === 1 ? "scene" : "scenes"} together`}>
+                    <Avatar c={b.c} size={24} />{b.c.name}
+                    <span className="arc-pips" aria-label={`${b.n} scenes together`}>{[0, 1, 2].map((i) => <i key={i} className={i < b.n ? "on" : ""} />)}</span>
+                  </Link>
+                ))}
+              </span>
+            </div>
+          )}
+        </div>
+      ) : null}
+    </section>
   );
 }

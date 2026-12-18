@@ -1,15 +1,14 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { api, jpEp, MAIN_TOKEN, media } from "../lib/data";
+import { api, beatOf, MAIN_TOKEN, media } from "../lib/data";
 import { short } from "../lib/wallet";
 import { Avatar, Head, RailCard, Sample, Shell, Tick, Tile } from "../components/ui";
-import { PostCard, Scene, Still } from "../components/media";
+import { ArcCard, PostCard, Scene, Still } from "../components/media";
 
 export default function Character() {
   const { id = "" } = useParams();
   const c = api.character(id);
-  const aired = c?.episodes.filter((e) => e.status === "aired") ?? [];
-  const [tab, setTab] = useState<"episodes" | "posts">(aired.length > 0 ? "episodes" : "posts");
+  const [tab, setTab] = useState<"episodes" | "posts">("episodes");
   const [following, setFollowing] = useState(false);
 
   if (!c) {
@@ -24,6 +23,10 @@ export default function Character() {
   }
   const posts = api.postsFor(c.id);
   const hasArt = !!media(c.id).poster;
+  const log = [...(c.arc?.log ?? [])].reverse();
+  // The newest piece of theirs that is a video, and the still or page posted for each beat.
+  const latest = api.posts().find((p) => p.charId === c.id && (p.media || p.length));
+  const pieceFor = (ep: number) => api.posts().find((p) => p.charId === c.id && p.ep === ep);
 
   const rail = (
     <>
@@ -40,7 +43,7 @@ export default function Character() {
         </RailCard>
       )}
       <RailCard title="Scene engine">
-        <p>Happy Wan on Higgsfield. Every scene is drawn from this character's key art, so {c.name} looks the same in any world.</p>
+        <p>Happy Wan on Higgsfield. Every piece is drawn from this character's key art, plus anything their story has changed, so {c.name} stays on model in any world.</p>
       </RailCard>
     </>
   );
@@ -48,7 +51,7 @@ export default function Character() {
   return (
     <Shell rail={rail}>
       <Head title={c.name} back><span className="mu" style={{ fontSize: 11 }}>{posts.length} {posts.length === 1 ? "post" : "posts"}</span></Head>
-      {hasArt ? <Still c={c} ratio="3 / 1" className="banner" /> : <Tile glyph={c.kanji} tint={c.tint} ratio="3 / 1" size={72} className="banner" />}
+      {hasArt ? <Still c={c} src={c.arc?.look} ratio="3 / 1" className="banner" /> : <Tile glyph={c.kanji} tint={c.tint} ratio="3 / 1" size={72} className="banner" />}
       <div className="profile">
         <div className="top">
           <span className="ring"><Avatar c={c} size={80} /></span>
@@ -67,32 +70,39 @@ export default function Character() {
           </dl>
         ) : <div><Sample /></div>}
       </div>
+      <ArcCard c={c} />
       <div className="tabs" role="tablist" style={{ borderTop: "1px solid var(--bd)" }}>
-        <button role="tab" aria-selected={tab === "episodes"} className={`tab${tab === "episodes" ? " on" : ""}`} onClick={() => setTab("episodes")}>Episodes 物語</button>
+        <button role="tab" aria-selected={tab === "episodes"} className={`tab${tab === "episodes" ? " on" : ""}`} onClick={() => setTab("episodes")}>Story so far 物語</button>
         <button role="tab" aria-selected={tab === "posts"} className={`tab${tab === "posts" ? " on" : ""}`} onClick={() => setTab("posts")}>Posts and mentions 投稿</button>
       </div>
-      {tab === "episodes" && aired[0] && (
+      {tab === "episodes" && latest && (
         <div style={{ padding: 16, borderBottom: "1px solid var(--bd)" }}>
-          <Scene c={c} tl={`LATEST · ${jpEp(aired[0].no)}`} br="0:10 · audio" />
+          <Scene c={c} mediaId={latest.media} tl={`LATEST${beatOf(latest.beat) ? ` · ${beatOf(latest.beat)!.jp} ${beatOf(latest.beat)!.en}` : ""}`} br={`${latest.length ?? "0:10"} · audio`} />
         </div>
       )}
-      {tab === "episodes" && c.episodes.length === 0 && (
+      {tab === "episodes" && log.length === 0 && (
         <p className="mu" style={{ padding: 32, textAlign: "center" }}>The opening scene is being drawn. It posts here when it is ready.</p>
       )}
-      {tab === "episodes" && c.episodes.map((e) => (
-        <div key={e.no} className="ep">
-          {e.status === "aired"
-            ? <Still c={c} tl={jpEp(e.no)} className="thumb" />
-            : <Tile glyph={jpEp(e.no)} tint={c.tint} ratio="16 / 9" size={18} className="thumb" muted />}
-          <div className="grow col" style={{ gap: 4, justifyContent: "center", flexBasis: 240 }}>
-            <span style={{ fontWeight: 700 }}>{e.title}</span>
-            <span className="mu" style={{ fontSize: 13, lineHeight: 1.5 }}>{e.line}</span>
-            <span className={`num ${e.status === "aired" ? "lime" : "mu"}`} style={{ fontSize: 11 }}>
-              {e.status === "aired" ? `AIRED · ${e.length} · AUDIO${e.feat ? ` · FEAT. @${e.feat}` : ""}` : "COMING SOON"}
-            </span>
+      {tab === "episodes" && log.map((e) => {
+        const b = beatOf(e.kind);
+        const piece = pieceFor(e.ep);
+        const partner = e.with ? api.character(e.with) : undefined;
+        const thumb = piece?.image ?? (piece?.media ? media(piece.media).poster : undefined);
+        return (
+          <div key={e.ep} className="ep">
+            {thumb
+              ? <Still c={c} src={thumb} tl={`EP ${e.ep}`} className={`thumb${piece?.page ? " is-page" : ""}`} />
+              : <Tile glyph={b?.jp ?? "話"} tint={c.tint} ratio="16 / 9" size={22} className="thumb" />}
+            <div className="grow col" style={{ gap: 4, justifyContent: "center", flexBasis: 240 }}>
+              <span style={{ fontWeight: 700 }}>{b?.en ?? e.kind} <span className="kj mu" style={{ fontWeight: 400, fontSize: 12 }}>{b?.jp}</span></span>
+              <span className="mu" style={{ fontSize: 13, lineHeight: 1.5 }}>{c.name} {e.summary}.</span>
+              <span className="num lime" style={{ fontSize: 11 }}>
+                {(b?.made ?? "").toUpperCase()}{partner ? <> · WITH <Link to={`/c/${partner.id}`}>@{partner.id}</Link></> : null}
+              </span>
+            </div>
           </div>
-        </div>
-      ))}
+        );
+      })}
       {tab === "posts" && (posts.length === 0
         ? <p className="mu" style={{ padding: 32, textAlign: "center" }}>No posts yet. They start when the first scene airs.</p>
         : posts.map((p) => <PostCard key={p.id} p={p} />))}
