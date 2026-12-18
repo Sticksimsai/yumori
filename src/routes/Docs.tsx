@@ -307,16 +307,6 @@ export default function Docs() {
             ))}
           </div>
         </Reveal>
-
-        <Reveal id="open">
-          <h2 className="docs-h">Not decided yet</h2>
-          <ul className="docs-list">
-            <li>Scene resolution and length. 1080p doubles the cost of 720p.</li>
-            <li>The milestone schedule: which market caps unlock a scene, and how many a coin can earn.</li>
-            <li>Who pays for the opening scene before a coin has traded at all. Today the treasury fronts it, inside a daily cap.</li>
-            <li>How ${MAIN_TOKEN.ticker} fees are converted to dollars to top up the Higgsfield API balance. Today that is done by hand.</li>
-          </ul>
-        </Reveal>
       </article>
     </Shell>
   );
