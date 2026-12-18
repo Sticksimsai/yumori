@@ -91,7 +91,7 @@ export function HowItWorks() {
     <section className="card hiw" aria-labelledby="hiw-title" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}>
       <div className="hiw-copy">
         <span className="eyebrow">How it works · 仕組み</span>
-        <p className="big" id="hiw-title">Every coin is a character. Every character is a world.</p>
+        <p className="big" id="hiw-title">Three steps from an idea to an anime.</p>
         <ol className="hiw-steps">
           {steps.map((s, i) => (
             <li key={s.n}>
@@ -103,7 +103,6 @@ export function HowItWorks() {
             </li>
           ))}
         </ol>
-        <Link to="/launch" className="btn" style={{ alignSelf: "flex-start" }}><Icon name="plus" size={16} />Create character</Link>
       </div>
 
       <div className="hiw-stage" aria-hidden="true">
@@ -162,5 +161,61 @@ export function HowItWorks() {
         </div>
       </div>
     </section>
+  );
+}
+
+/** Home hero: three diagonal manga panels slam in with an impact frame, then swap cast every few seconds. */
+export function HeroCta() {
+  const cast = api.characters();
+  const [round, setRound] = useState(0);
+  const still = reducedMotion();
+
+  useEffect(() => {
+    if (still) return;
+    const id = window.setInterval(() => { if (!document.hidden) setRound((r) => r + 1); }, 6500);
+    return () => window.clearInterval(id);
+  }, [still]);
+
+  const trio = [0, 1, 2].map((i) => cast[(round * 3 + i) % cast.length]);
+  return (
+    <section className="cta" aria-labelledby="cta-title">
+      <div className="cta-panels" key={round} aria-hidden="true">
+        {trio.map((c, i) => (
+          <div key={c.id} className={`cta-panel p${i}`}>
+            <img src={media(c.id).poster} alt="" />
+            <span className="cta-kanji kj" style={{ color: c.tint }}>{c.kanji}</span>
+          </div>
+        ))}
+        <span className="cta-lines" />
+        <span className="cta-flash" />
+      </div>
+      <div className="cta-copy">
+        <span className="cta-kicker num">{MAIN_TOKEN.kanji} YUMORI PRESENTS</span>
+        <h2 id="cta-title" className="cta-title kj">
+          <span><i>Every coin is a character.</i></span>
+          <span><i>Every character is a world.</i></span>
+        </h2>
+        <p>Launch one, and its story airs as the chart climbs.</p>
+        <div className="row wrap" style={{ gap: 10 }}>
+          <Link to="/launch" className="btn cta-btn"><Icon name="plus" size={16} />Create character</Link>
+          <Link to="/explore" className="btn ghost">Meet the cast</Link>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** Story-style row of the cast under the hero. */
+export function CastStrip() {
+  return (
+    <nav className="strip" aria-label="Cast">
+      {api.characters().map((c) => (
+        <Link key={c.id} to={`/c/${c.id}`} className="strip-item">
+          <span className="strip-ring" style={{ borderColor: c.tint }}><Avatar c={c} size={56} /></span>
+          <span className="strip-name">{c.name}</span>
+          <span className="num lime" style={{ fontSize: 10 }}>+{c.change}%</span>
+        </Link>
+      ))}
+    </nav>
   );
 }

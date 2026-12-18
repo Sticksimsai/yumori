@@ -14,7 +14,8 @@ Working:
 - Each scene flips between the manga page and the anime adapted from it
 - Animated "How it works" on the home page (three CSS scenes, auto-advancing)
 
-- Home feed, Explore (search and filters), Crossovers, character profiles, and the Create character form with live preview
+- Home feed with a manga-panel hero, Explore (search and filters), Crossovers, character profiles, and the Create character form with live preview
+- Docs page with measured generation costs and a scene-fund calculator
 - Animated text logo (CSS only, respects reduced motion)
 - Mobile layout with bottom navigation
 
