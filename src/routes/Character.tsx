@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, fmtCap, jpEp, MAIN_TOKEN, type Character as Char } from "../lib/data";
 import { Avatar, Bar, Head, RailCard, Sample, Shell, Tick, Tile } from "../components/ui";
-import { Scene, Still } from "../components/media";
+import { PostCard, Scene, Still } from "../components/media";
 
 function Trade({ c }: { c: Char }) {
   const [side, setSide] = useState<"buy" | "sell">("buy");
@@ -36,7 +36,7 @@ function Trade({ c }: { c: Char }) {
 export default function Character() {
   const { id = "" } = useParams();
   const c = api.character(id);
-  const [tab, setTab] = useState<"episodes" | "crossovers">("episodes");
+  const [tab, setTab] = useState<"episodes" | "posts">("episodes");
   const [following, setFollowing] = useState(false);
 
   if (!c) {
@@ -51,7 +51,7 @@ export default function Character() {
   }
   const aired = c.episodes.filter((e) => e.status === "aired");
   const next = c.episodes.find((e) => e.status === "locked");
-  const xs = api.crossoversFor(c.id);
+  const posts = api.postsFor(c.id);
 
   const rail = (
     <>
@@ -90,7 +90,7 @@ export default function Character() {
       </div>
       <div className="tabs" role="tablist" style={{ borderTop: "1px solid var(--bd)" }}>
         <button role="tab" aria-selected={tab === "episodes"} className={`tab${tab === "episodes" ? " on" : ""}`} onClick={() => setTab("episodes")}>Episodes 物語</button>
-        <button role="tab" aria-selected={tab === "crossovers"} className={`tab${tab === "crossovers" ? " on" : ""}`} onClick={() => setTab("crossovers")}>Crossovers 交差</button>
+        <button role="tab" aria-selected={tab === "posts"} className={`tab${tab === "posts" ? " on" : ""}`} onClick={() => setTab("posts")}>Posts and mentions 投稿</button>
       </div>
       {tab === "episodes" && aired[0] && (
         <div style={{ padding: 16, borderBottom: "1px solid var(--bd)" }}>
@@ -106,26 +106,14 @@ export default function Character() {
             <span style={{ fontWeight: 700 }}>{e.title}</span>
             <span className="mu" style={{ fontSize: 13, lineHeight: 1.5 }}>{e.line}</span>
             <span className={`num ${e.status === "aired" ? "lime" : "mu"}`} style={{ fontSize: 11 }}>
-              {e.status === "aired" ? `AIRED · ${e.length} · AUDIO${e.crossover ? ` · CROSSOVER ${e.crossover}` : ""}` : "LOCKED"}
+              {e.status === "aired" ? `AIRED · ${e.length} · AUDIO${e.feat ? ` · FEAT. @${e.feat}` : ""}` : "LOCKED"}
             </span>
           </div>
         </div>
       ))}
-      {tab === "crossovers" && (xs.length === 0
-        ? <p className="mu" style={{ padding: 32, textAlign: "center" }}>No crossovers yet. They unlock when two coins hit the same milestone.</p>
-        : xs.map((x) => {
-            const other = api.character(x.a === c.id ? x.b : x.a);
-            return other && (
-              <Link key={x.id} to={`/c/${other.id}`} className="post">
-                <Avatar c={other} />
-                <div className="grow col" style={{ gap: 4 }}>
-                  <span style={{ fontWeight: 700 }}>{x.title}</span>
-                  <span className="mu" style={{ fontSize: 13, lineHeight: 1.5 }}>{x.line}</span>
-                  <span className={`num ${x.status === "aired" ? "lime" : "mu"}`} style={{ fontSize: 11 }}>{x.status === "aired" ? "AIRED · CANON" : "LOCKED"}</span>
-                </div>
-              </Link>
-            );
-          }))}
+      {tab === "posts" && (posts.length === 0
+        ? <p className="mu" style={{ padding: 32, textAlign: "center" }}>No posts yet. They start when the first scene airs.</p>
+        : posts.map((p) => <PostCard key={p.id} p={p} />))}
     </Shell>
   );
 }

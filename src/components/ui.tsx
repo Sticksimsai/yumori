@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { Link, NavLink } from "react-router-dom";
-import { MAIN_TOKEN, media, type Character } from "../lib/data";
+import { api, MAIN_TOKEN, media, type Character } from "../lib/data";
 
 const paths = {
   home: <><path d="M3 11l9-8 9 8" /><path d="M5 10v10h14V10" /></>,
@@ -81,6 +81,18 @@ export function Tile({ glyph, tint, tl, br, ratio = "16 / 9", size = 96, classNa
   );
 }
 
+/** Post text with @handles turned into links to that character. */
+export function RichText({ text }: { text: string }) {
+  return (
+    <>
+      {text.split(/(@[a-z0-9_]+)/gi).map((part, i) => {
+        const c = part.startsWith("@") ? api.character(part.slice(1).toLowerCase()) : undefined;
+        return c ? <Link key={i} to={`/c/${c.id}`} className="mention">{part}</Link> : part;
+      })}
+    </>
+  );
+}
+
 export const Sample = () => <span className="sample">Sample</span>;
 
 export function Head({ title, jp, back, children }: { title: string; jp?: string; back?: boolean; children?: ReactNode }) {
@@ -138,7 +150,6 @@ export function PoweredBy() {
 const nav = [
   { to: "/", icon: "home", en: "Home", jp: "ホーム" },
   { to: "/explore", icon: "search", en: "Explore", jp: "探索" },
-  { to: "/crossovers", icon: "cross", en: "Crossovers", jp: "交差" },
   { to: "/docs", icon: "doc", en: "Docs", jp: "資料" },
 ] as const;
 

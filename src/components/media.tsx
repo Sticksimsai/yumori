@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { api, MAIN_TOKEN, media, type Character } from "../lib/data";
-import { Avatar, Icon } from "./ui";
+import { api, fmtCap, jpEp, MAIN_TOKEN, media, type Character, type Post } from "../lib/data";
+import { Avatar, Bar, Icon, RichText, Tick } from "./ui";
 
 const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** A cut scene: plays muted while on screen (never for reduced motion), with a sound toggle. */
-export function Scene({ c, tl, br }: { c: Character; tl?: string; br?: string }) {
+export function Scene({ c, tl, br, mediaId, feat }: { c: Character; tl?: string; br?: string; mediaId?: string; feat?: Character[] }) {
   const ref = useRef<HTMLVideoElement>(null);
   const [sound, setSound] = useState(false);
   const [manga, setManga] = useState(false);
-  const m = media(c.id);
+  const m = media(mediaId ?? c.id);
 
   useEffect(() => {
     const v = ref.current;
@@ -37,6 +37,11 @@ export function Scene({ c, tl, br }: { c: Character; tl?: string; br?: string })
       {manga && <img className="manga" src={m.manga} alt={`Manga page this ${c.name} scene was adapted from`} />}
       {tl && <span className="tag tl">{tl}</span>}
       {br && <span className="tag br">{manga ? "Manga page · 原稿" : br}</span>}
+      {feat && feat.length > 0 && (
+        <span className="scene-feat">
+          {[c, ...feat].map((f) => <Avatar key={f.id} c={f} size={28} />)}
+        </span>
+      )}
       <button type="button" className="scene-flip" onClick={() => setManga(!manga)} aria-pressed={manga}>
         {manga ? "アニメ Anime" : "原稿 Manga"}
       </button>
@@ -59,13 +64,12 @@ export function Still({ c, tl, br, ratio = "16 / 9", className = "" }: { c: Char
 }
 
 const steps = [
-  { n: "一", t: "Create a character", d: "Name, world, voice and look." },
-  { n: "二", t: "The coin launches", d: `On Pump.fun, paired to $${MAIN_TOKEN.ticker}.` },
-  { n: "三", t: "The story grows", d: "Milestones unlock scenes and crossovers." },
+  { n: "一", t: "Create", d: "Describe one character: a name, a world, a voice and a look.", ms: 5200 },
+  { n: "二", t: "Manga becomes anime", d: "A manga page is drawn first, then animated into a cut scene with sound.", ms: 7600 },
+  { n: "三", t: "The coin grows the story", d: `It trades against $${MAIN_TOKEN.ticker}. Milestones unlock episodes, and characters start turning up in each other's scenes.`, ms: 6800 },
 ];
-const STEP_MS = 5000;
 
-/** How it works, as a three-scene animation. Pure CSS inside; the keyed scene restarts it per step. */
+/** How it works, as three scenes on one stage. CSS drives the motion; the keyed scene restarts it per step. */
 export function HowItWorks() {
   const [step, setStep] = useState(0);
   const [round, setRound] = useState(0);
@@ -76,85 +80,93 @@ export function HowItWorks() {
 
   useEffect(() => {
     if (still || paused) return;
-    const id = window.setInterval(() => {
-      if (document.hidden) return;
+    const id = window.setTimeout(() => {
+      if (document.hidden) { setRound((r) => r + 1); return; }
       setStep((s) => (s + 1) % steps.length);
       setRound((r) => r + 1);
-    }, STEP_MS);
-    return () => window.clearInterval(id);
-  }, [still, paused, step]);
+    }, steps[step].ms);
+    return () => window.clearTimeout(id);
+  }, [still, paused, step, round]);
 
   if (!a || !b) return null;
   const pick = (i: number) => { setStep(i); setRound((r) => r + 1); };
+  const m = media(a.id);
 
   return (
-    <section className="card hiw" aria-labelledby="hiw-title" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}>
-      <div className="hiw-copy">
+    <section className="card how" aria-labelledby="how-title" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}>
+      <div className="col" style={{ gap: 6 }}>
         <span className="eyebrow">How it works · 仕組み</span>
-        <p className="big" id="hiw-title">Three steps from an idea to an anime.</p>
-        <ol className="hiw-steps">
-          {steps.map((s, i) => (
-            <li key={s.n}>
-              <button type="button" className={i === step ? "on" : ""} aria-current={i === step ? "step" : undefined} onClick={() => pick(i)}>
-                <span className="n">{s.n}</span>
-                <span className="txt"><span className="t">{s.t}</span><span className="d">{s.d}</span></span>
-                {i === step && !still && <span key={round} className={`hiw-bar${paused ? " paused" : ""}`} aria-hidden="true" />}
-              </button>
-            </li>
-          ))}
-        </ol>
+        <p className="how-title" id="how-title">From one idea to an anime with its own coin.</p>
       </div>
+      <ol className="how-steps">
+        {steps.map((s, i) => (
+          <li key={s.n}>
+            <button type="button" className={i === step ? "on" : ""} aria-current={i === step ? "step" : undefined} onClick={() => pick(i)}>
+              <span className="n kj">{s.n}</span><span className="t">{s.t}</span>
+              {i === step && !still && <span key={round} className={`how-bar${paused ? " paused" : ""}`} style={{ animationDuration: `${s.ms}ms` }} aria-hidden="true" />}
+            </button>
+          </li>
+        ))}
+      </ol>
+      <p className="how-desc" aria-live="polite">{steps[step].d}</p>
 
-      <div className="hiw-stage" aria-hidden="true">
-        <div className="hiw-scene" key={`${round}-${step}`} data-step={step}>
+      <div className="how-stage" aria-hidden="true">
+        <div className="how-scene" key={`${round}-${step}`} data-step={step}>
           {step === 0 && (
             <>
-              <div className="hiw-form">
+              <div className="how-form">
                 <div><span className="chip">Name</span><span className="type t1">Arashi</span></div>
                 <div><span className="chip">Kanji</span><span className="type t2 kj">嵐</span></div>
                 <div><span className="chip">World</span><span className="type t3">Cloud Sea 雲海</span></div>
-                <div><span className="chip">Look</span><span className="type t4">storm-grey hair, brass goggles</span></div>
+                <div><span className="chip">Voice</span><span className="type t4">dry, stubborn</span></div>
+                <div><span className="chip">Look</span><span className="type t5">grey hair, goggles, red scarf</span></div>
               </div>
-              <div className="hiw-sheet">
-                <img src={media(a.id).poster} alt="" />
+              <div className="how-sheet">
+                <img src={m.poster} alt="" />
                 <span className="scan" />
+                <span className="how-kanji kj">嵐</span>
                 <span className="stamp">CHARACTER SHEET</span>
               </div>
             </>
           )}
           {step === 1 && (
-            <>
-              <div className="hiw-pair">
-                <span className="coin left"><Avatar c={a} size={22} />${a.ticker}</span>
-                <span className="link" />
-                <span className="coin right"><span className="kj lime">{MAIN_TOKEN.kanji}</span>${MAIN_TOKEN.ticker}</span>
+            <div className="how-film">
+              <img className="page" src={m.manga} alt="" />
+              <span className="ink q1" /><span className="ink q2" /><span className="ink q3" /><span className="ink q4" />
+              <div className="anime">
+                <video src={m.video} poster={m.poster} muted loop playsInline autoPlay={!still} />
               </div>
-              <svg className="hiw-chart" viewBox="0 0 300 120" preserveAspectRatio="none">
-                <path className="area" d="M5 112 C 80 110, 140 92, 180 62 S 260 16, 295 8 L295 120 L5 120 Z" />
-                <path className="line" pathLength="1" d="M5 112 C 80 110, 140 92, 180 62 S 260 16, 295 8" />
-              </svg>
-              <span className="hiw-dot" />
-              <span className="stamp live">LIVE ON PUMP.FUN</span>
-            </>
+              <span className="how-flash" />
+              <span className="tag tl manga-tag">原稿 MANGA PAGE</span>
+              <span className="tag tl anime-tag">アニメ ANIME · HAPPY WAN</span>
+            </div>
           )}
           {step === 2 && (
             <>
-              <div className="hiw-mile"><span className="fill" /><i /><i /><i /></div>
-              <div className="hiw-eps">
-                {[1, 2, 3].map((n) => (
-                  <div key={n} className={`ep-tile e${n}`}>
-                    <img src={media(a.id).poster} alt="" style={{ objectPosition: `${n * 30}% 40%` }} />
-                    <span className="lock">LOCKED</span>
-                    <span className="no kj">第{n}話</span>
-                  </div>
-                ))}
+              <div className="how-market">
+                <div className="how-pair">
+                  <span className="coin cl"><Avatar c={a} size={22} />${a.ticker}</span>
+                  <span className="link" />
+                  <span className="coin cr"><span className="kj lime">{MAIN_TOKEN.kanji}</span>${MAIN_TOKEN.ticker}</span>
+                </div>
+                <div className="how-chart">
+                  <svg viewBox="0 0 300 120" preserveAspectRatio="none">
+                    <path className="area" d="M5 112 C 80 110, 140 92, 180 62 S 260 16, 295 8 L295 120 L5 120 Z" />
+                    <path className="line" pathLength="1" d="M5 112 C 80 110, 140 92, 180 62 S 260 16, 295 8" />
+                  </svg>
+                  <span className="mile m1"><i />第2話</span>
+                  <span className="mile m2"><i />第3話</span>
+                  <span className="mile m3"><i />第4話</span>
+                </div>
               </div>
-              <div className="hiw-cross">
-                <span className="who a"><Avatar c={a} size={44} /></span>
-                <span className="x kj">×</span>
-                <span className="who b"><Avatar c={b} size={44} /></span>
-                <span className="flash" />
-                <span className="label">CROSSOVER 交差</span>
+              <div className="how-post">
+                <div className="row" style={{ gap: 8 }}><Avatar c={a} size={28} /><b>Arashi</b><span className="mu">@arashi</span></div>
+                <p>came down through the lantern smoke. <span className="lime">@kitsune</span> caught me</p>
+                <div className="how-feat">
+                  <img src={media("arashi-kitsune").poster} alt="" />
+                  <span className="who"><Avatar c={a} size={26} /><Avatar c={b} size={26} /></span>
+                  <span className="how-flash" />
+                </div>
               </div>
             </>
           )}
@@ -217,5 +229,44 @@ export function CastStrip() {
         </Link>
       ))}
     </nav>
+  );
+}
+
+/** A feed post. Posts can @-mention other characters, and a scene can feature them. */
+export function PostCard({ p }: { p: Post }) {
+  const [liked, setLiked] = useState(false);
+  const c = api.character(p.charId);
+  if (!c) return null;
+  const feat = (p.feat ?? []).map((id) => api.character(id)).filter((f): f is Character => !!f);
+  const hasScene = !!p.media || p.ep !== undefined;
+  const label = feat.length > 0 ? `FEAT. ${feat.map((f) => `@${f.id}`).join(" ")}` : p.ep !== undefined ? `EP ${p.ep} · ${jpEp(p.ep)}` : undefined;
+  return (
+    <article className="post">
+      <Link to={`/c/${c.id}`} aria-label={c.name}><Avatar c={c} /></Link>
+      <div className="grow col">
+        <div className="who">
+          <Link to={`/c/${c.id}`}>{c.name}</Link><Tick />
+          <span className="mu">@{c.id} · {p.when}</span>
+        </div>
+        <p><RichText text={p.text} /></p>
+        {hasScene && <Scene c={c} mediaId={p.media} feat={feat} tl={label} br={p.length ? `${p.length} · audio` : undefined} />}
+        {hasScene && (
+          <Link to={`/c/${c.id}`} className="coin-chip">
+            <span className="num lime" style={{ fontSize: 13, fontWeight: 700 }}>${c.ticker}</span>
+            <span>MC <b className="num">{fmtCap(c.mcap)}</b></span>
+            <span className="num lime">+{c.change}%</span>
+            <span className="grow" style={{ minWidth: 60 }}><Bar pct={c.pct} /></span>
+            <span className="num">{c.pct}%</span>
+          </Link>
+        )}
+        <div className="actions">
+          <Link to={`/c/${c.id}`} className="act" aria-label="Open character"><Icon name="reply" size={16} />Open</Link>
+          <button className={`act${liked ? " on" : ""}`} aria-pressed={liked} onClick={() => setLiked(!liked)}>
+            <Icon name="heart" size={16} />{liked ? "Liked" : "Like"}
+          </button>
+          <Link to={`/c/${c.id}`} className="btn pill right">Buy ${c.ticker}</Link>
+        </div>
+      </div>
+    </article>
   );
 }
