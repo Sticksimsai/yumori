@@ -10,7 +10,7 @@ import BN from "bn.js";
 import { createPipeline } from "./pipeline.mjs";
 import { checkLaunchState, confirmLaunch, loadLaunchConfig, parseCharacter, prepareLaunch } from "./launch.mjs";
 import { createPreviews } from "./preview.mjs";
-import { openingStory, SAMPLE_STORIES } from "./stories.mjs";
+import { ARC, createStory, writeBeat } from "./story.mjs";
 
 const pump = createRequire(import.meta.url)("@pump-fun/pump-sdk");
 const env = { HF_API_KEY_ID: "id", HF_API_KEY_SECRET: "secret", PUBLIC_SITE_URL: "https://example.test", DAILY_SCENE_CAP: "2" };
@@ -32,7 +32,7 @@ function fakeHiggsfield() {
     if (job.status !== "completed") return json({ status: job.status });
     return json(job.video ? { status: "completed", video: { url: `https://cdn.test/${id}.mp4` } } : { status: "completed", images: [{ url: `https://cdn.test/${id}.png` }] });
   };
-  return { fetcher, calls, finish: (id, status = "completed") => (jobs.get(id).status = status) };
+  return { fetcher, calls, finish: (id, status = "completed") => (jobs.get(id).status = status), finishAll: (status = "completed") => jobs.forEach((j) => j.status === "queued" && (j.status = status)) };
 }
 
 test("a scene runs manga page then anime, with references in order", async () => {
@@ -61,8 +61,7 @@ test("a new character gets key art first, and it becomes the scene reference", a
   const hf = fakeHiggsfield();
   const changes = [];
   const p = createPipeline({ env, fetcher: hf.fetcher, onChange: (s) => changes.push(s.state) });
-  const story = openingStory({ id: "mika", name: "Mika", look: "a tall archer in a green cloak with a silver bow", world: "Glass Forest", bio: "I never miss twice." });
-  const scene = await p.create({ cast: story.cast, beats: story.beats, sound: story.sound, meta: { caption: story.caption } });
+  const scene = await p.create({ cast: [{ id: "mika", name: "Mika", look: "a tall archer in a green cloak with a silver bow", world: "Glass Forest" }], beats, meta: { caption: "hi" } });
   assert.equal(scene.state, "keyart");
   hf.finish("job1");
   const afterArt = await p.advance(scene.id);
@@ -93,11 +92,102 @@ test("bad input is rejected before anything is billed; caps and failures stop sp
   await assert.rejects(createPipeline({ env: {}, fetcher: hf.fetcher }).create({ cast: ["arashi"], beats }), /not_configured/);
 });
 
-test("every sample story is a valid brief", async () => {
-  for (const story of SAMPLE_STORIES) {
-    const p = createPipeline({ env: { ...env, DAILY_SCENE_CAP: "99" }, fetcher: fakeHiggsfield().fetcher });
-    assert.equal((await p.create({ cast: story.cast, beats: story.beats, sound: story.sound })).state, "manga");
-  }
+// ---- story ----
+const mika = { id: "mika", name: "Mika", look: "a tall archer in a green cloak with a silver bow", world: "Glass Forest", bio: "I never miss twice.", keyArtUrl: "https://cdn.test/mika.png" };
+function studio(extraEnv = {}, fetcher) {
+  const hf = fakeHiggsfield();
+  const store = { characters: new Map([["mika", { ...mika }]]), posts: [], meta: {}, save: async () => {} };
+  let story;
+  const pipeline = createPipeline({ env: { ...env, DAILY_SCENE_CAP: "99", ...extraEnv }, fetcher: hf.fetcher, onChange: (piece) => store.posts.unshift(...story.settle(piece)) });
+  story = createStory({ store, pipeline, env: extraEnv, fetcher });
+  /** Run one beat to the end and return the finished piece. */
+  const play = async (id) => {
+    const piece = await story.tick(id);
+    for (let i = 0; i < 4 && pipeline.list().find((p) => p.id === piece.id).state !== "done"; i++) {
+      hf.finishAll();
+      await pipeline.advance(piece.id);
+    }
+    return pipeline.list().find((p) => p.id === piece.id);
+  };
+  return { hf, store, pipeline, story, play };
+}
+
+test("a character's arc is eight different kinds of piece, and what happens is remembered", async () => {
+  const { hf, store, story, play } = studio();
+  const made = [];
+  for (let i = 0; i < ARC.length; i++) made.push(await play("mika"));
+  assert.deepEqual(made.map((p) => `${p.meta.beat}:${p.kind}:${p.format}`), [
+    "origin:scene:action", "quiet:still:quiet", "encounter:scene:duet", "flashback:scene:flashback",
+    "setback:page:setback", "training:scene:montage", "change:still:keyart", "showdown:scene:oneshot",
+  ]);
+  assert.ok(made.every((p) => p.state === "done"));
+  const s = store.characters.get("mika").story;
+  assert.equal(s.beat, 8);
+  assert.equal(s.log.length, 8);
+  assert.equal(s.traits.length, 1);
+  assert.equal(s.forms[0], made[6].imageUrl);
+  // The flashback skips the manga page; the setback is a page with no video.
+  assert.equal(made[3].mangaUrl, undefined);
+  assert.ok(made[4].mangaUrl && !made[4].videoUrl);
+  // The showdown is with the ally from the encounter, runs longer, and is drawn with the changed look.
+  assert.equal(made[7].cast[1], made[2].cast[1]);
+  assert.equal(made[7].seconds, 15);
+  assert.equal(s.bonds[made[2].cast[1]], 2);
+  const last = JSON.parse(hf.calls.filter((c) => c.init.method === "POST").at(-1).init.body);
+  assert.ok(last.image_urls.includes(s.forms[0]));
+  assert.match(last.prompt, new RegExp(s.traits[0]));
+  assert.match(last.prompt, /One unbroken long take/);
+  // Posts: one per beat, plus a reply from the other character after each two-hander.
+  assert.equal(store.posts.filter((p) => p.charId === "mika").length, 8);
+  assert.equal(store.posts.filter((p) => p.charId === made[2].cast[1]).length, 2);
+  assert.ok(store.posts.find((p) => p.beat === "setback").page);
+  assert.ok(store.posts.find((p) => p.beat === "quiet").image);
+  assert.equal(story.arcs().mika.next, "origin");
+  assert.equal(story.arcs()[made[2].cast[1]].bonds.mika, 2);
+});
+
+test("the story takes turns, and a beat that fails twice is skipped", async () => {
+  const { hf, pipeline, store, story } = studio();
+  const first = await story.tick();
+  assert.equal(first.meta.subject, "mika"); // launched characters go before the example cast
+  await assert.rejects(story.tick("mika"), /already has a piece/);
+  const second = await story.tick();
+  assert.notEqual(second.meta.subject, "mika");
+  hf.finishAll("failed");
+  await pipeline.advanceAll();
+  assert.equal(store.characters.get("mika").story.beat, 0);
+  await story.tick("mika");
+  hf.finishAll("failed");
+  await pipeline.advanceAll();
+  assert.equal(store.characters.get("mika").story.beat, 1);
+  assert.equal(store.posts.length, 0);
+});
+
+test("a written beat is used only when it validates", async () => {
+  const reply = (text) => async () => ({ ok: true, json: async () => ({ content: [{ type: "text", text }] }) });
+  const args = { env: { ANTHROPIC_API_KEY: "k" }, character: mika, partner: { id: "oni", name: "Oni", look: "x" }, beat: ARC[2] };
+  const good = JSON.stringify({ shots: ["a", "b", "c"], sound: "rain", caption: "met @oni. he is loud", summary: "met Oni", reply: "@mika you are quiet" });
+  assert.equal((await writeBeat({ ...args, fetcher: reply(`Here you go: ${good}`) })).caption, "met @oni. he is loud");
+  assert.equal(await writeBeat({ ...args, fetcher: reply(good.replace("@oni", "@admin")) }), null);
+  assert.equal(await writeBeat({ ...args, fetcher: reply(JSON.stringify({ shots: ["only one"], caption: "hello there", summary: "x" })) }), null);
+  assert.equal(await writeBeat({ ...args, fetcher: reply("not json") }), null);
+  assert.equal(await writeBeat({ ...args, env: {}, fetcher: reply(good) }), null);
+  // End to end: the written caption reaches the post.
+  const solo = JSON.stringify({ shots: ["w", "x", "y", "z"], sound: "wind", caption: "first day. already lost", summary: "arrived and got lost" });
+  const { store, play } = studio({ ANTHROPIC_API_KEY: "k" }, reply(solo));
+  await play("mika");
+  assert.equal(store.posts[0].text, "first day. already lost");
+});
+
+test("a piece that never finishes is failed after an hour instead of polling for ever", async () => {
+  const hf = fakeHiggsfield();
+  let t = Date.parse("2026-01-01T00:00:00Z");
+  const p = createPipeline({ env, fetcher: hf.fetcher, now: () => new Date(t) });
+  const s = await p.create({ cast: ["arashi"], beats });
+  t += 59 * 60_000;
+  assert.equal((await p.advance(s.id)).state, "manga");
+  t += 2 * 60_000;
+  assert.equal((await p.advance(s.id)).state, "failed");
 });
 
 // ---- launch ----

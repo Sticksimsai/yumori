@@ -1,21 +1,26 @@
-// Scene pipeline: (key art ->) manga page -> anime scene. Each step is one paid
-// Higgsfield job, run one after the other, so every step is idempotent and capped.
+// Production pipeline. Three kinds of piece:
+//   scene: (key art ->) (manga page ->) anime video
+//   page:  a manga page, posted as it is
+//   still: one finished frame
+// Each step is one paid Higgsfield job, so every step is idempotent and capped.
 
 import { randomUUID } from "node:crypto";
 import { HiggsfieldError, SCENE_MODEL, status, submit } from "./higgsfield.mjs";
-import { keyArtPrompt, mangaPrompt, scenePrompt } from "./prompts.mjs";
+import { checkShots, keyArtPrompt, mangaPrompt, scenePrompt, stillPrompt } from "./prompts.mjs";
 
 /** The example cast. Their key art ships with the site. */
 export const CAST = {
-  arashi: { name: "Arashi", look: "a young woman sky-pirate captain with short storm-grey hair, brass goggles on her forehead, a patched brown leather flight jacket and a long red scarf." },
-  kitsune: { name: "Kitsune", look: "a lean courier in a white fox mask with red markings, a dark indigo hooded cloak and a wrapped parcel strapped to the back." },
-  tetsu: { name: "Tetsu", look: "a towering battle-scarred mech in angular grey and rust plate armour with a crested helmet and a single glowing blue visor slit." },
-  oni: { name: "Oni", look: "a powerfully built young brawler with two short red horns, wild black hair, a torn black kimono jacket, bandaged fists and one glowing red eye." },
-  tsuki: { name: "Tsuki", look: "a young witch with long silver hair, a large dark blue pointed hat with a crescent charm and a dark travelling cloak, barefoot." },
-  kujira: { name: "Kujira", look: "a small boy in a bright yellow raincoat riding a colossal spirit whale made of translucent glowing blue light." },
+  arashi: { name: "Arashi", world: "Cloud Sea", look: "a young woman sky-pirate captain with short storm-grey hair, brass goggles on her forehead, a patched brown leather flight jacket and a long red scarf." },
+  kitsune: { name: "Kitsune", world: "Lantern Ward", look: "a lean courier in a white fox mask with red markings, a dark indigo hooded cloak and a wrapped parcel strapped to the back." },
+  tetsu: { name: "Tetsu", world: "Rust Garden", look: "a towering battle-scarred mech in angular grey and rust plate armour with a crested helmet and a single glowing blue visor slit." },
+  oni: { name: "Oni", world: "Neon Yokocho", look: "a powerfully built young brawler with two short red horns, wild black hair, a torn black kimono jacket, bandaged fists and one glowing red eye." },
+  tsuki: { name: "Tsuki", world: "Tide Moon", look: "a young witch with long silver hair, a large dark blue pointed hat with a crescent charm and a dark travelling cloak, barefoot." },
+  kujira: { name: "Kujira", world: "Deep Sky", look: "a small boy in a bright yellow raincoat riding a colossal spirit whale made of translucent glowing blue light." },
 };
 
-const ACTIVE = new Set(["keyart", "manga", "video"]);
+const ACTIVE = new Set(["keyart", "manga", "video", "still"]);
+const KINDS = new Set(["scene", "page", "still"]);
+const STUCK_MS = 60 * 60_000; // a job that has not finished in an hour is treated as lost
 const waiting = (s) => s === "queued" || s === "in_progress";
 
 export function createPipeline({ env = process.env, fetcher = fetch, now = () => new Date(), scenes = new Map(), onChange = () => {} } = {}) {
@@ -26,79 +31,103 @@ export function createPipeline({ env = process.env, fetcher = fetch, now = () =>
   const dailyCap = Math.max(0, Number(env.DAILY_SCENE_CAP ?? 20));
   const configured = Boolean(env.HF_API_KEY_ID && env.HF_API_KEY_SECRET);
   const opts = { fetcher, env };
-  const still = (prompt, refs) => ({ prompt, quality: "high", resolution: "2k", aspect_ratio: "16:9", enhance_prompt: false, moderation: "auto", ...(refs.length ? { image_urls: refs } : {}) });
+  const image = (prompt, refs) => ({ prompt, quality: "high", resolution: "2k", aspect_ratio: "16:9", enhance_prompt: false, moderation: "auto", ...(refs.length ? { image_urls: refs } : {}) });
 
-  const view = ({ id, state, people, createdAt, keyArtUrl, mangaUrl, videoUrl, error, meta }) => ({
-    id, state, cast: people.map((p) => p.id), createdAt, keyArtUrl, mangaUrl, videoUrl, error, meta,
+  const view = ({ id, kind, format, state, people, createdAt, keyArtUrl, mangaUrl, imageUrl, videoUrl, seconds: length, error, meta }) => ({
+    id, kind, format, state, cast: people.map((p) => p.id), createdAt, keyArtUrl, mangaUrl, imageUrl, videoUrl, seconds: length, error, meta,
   });
 
-  /** A cast entry is an example-cast id, or { id, name, look, keyArtUrl? } for a launched character. */
+  /** A cast entry is an example-cast id, or { id, name, look, keyArtUrl?, formUrl?, traits? } for anyone else. */
   function resolve(entry) {
     if (typeof entry === "string") {
       if (!Object.hasOwn(CAST, entry)) throw new HiggsfieldError("bad_cast", `unknown character ${entry}`);
       return { id: entry, ...CAST[entry], keyArtUrl: `${site}/cast/${entry}.jpg` };
     }
     if (!entry || typeof entry.id !== "string" || typeof entry.name !== "string" || typeof entry.look !== "string") throw new HiggsfieldError("bad_cast");
-    return { id: entry.id, name: entry.name, look: entry.look, keyArtUrl: entry.keyArtUrl, world: entry.world, direction: entry.direction };
+    const { id, name, look, keyArtUrl, formUrl, traits, world, direction } = entry;
+    return { id, name, look, keyArtUrl: keyArtUrl ?? (Object.hasOwn(CAST, id) ? `${site}/cast/${id}.jpg` : undefined), formUrl, traits, world, direction };
   }
 
-  /** Start a scene for one to three characters. Throws on bad input or when the daily cap is hit. */
-  async function create({ cast, beats, sound, meta } = {}) {
+  /** Reference images for the cast, in the order they are sent: key art, then the latest changed look if there is one. */
+  const castRefs = (people) => people.flatMap((p) => [p.keyArtUrl, p.formUrl].filter(Boolean).map((url) => ({ url, for: p.name })));
+  const urls = (refs) => refs.map((r) => r.url);
+
+  const startManga = (s) => submit(imageModel, image(mangaPrompt(s.people, s.shots, s.format), urls(castRefs(s.people))), `${s.id}-manga`, opts);
+  const startStill = (s) => submit(imageModel, image(stillPrompt(s.people, s.shots[0], s.format), urls(castRefs(s.people))), `${s.id}-still`, opts);
+  function startVideo(s) {
+    const refs = [...(s.mangaUrl ? [{ url: s.mangaUrl, for: "page" }] : []), ...castRefs(s.people)];
+    return submit(
+      SCENE_MODEL,
+      { mode: "omni_reference", prompt: scenePrompt(s.people, s.shots, s.sound, s.format, refs), image_urls: urls(refs), resolution, aspect_ratio: "16:9", duration: s.seconds, generate_audio: true },
+      `${s.id}-scene`,
+      opts,
+    );
+  }
+  /** The first paid step once everyone has key art. */
+  async function begin(s) {
+    if (s.kind === "still") return (s.state = "still"), startStill(s);
+    if (s.kind === "page" || s.viaPage) return (s.state = "manga"), startManga(s);
+    return (s.state = "video"), startVideo(s);
+  }
+
+  /**
+   * Start a piece for one to three characters. `beats` (or `shots`) are the
+   * shot descriptions; `format` picks the film grammar. Throws on bad input or
+   * when the daily cap is hit, before anything is billed.
+   */
+  async function create({ kind = "scene", format = "action", cast, beats, shots = beats, sound, meta, viaPage = true, seconds: length } = {}) {
+    if (!KINDS.has(kind)) throw new HiggsfieldError("bad_cast", "kind must be scene, page or still");
     if (!Array.isArray(cast) || cast.length < 1 || cast.length > 3) throw new HiggsfieldError("bad_cast", "cast must be one to three characters");
     const people = cast.map(resolve);
     if (new Set(people.map((p) => p.id)).size !== people.length) throw new HiggsfieldError("bad_cast", "the same character twice");
     const needsArt = people.filter((p) => !p.keyArtUrl);
     if (needsArt.length > 1 || (needsArt.length === 1 && people.length > 1)) throw new HiggsfieldError("bad_cast", "a new character's first scene must be solo");
+    const checked = checkShots(shots, kind === "still" ? "keyart" : format); // validates before anything is billed
 
     const today = now().toISOString().slice(0, 10);
     const madeToday = [...scenes.values()].filter((s) => s.createdAt.slice(0, 10) === today).length;
-    if (madeToday >= dailyCap) throw new HiggsfieldError("daily_cap", `already made ${madeToday} scenes today`);
+    if (madeToday >= dailyCap) throw new HiggsfieldError("daily_cap", `already made ${madeToday} pieces today`);
 
     const id = randomUUID();
-    const scene = { id, state: "manga", people, beats, sound, meta, createdAt: now().toISOString() };
-    const manga = mangaPrompt(people, beats); // validates the beats before anything is billed
-    if (needsArt.length) {
-      scene.state = "keyart";
-      scene.job = await submit(imageModel, still(keyArtPrompt(people[0], people[0].world, people[0].direction), []), `${id}-keyart`, opts);
-    } else {
-      scene.job = await submit(imageModel, still(manga, people.map((p) => p.keyArtUrl)), `${id}-manga`, opts);
-    }
-    scenes.set(id, scene);
-    await onChange(scene);
-    return view(scene);
+    const s = { id, kind, format, viaPage, state: "keyart", people, shots: checked, sound, meta, seconds: Math.min(15, Math.max(4, Number(length) || seconds)), createdAt: now().toISOString() };
+    s.job = needsArt.length ? await submit(imageModel, image(keyArtPrompt(people[0], people[0].world, people[0].direction), []), `${id}-keyart`, opts) : await begin(s);
+    scenes.set(id, s);
+    await onChange(s);
+    return view(s);
   }
 
-  /** Move a scene forward if its current job has finished. Safe to call as often as you like. */
+  /** Move a piece forward if its current job has finished. Safe to call as often as you like. */
   async function advance(id) {
     const s = scenes.get(id);
     if (!s) return undefined;
     if (!ACTIVE.has(s.state)) return view(s);
-    const r = await status(s.job, opts);
-    if (waiting(r.status)) return view(s);
-    if (r.status !== "completed" || !r.url) {
-      s.error = `${s.state} ${r.status}${r.error ? `: ${r.error}` : ""}`;
-      s.state = "failed";
-    } else if (s.state === "keyart") {
+    const fail = (why) => { s.error = why; s.state = "failed"; };
+    let r;
+    try {
+      r = await status(s.job, opts);
+    } catch (e) {
+      // A status check that keeps failing must not leave the piece polling for ever.
+      if (now().getTime() - Date.parse(s.createdAt) < STUCK_MS) throw e;
+      r = { status: "failed", error: "no answer from the art service for an hour" };
+    }
+    if (waiting(r.status)) {
+      if (now().getTime() - Date.parse(s.createdAt) < STUCK_MS) return view(s);
+      r = { status: "failed", error: "timed out after an hour" };
+    }
+    if (r.status !== "completed" || !r.url) fail(`${s.state} ${r.status}${r.error ? `: ${r.error}` : ""}`);
+    else if (s.state === "keyart") {
       s.keyArtUrl = s.people[0].keyArtUrl = r.url;
-      s.job = await submit(imageModel, still(mangaPrompt(s.people, s.beats), [r.url]), `${id}-manga`, opts);
-      s.state = "manga";
+      s.job = await begin(s);
     } else if (s.state === "manga") {
       s.mangaUrl = r.url;
-      s.job = await submit(
-        SCENE_MODEL,
-        {
-          mode: "omni_reference",
-          prompt: scenePrompt(s.people, s.beats, s.sound),
-          image_urls: [s.mangaUrl, ...s.people.map((p) => p.keyArtUrl)],
-          resolution,
-          aspect_ratio: "16:9",
-          duration: seconds,
-          generate_audio: true,
-        },
-        `${id}-scene`,
-        opts,
-      );
-      s.state = "video";
+      if (s.kind === "page") s.state = "done";
+      else {
+        s.job = await startVideo(s);
+        s.state = "video";
+      }
+    } else if (s.state === "still") {
+      s.imageUrl = r.url;
+      s.state = "done";
     } else {
       s.videoUrl = r.url;
       s.state = "done";
@@ -107,12 +136,13 @@ export function createPipeline({ env = process.env, fetcher = fetch, now = () =>
     return view(s);
   }
 
-  /** Advance every unfinished scene once. One failure never blocks the rest. */
+  /** Advance every unfinished piece once. One failure never blocks the rest. */
   async function advanceAll() {
     for (const s of scenes.values()) {
       if (ACTIVE.has(s.state)) await advance(s.id).catch((e) => console.error("scene_advance_failed", s.id, e instanceof Error ? e.message : e));
     }
   }
 
-  return { create, advance, advanceAll, list: () => [...scenes.values()].map(view), configured, settings: { resolution, seconds, dailyCap, imageModel, site } };
+  const busy = (subject) => [...scenes.values()].some((s) => ACTIVE.has(s.state) && s.meta?.subject === subject);
+  return { create, advance, advanceAll, busy, list: () => [...scenes.values()].map(view), configured, settings: { resolution, seconds, dailyCap, imageModel, site } };
 }

@@ -1,51 +1,109 @@
-// The recipe behind every Yumori scene. It is the one that produced the example
-// cast: a black and white manga page is drawn first, then Happy Wan adapts that
-// page into full-colour anime using the page and each character's key art as
-// references.
+// How Yumori content is drawn. A piece is a list of shots plus a "format": the
+// film grammar it is cut in. Different story beats use different formats, so a
+// character's feed is not the same four-shot action scene every time.
 
-const STYLE =
-  "Sharp clean line art, detailed cel shading with hard-edged shadows, fluid sakuga animation, dynamic camera moves, " +
-  "cinematic colour grade, volumetric light, subtle film grain. High-budget TV anime, never soft watercolour or storybook.";
-
+const LINE = "Sharp clean line art, detailed cel shading with hard-edged shadows, high-budget TV anime, never soft watercolour or storybook.";
 const NO_TEXT = "No dialogue, no subtitles, no text, no logos, no watermark.";
 
-/** `beats` is four short shot descriptions: wide, close-up, insert, payoff. */
-function checkBeats(beats) {
-  if (!Array.isArray(beats) || beats.length !== 4 || beats.some((b) => typeof b !== "string" || !b.trim() || b.length > 300)) {
-    throw new Error("beats must be four non-empty strings of at most 300 characters");
+/** Film grammar per format: how a scene is cut and graded, how its manga page and stills are drawn. */
+export const FORMATS = {
+  action: {
+    shots: [4, 4],
+    cut: "Four shots with hard cuts. Fluid sakuga animation, dynamic camera moves, volumetric light. End on an impact frame.",
+    page: "Japanese action manga page, sharp diagonal panel borders, heavy inks, screentone shading, speed lines, dramatic cinematic angles",
+    still: "dramatic low angle, strong rim light, cinematic colour grade",
+  },
+  quiet: {
+    shots: [1, 3],
+    cut: "Slow and still: long held shots with a gentle camera drift, soft natural light, small gestures, nobody fights. Warm colour, lived-in backgrounds. End on a quiet held frame.",
+    page: "quiet slice-of-life manga page, wide calm panels with lots of empty space, fine line work, soft screentone, slow pacing",
+    still: "slice-of-life moment, soft natural light, warm colour, lived-in detailed background, relaxed pose, eye-level camera",
+  },
+  flashback: {
+    shots: [1, 3],
+    cut: "One slow continuous take, treated as a memory: desaturated warm sepia palette, soft bloom, heavy vignette, light film scratches and dust, slightly slowed motion. No cuts. End by fading to white.",
+    page: "flashback manga page with rounded black panel borders, soft pencil shading, faded edges, gentle and distant",
+    still: "a memory: desaturated warm sepia palette, soft bloom, heavy vignette, light film scratches, quiet wide composition",
+  },
+  montage: {
+    shots: [4, 6],
+    cut: "A training montage: quick rhythmic cuts showing time passing, each shot at a different time of day, bright daylight colour, effort and repeated failure, ending on one small success.",
+    page: "training montage manga page, many small uneven panels showing the same action repeated at different times of day, sweat and motion lines",
+    still: "bright daytime training moment, saturated daylight colour, effort and sweat, light comedy",
+  },
+  duet: {
+    shots: [3, 4],
+    cut: "A two-character scene cut as shot and reverse shot, the camera favouring faces and reactions, almost no action. End with both characters together in one frame.",
+    page: "two-character manga page alternating close-ups of each face, with one wide panel of both together, expressive eyes",
+    still: "two characters sharing the frame, medium shot, expressive faces, clear staging",
+  },
+  oneshot: {
+    shots: [2, 4],
+    cut: "One unbroken long take that follows the action without a single cut, the camera whipping around the characters, big effects animation, the biggest set piece so far. End on a wide hero frame.",
+    page: "one huge double-page-spread manga panel with two small inset panels, extreme foreshortening, heavy speed lines, maximum impact",
+    still: "huge dynamic splash-page composition, extreme foreshortening, effects animation, saturated colour",
+  },
+  setback: {
+    shots: [3, 5],
+    cut: "Heavy and slow: a defeat. Rain or dusk, long shadows, the camera holding at a distance. End on the character alone, small in the frame.",
+    page: "manga page about a failure, uneven panels with sharp diagonal borders, lots of solid black, rain streaks, ending on one large silent panel",
+    still: "aftermath of a defeat, rain or dusk, the character small and alone in a wide frame, muted colour",
+  },
+  keyart: {
+    shots: [1, 1],
+    cut: "",
+    page: "",
+    still: "key visual, three-quarter view, clear face, strong silhouette, strong rim light, shallow depth of field, subtle film grain",
+  },
+};
+
+const format = (name) => FORMATS[name] ?? FORMATS.action;
+
+/** Shots are short descriptions, one per panel or camera set-up. How many depends on the format. */
+export function checkShots(shots, name = "action") {
+  const [min, max] = format(name).shots;
+  if (!Array.isArray(shots) || shots.length < min || shots.length > max || shots.some((b) => typeof b !== "string" || !b.trim() || b.length > 300)) {
+    throw new Error(`beats must be ${min === max ? min : `${min} to ${max}`} non-empty strings of at most 300 characters`);
   }
-  return beats.map((b) => b.trim().replace(/\s+/g, " "));
+  return shots.map((b) => b.trim().replace(/\s+/g, " "));
 }
 
-const describe = (cast) => cast.map((c) => `${c.name}: ${c.look}`).join(" ");
+/** A character's description, including anything their story has changed about them. */
+export const describe = (c) => `${c.name}: ${c.look}${c.traits?.length ? ` Since earlier episodes they also have: ${c.traits.join("; ")}.` : ""}`;
+const everyone = (cast) => cast.map(describe).join(" ");
 
-export function mangaPrompt(cast, beats) {
-  const b = checkBeats(beats);
+export function mangaPrompt(cast, shots, name = "action") {
+  const b = checkShots(shots, name);
   return (
-    "Black and white Japanese action manga page laid out landscape, four panels with sharp diagonal panel borders, heavy inks, " +
-    "screentone shading, speed lines, dramatic cinematic angles, no speech bubbles, no text, no sound effect lettering. " +
-    `Original character${cast.length > 1 ? "s, taken from the reference images" : ""}: ${describe(cast)} ` +
-    b.map((beat, i) => `Panel ${i + 1}: ${beat}`).join(" ")
+    `Black and white ${format(name).page}, laid out landscape, no speech bubbles, no text, no sound effect lettering. ` +
+    `Original character${cast.length > 1 ? "s, taken from the reference images" : ""}: ${everyone(cast)} ` +
+    b.map((shot, i) => `Panel ${i + 1}: ${shot}`).join(" ")
   );
 }
 
 /**
- * References are sent in this order: the manga page first (@Image1), then one
- * key-art image per character (@Image2, @Image3, ...).
+ * `refs` is the list of reference images in the order they are sent, each
+ * { url, for }: "page" for the manga page, or a character's name.
  */
-export function scenePrompt(cast, beats, sound) {
-  const b = checkBeats(beats);
-  const refs = cast.map((c, i) => `@Image${i + 2} for ${c.name}'s exact design and palette (${c.look})`).join("; ");
+export function scenePrompt(cast, shots, sound, name = "action", refs = []) {
+  const b = checkShots(shots, name);
+  const page = refs.findIndex((r) => r.for === "page");
+  const designs = refs.map((r, i) => (r.for === "page" ? null : `@Image${i + 1} for ${r.for}'s exact design and palette`)).filter(Boolean).join("; ");
   return (
-    "Adapt the black and white manga page in @Image1 into a full-colour, high-budget TV anime sequence. " +
-    `Use ${refs}. Keep every character on model in every shot. ` +
-    "Full-screen anime footage only, never show manga panels or page borders. Four shots with hard cuts, following the page: " +
-    b.map((beat, i) => `Shot ${i + 1}, ${beat}`).join(" ") +
-    " End on an impact frame. " +
-    STYLE +
-    ` Sound: ${(sound || "scene-appropriate effects and a driving orchestral score").slice(0, 200)}. ` +
-    NO_TEXT
+    (page >= 0
+      ? `Adapt the black and white manga page in @Image${page + 1} into a full-colour TV anime sequence. Full-screen anime footage only, never show manga panels or page borders. `
+      : "A full-colour TV anime sequence. ") +
+    `Use ${designs}. Keep every character on model in every shot. ${everyone(cast)} ` +
+    `${format(name).cut} ` +
+    b.map((shot, i) => `${b.length > 1 ? `Shot ${i + 1}, ` : ""}${shot}`).join(" ") +
+    ` ${LINE} Sound: ${(sound || "scene-appropriate effects and score").slice(0, 200)}. ${NO_TEXT}`
   );
+}
+
+/** One finished frame: a still post, or a character's new look after their story changes them. */
+export function stillPrompt(cast, shot, name = "quiet") {
+  const [b] = checkShots([shot], "keyart");
+  return `High-budget modern TV anime frame, ${format(name).still}. Characters exactly on model from the reference images: ${everyone(cast)} ${b} ${LINE} No text, no logos, no watermark.`;
 }
 
 const DIRECTION = {

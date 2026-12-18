@@ -10,14 +10,14 @@
 //   GET  /v1/token-metadata/:id.json
 //   GET  /v1/scenes, /v1/scenes/:id
 //   POST /v1/scenes                    admin
-//   POST /v1/autopost/tick             admin
+//   POST /v1/story/tick  { id? }             admin
 
 import { createServer } from "node:http";
 import { timingSafeEqual } from "node:crypto";
 import { HiggsfieldError } from "./higgsfield.mjs";
 import { CAST, createPipeline } from "./pipeline.mjs";
 import { chainReader, confirmLaunch, LaunchError, loadLaunchConfig, prepareLaunch, PRESET, tokenMetadata } from "./launch.mjs";
-import { openingStory, SAMPLE_STORIES } from "./stories.mjs";
+import { createStory } from "./story.mjs";
 import { createPreviews } from "./preview.mjs";
 import { createStore } from "./store.mjs";
 
@@ -26,20 +26,27 @@ const store = await createStore(env);
 const launch = loadLaunchConfig(env);
 const chain = launch.config ? chainReader(launch.config) : null;
 
-/** A finished scene becomes a post; a new character's first scene also gives them their key art. */
+const publish = (posts) => {
+  store.posts.unshift(...posts);
+  store.posts.length = Math.min(store.posts.length, 300);
+};
+
+/** A finished piece becomes a post, and moves its character's story on. A new character's first piece also gives them their key art. */
 async function onSceneChange(scene) {
-  if (scene.state === "done" && scene.meta?.caption && !scene.meta.posted) {
-    scene.meta.posted = true;
-    const [lead, ...feat] = scene.people.map((p) => p.id);
-    store.posts.unshift({ id: scene.id, charId: lead, at: new Date().toISOString(), text: scene.meta.caption, feat, length: `0:${String(pipeline.settings.seconds).padStart(2, "0")}`,
-      poster: scene.people[0].keyArtUrl ?? scene.mangaUrl, manga: scene.mangaUrl, video: scene.videoUrl });
-    store.posts.length = Math.min(store.posts.length, 200);
-  }
   const c = scene.keyArtUrl ? store.characters.get(scene.people[0].id) : null;
   if (c && !c.keyArtUrl) c.keyArtUrl = scene.keyArtUrl;
+  publish(story.settle(scene));
+  // Pieces ordered by hand (the admin endpoint) carry a caption but no story.
+  if (scene.state === "done" && scene.meta?.caption && !scene.meta.subject && !scene.meta.posted) {
+    scene.meta.posted = true;
+    const [lead, ...feat] = scene.people.map((p) => p.id);
+    publish([{ id: scene.id, charId: lead, at: new Date().toISOString(), text: scene.meta.caption, feat,
+      ...(scene.kind === "scene" ? { length: `0:${String(scene.seconds).padStart(2, "0")}`, poster: scene.people[0].keyArtUrl ?? scene.mangaUrl, manga: scene.mangaUrl, video: scene.videoUrl } : { image: scene.imageUrl ?? scene.mangaUrl }) }]);
+  }
   await store.save();
 }
 const pipeline = createPipeline({ env, scenes: store.scenes, onChange: onSceneChange });
+const story = createStory({ store, pipeline, env });
 const previews = createPreviews({ env, previews: store.previews, onChange: () => store.save() });
 const site = pipeline.settings.site;
 const visitor = (req) => String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").split(",")[0].trim();
@@ -52,16 +59,6 @@ const castEntry = (id) => {
   const c = store.characters.get(id);
   return c ? { id: c.id, name: c.name, look: c.look, keyArtUrl: c.keyArtUrl, world: c.world, direction: c.direction } : id;
 };
-const startStory = (story) => pipeline.create({ cast: story.cast.map((c) => (typeof c === "string" ? castEntry(c) : c)), beats: story.beats, sound: story.sound, meta: { caption: story.caption } });
-
-async function autopost() {
-  const i = (store.meta.autopost ?? 0) % SAMPLE_STORIES.length;
-  const scene = await startStory(SAMPLE_STORIES[i]);
-  store.meta.autopost = i + 1;
-  await store.save();
-  return scene;
-}
-
 function state() {
   return {
     config: {
@@ -72,6 +69,7 @@ function state() {
       durable: store.durable,
     },
     characters: [...store.characters.values()].map(({ id, name, kanji, tint, ticker, world, bio, mint, keyArtUrl, launchedAt }) => ({ id, name, kanji, tint, ticker, world, bio, mint, keyArtUrl, launchedAt })),
+    arcs: story.arcs(),
     posts: store.posts,
   };
 }
@@ -111,7 +109,11 @@ createServer(async (req, res) => {
   try {
     const url = new URL(req.url, "http://localhost");
     const path = url.pathname;
-    if (req.method === "OPTIONS") return send(res, 204, {});
+    if (req.method === "OPTIONS") {
+      const asked = req.headers.origin;
+      res.writeHead(204, { ...cors, ...(origins.includes(asked) ? { "access-control-allow-origin": asked } : {}) });
+      return res.end();
+    }
     if (req.method === "GET") {
       if (path === "/health") return send(res, 200, { ok: true, launch: Boolean(launch.config), scenes: pipeline.configured, durable: store.durable });
       if (path === "/v1/state") return send(res, 200, state(), { "cache-control": "public, max-age=15" });
@@ -152,14 +154,15 @@ createServer(async (req, res) => {
         const out = await confirmLaunch({ store, cfg: launch.config, chain, launchId: body.launchId });
         // The opening scene is ordered once, when the coin first goes live, and only inside the daily cap.
         if (out.character && pipeline.configured) {
-          await startStory(openingStory(out.character)).catch((e) => console.error("opening_scene_failed", out.id, e instanceof Error ? e.message : e));
+          await story.begin(out.character.id).catch((e) => console.error("opening_scene_failed", out.id, e instanceof Error ? e.message : e));
         }
         return send(res, 200, { launched: out.launched, id: out.id, mint: out.mint, stage: out.stage, problems: out.problems });
       }
-      if (path === "/v1/scenes" || path === "/v1/autopost/tick") {
+      if (path === "/v1/scenes" || path === "/v1/story/tick" || path === "/v1/autopost/tick") {
         if (!isAdmin(req)) return send(res, 401, { error: "unauthorized" });
-        if (path === "/v1/autopost/tick") return send(res, 202, await autopost());
         const body = await readBody(req);
+        // Advance one character's story: the named one, or whoever has waited longest.
+        if (path !== "/v1/scenes") return send(res, 202, await story.tick(typeof body.id === "string" ? body.id : undefined));
         return send(res, 202, await pipeline.create({ ...body, cast: Array.isArray(body.cast) ? body.cast.map((c) => (typeof c === "string" ? castEntry(c) : c)) : body.cast, meta: body.caption ? { caption: String(body.caption).slice(0, 280) } : undefined }));
       }
     }
@@ -178,6 +181,7 @@ createServer(async (req, res) => {
 // Scenes take minutes; move them along in the background.
 if (pipeline.configured) {
   setInterval(() => pipeline.advanceAll(), 20_000).unref();
-  const hours = Number(env.AUTOPOST_HOURS);
-  if (hours > 0) setInterval(() => autopost().catch((e) => console.error("autopost_failed", e instanceof Error ? e.message : e)), hours * 3_600_000).unref();
+  // Every STORY_HOURS one character's story moves on by one beat.
+  const hours = Number(env.STORY_HOURS ?? env.AUTOPOST_HOURS);
+  if (hours > 0) setInterval(() => story.tick().catch((e) => console.error("story_tick_failed", e instanceof Error ? e.message : e)), hours * 3_600_000).unref();
 }
