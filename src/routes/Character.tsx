@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, fmtCap, jpEp, MAIN_TOKEN, type Character as Char } from "../lib/data";
 import { Avatar, Bar, Head, RailCard, Sample, Shell, Tick, Tile } from "../components/ui";
+import { Scene, Still } from "../components/media";
 
 function Trade({ c }: { c: Char }) {
   const [side, setSide] = useState<"buy" | "sell">("buy");
@@ -60,15 +61,15 @@ export default function Character() {
         <p><b className="num" style={{ color: "var(--fg)" }}>{c.pct}%</b> bonded.{next ? ` Episode ${next.no}: ${next.line.toLowerCase()}` : ""}</p>
       </RailCard>
       <RailCard title="Scene engine">
-        <p>Wan 3.0 on Higgsfield. Every scene is drawn from this character sheet with voice and sound, so {c.name} looks and sounds the same in any world.</p>
+        <p>Happy Wan on Higgsfield. Every scene is drawn from this character sheet with voice and sound, so {c.name} looks and sounds the same in any world.</p>
       </RailCard>
     </>
   );
 
   return (
     <Shell rail={rail}>
-      <Head title={c.name} back><span className="mu" style={{ fontSize: 11 }}>{aired.length} episodes</span></Head>
-      <Tile glyph={c.worldJp} tint={c.tint} ratio="3 / 1" size={72} className="banner" />
+      <Head title={c.name} back><span className="mu" style={{ fontSize: 11 }}>{aired.length} {aired.length === 1 ? "episode" : "episodes"}</span></Head>
+      <Still c={c} ratio="3 / 1" className="banner" />
       <div className="profile">
         <div className="top">
           <span className="ring"><Avatar c={c} size={80} /></span>
@@ -91,9 +92,16 @@ export default function Character() {
         <button role="tab" aria-selected={tab === "episodes"} className={`tab${tab === "episodes" ? " on" : ""}`} onClick={() => setTab("episodes")}>Episodes 物語</button>
         <button role="tab" aria-selected={tab === "crossovers"} className={`tab${tab === "crossovers" ? " on" : ""}`} onClick={() => setTab("crossovers")}>Crossovers 交差</button>
       </div>
+      {tab === "episodes" && aired[0] && (
+        <div style={{ padding: 16, borderBottom: "1px solid var(--bd)" }}>
+          <Scene c={c} tl={`LATEST · ${jpEp(aired[0].no)}`} br="0:10 · audio" />
+        </div>
+      )}
       {tab === "episodes" && c.episodes.map((e) => (
         <div key={e.no} className="ep">
-          <Tile glyph={jpEp(e.no)} tint={c.tint} ratio="16 / 9" size={18} className="thumb" muted={e.status === "locked"} />
+          {e.status === "aired"
+            ? <Still c={c} tl={jpEp(e.no)} className="thumb" />
+            : <Tile glyph={jpEp(e.no)} tint={c.tint} ratio="16 / 9" size={18} className="thumb" muted />}
           <div className="grow col" style={{ gap: 4, justifyContent: "center", flexBasis: 240 }}>
             <span style={{ fontWeight: 700 }}>{e.title}</span>
             <span className="mu" style={{ fontSize: 13, lineHeight: 1.5 }}>{e.line}</span>

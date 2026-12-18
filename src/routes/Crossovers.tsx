@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { api, type Crossover } from "../lib/data";
-import { Avatar, Bar, Head, RailCard, Sample, Shell, Tile } from "../components/ui";
+import { Avatar, Bar, Head, RailCard, Sample, Shell } from "../components/ui";
+import { media } from "../lib/data";
 
 function Entry({ x }: { x: Crossover }) {
   const a = api.character(x.a);
@@ -22,7 +23,15 @@ function Entry({ x }: { x: Crossover }) {
         </div>
         <p className="mu" style={{ fontSize: 14 }}>{x.line}</p>
         {aired
-          ? <Tile glyph={`${a.kanji} × ${b.kanji}`} tint={a.tint} tl="CROSSOVER" br={`${x.length} · audio`} size={64} />
+          ? (
+            <div className="scene split">
+              <img src={media(a.id).poster} alt="" loading="lazy" />
+              <img src={media(b.id).poster} alt="" loading="lazy" />
+              <span className="x kj">×</span>
+              <span className="tag tl">CROSSOVER</span>
+              <span className="tag br">Sample art · scene not generated</span>
+            </div>
+          )
           : [a, b].map((c, i) => (
               <Link key={c.id} to={`/c/${c.id}`} className="row" style={{ gap: 10, fontSize: 12 }}>
                 <span className="num lime" style={{ flex: "0 0 84px" }}>${c.ticker}</span>
@@ -42,7 +51,7 @@ export default function Crossovers() {
     <>
       <RailCard title="How a crossover unlocks">
         <p><b className="kj lime">一</b> Two coins hit the same market-cap milestone.</p>
-        <p><b className="kj lime">二</b> Both character sheets go into one Wan 3.0 scene.</p>
+        <p><b className="kj lime">二</b> Both character sheets go into one Happy Wan scene.</p>
         <p><b className="kj lime">三</b> Holders of both coins see it first, then it airs for everyone.</p>
       </RailCard>
       <RailCard title="Closest to unlocking" right={<Sample />}>
