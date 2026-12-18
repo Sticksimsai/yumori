@@ -43,7 +43,9 @@ const pipeline = createPipeline({ env, scenes: store.scenes, onChange: onSceneCh
 const previews = createPreviews({ env, previews: store.previews, onChange: () => store.save() });
 const site = pipeline.settings.site;
 const visitor = (req) => String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").split(",")[0].trim();
-const origin = env.ALLOWED_ORIGIN || site;
+// ALLOWED_ORIGIN may list several origins, comma separated (the custom domain and the onrender one).
+const origins = (env.ALLOWED_ORIGIN || site).split(",").map((o) => o.trim().replace(/\/$/, "")).filter(Boolean);
+const origin = origins[0];
 
 /** Launched characters can appear in scenes by id too. */
 const castEntry = (id) => {
@@ -83,7 +85,8 @@ function isAdmin(req) {
 
 const cors = { "access-control-allow-origin": origin, "access-control-allow-headers": "content-type, authorization", "access-control-allow-methods": "GET, POST, OPTIONS", vary: "Origin" };
 function send(res, code, body, extra = {}) {
-  res.writeHead(code, { "content-type": "application/json", ...cors, ...extra });
+  const asked = res.req?.headers.origin;
+  res.writeHead(code, { "content-type": "application/json", ...cors, ...(origins.includes(asked) ? { "access-control-allow-origin": asked } : {}), ...extra });
   res.end(JSON.stringify(body));
 }
 
