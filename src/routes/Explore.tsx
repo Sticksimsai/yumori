@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api, fmtCap, type Character } from "../lib/data";
-import { Bar, Head, Icon, RailCard, Sample, Shell, Tick, Tile } from "../components/ui";
+import { Bar, Head, Icon, RailCard, Sample, Shell, Tick } from "../components/ui";
+import { Still } from "../components/media";
 
 const filters = {
   all: { label: "All", test: () => true },
@@ -56,7 +57,7 @@ export default function Explore() {
       <div className="grid">
         {list.map((c) => (
           <Link key={c.id} to={`/c/${c.id}`} className="card char-card">
-            <Tile glyph={c.kanji} tint={c.tint} tl={`${c.world} ${c.worldJp}`} br={`${c.episodes.filter((e) => e.status === "aired").length} aired`} ratio="16 / 10" size={72} />
+            <Still c={c} tl={`${c.world} ${c.worldJp}`} br={`${c.episodes.filter((e) => e.status === "aired").length} aired`} ratio="16 / 10" />
             <div className="row" style={{ gap: 6 }}>
               <span style={{ fontWeight: 700 }}>{c.name}</span><Tick />
               <span className="num lime right" style={{ fontSize: 12, fontWeight: 700 }}>${c.ticker}</span>

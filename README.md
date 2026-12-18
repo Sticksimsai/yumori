@@ -10,6 +10,10 @@ wallet, a chain or a video model yet.
 
 Working:
 
+- Example cast of six original characters, each with key art, a manga page and a 10 second cut scene with sound
+- Each scene flips between the manga page and the anime adapted from it
+- Animated "How it works" on the home page (three CSS scenes, auto-advancing)
+
 - Home feed, Explore (search and filters), Crossovers, character profiles, and the Create character form with live preview
 - Animated text logo (CSS only, respects reduced motion)
 - Mobile layout with bottom navigation
@@ -19,7 +23,7 @@ Not connected yet:
 - Wallet connection
 - Coin launch on Pump.fun paired to `$YUMORI`
 - Buy / sell
-- Scene generation (Wan 3.0 on Higgsfield)
+- Scene generation (Happy Wan on Higgsfield)
 - Milestone and crossover unlock logic
 
 The Buy, Sell and Launch buttons say so when pressed. Every screen that shows
@@ -31,6 +35,16 @@ invented figures carries a "Sample" tag; keep it until the numbers are real.
 - `src/components/ui.tsx`: shell (sidebar, rail, mobile nav), logo, shared pieces
 - `src/routes/`: one file per screen
 - `src/styles.css`: colours, type and layout
+
+## Example media
+
+`public/cast/` holds, per character: `<id>.jpg` (key art), `<id>-avatar.jpg`,
+`<id>-manga.jpg` (black and white manga page) and `<id>.mp4` (cut scene).
+
+Recipe: stills from Higgsfield, then Happy Wan at 720p for 10 seconds with two
+image references (the manga page and the colour key art) and a four-shot prompt
+that follows the page panel by panel. Videos are re-encoded with ffmpeg (H.264,
+CRF 25, faststart).
 
 ## Run
 

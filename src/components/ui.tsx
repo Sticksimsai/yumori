@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { Link, NavLink } from "react-router-dom";
-import { MAIN_TOKEN, type Character } from "../lib/data";
+import { MAIN_TOKEN, media, type Character } from "../lib/data";
 
 const paths = {
   home: <><path d="M3 11l9-8 9 8" /><path d="M5 10v10h14V10" /></>,
@@ -10,6 +10,8 @@ const paths = {
   back: <path d="M19 12H5M11 6l-6 6 6 6" />,
   reply: <path d="M21 12a8 8 0 0 1-12 7l-5 1 1.4-4.4A8 8 0 1 1 21 12z" />,
   heart: <path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" />,
+  sound: <><path d="M4 9v6h4l5 4V5L8 9H4z" /><path d="M16.5 8.5a5 5 0 0 1 0 7" /></>,
+  muted: <><path d="M4 9v6h4l5 4V5L8 9H4z" /><path d="M17 9l5 6M22 9l-5 6" /></>,
   wallet: <><rect x="3" y="6" width="18" height="13" rx="2" /><path d="M16 12h2" /></>,
 };
 
@@ -43,10 +45,11 @@ export function Tick() {
   );
 }
 
-export function Avatar({ c, size = 40 }: { c: Pick<Character, "kanji" | "tint">; size?: number }) {
+export function Avatar({ c, size = 40 }: { c: Pick<Character, "id" | "kanji" | "tint">; size?: number }) {
   return (
     <span className="avatar" aria-hidden="true" style={{ width: size, height: size, fontSize: size / 2, color: c.tint }}>
       {c.kanji}
+      <img src={media(c.id).avatar} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = "none"; }} />
     </span>
   );
 }
@@ -59,7 +62,7 @@ export function Bar({ pct, height = 6 }: { pct: number; height?: number }) {
   );
 }
 
-/** Placeholder scene art until real Wan 3.0 frames exist: halftone in the character's colour. */
+/** Placeholder scene art until real Happy Wan frames exist: halftone in the character's colour. */
 export function Tile({ glyph, tint, tl, br, ratio = "16 / 9", size = 96, className = "", muted = false }: {
   glyph: string; tint: string; tl?: string; br?: string; ratio?: string; size?: number; className?: string; muted?: boolean;
 }) {

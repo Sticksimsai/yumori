@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api, fmtCap, jpEp, MAIN_TOKEN, type Character, type Post } from "../lib/data";
-import { Avatar, Bar, CharRow, Head, Icon, RailCard, Sample, Shell, Tick, Tile } from "../components/ui";
+import { Avatar, Bar, CharRow, Head, Icon, RailCard, Sample, Shell, Tick } from "../components/ui";
+import { HowItWorks, Scene } from "../components/media";
 
 function PostCard({ p, c }: { p: Post; c: Character }) {
   const [liked, setLiked] = useState(false);
@@ -14,9 +15,7 @@ function PostCard({ p, c }: { p: Post; c: Character }) {
           <span className="mu">@{c.id} · {p.when}</span>
         </div>
         <p>{p.text}</p>
-        <Link to={`/c/${c.id}`} aria-label={`Watch ${c.name} episode ${p.ep}`}>
-          <Tile glyph={c.kanji} tint={c.tint} tl={`EP ${p.ep} · ${jpEp(p.ep)}`} br={`${p.length} · audio`} />
-        </Link>
+        <Scene c={c} tl={`EP ${p.ep} · ${jpEp(p.ep)}`} br={`${p.length} · audio`} />
         <Link to={`/c/${c.id}`} className="coin-chip">
           <span className="num lime" style={{ fontSize: 13, fontWeight: 700 }}>${c.ticker}</span>
           <span>MC <b className="num">{fmtCap(c.mcap)}</b></span>
@@ -58,7 +57,7 @@ export function HomeRail() {
           </Link>
         ))}
       </RailCard>
-      <p className="mu" style={{ fontSize: 11, lineHeight: 1.5 }}>Scenes are made with Wan 3.0 on Higgsfield. Original characters only.</p>
+      <p className="mu" style={{ fontSize: 11, lineHeight: 1.5 }}>Scenes are made with Happy Wan on Higgsfield. Original characters only.</p>
     </>
   );
 }
@@ -73,18 +72,7 @@ export default function Home() {
         <button role="tab" aria-selected={tab === "airing"} className={`tab${tab === "airing" ? " on" : ""}`} onClick={() => setTab("airing")}>Airing 放送中</button>
         <button role="tab" aria-selected={tab === "new"} className={`tab${tab === "new" ? " on" : ""}`} onClick={() => setTab("new")}>New launches 新着</button>
       </div>
-      <section className="card hero">
-        <div className="col" style={{ gap: 6 }}>
-          <span className="eyebrow">Anime launchpad · アニメ・ローンチパッド</span>
-          <p className="big">Every coin is a character. Every character is a world.</p>
-        </div>
-        <div className="steps">
-          <div><span className="n">一</span><span className="t">Create a character</span><span className="d">Name, world, voice and look.</span></div>
-          <div><span className="n">二</span><span className="t">The coin launches</span><span className="d">On Pump.fun, paired to ${MAIN_TOKEN.ticker}.</span></div>
-          <div><span className="n">三</span><span className="t">The story grows</span><span className="d">Milestones unlock scenes and crossovers.</span></div>
-        </div>
-        <Link to="/launch" className="btn" style={{ alignSelf: "flex-start" }}><Icon name="plus" size={16} />Create character</Link>
-      </section>
+      <HowItWorks />
       {posts.map((p) => {
         const c = api.character(p.charId);
         return c ? <PostCard key={p.id} p={p} c={c} /> : null;

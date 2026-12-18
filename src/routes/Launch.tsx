@@ -64,7 +64,7 @@ export default function Launch() {
               ))}
             </div>
           </div>
-          <p className="mu" style={{ fontSize: 12, lineHeight: 1.5 }}>Original characters only. Wan 3.0 builds the character sheet from this, then every scene and crossover is drawn from that sheet.</p>
+          <p className="mu" style={{ fontSize: 12, lineHeight: 1.5 }}>Original characters only. Happy Wan builds the character sheet from this, then every scene and crossover is drawn from that sheet.</p>
         </section>
 
         <section className="card">

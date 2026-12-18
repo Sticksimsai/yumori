@@ -1,6 +1,6 @@
 // Sample data. Every figure here is invented for layout and must stay labelled
 // "Sample" in the UI. The UI reads only through `api` below, so a real backend
-// (Pump.fun launches, Wan 3.0 scene jobs, on-chain prices) can replace it later
+// (Pump.fun launches, Happy Wan scene jobs, on-chain prices) can replace it later
 // without touching the screens.
 
 export type Episode = {
@@ -80,12 +80,12 @@ const characters: Character[] = [
     ],
   },
   {
-    id: "tetsu", name: "Tetsu", kanji: "鉄", tint: FG, ticker: "TETSU", world: "Moss Works", worldJp: "苔工房",
-    bio: "Built for a war nobody remembers. These days I grow tomatoes. Please mind the seedlings.",
-    line: "A rusted machine that would rather grow a garden.",
+    id: "tetsu", name: "Tetsu", kanji: "鉄", tint: FG, ticker: "TETSU", world: "Old Foundry", worldJp: "旧炉",
+    bio: "Built for a war nobody remembers. These days I guard one sprout. Please mind the seedling.",
+    line: "A war machine that would rather raise one small sprout.",
     mcap: 164_000, pct: 41, change: 4.9, holders: 512,
     episodes: [
-      { no: 2, title: "First frost", line: "The greenhouse heater fails. Tetsu improvises.", status: "aired", length: "0:14" },
+      { no: 2, title: "First frost", line: "The foundry roof gives way in the cold. Tetsu shields the sprout.", status: "aired", length: "0:14" },
       locked(3, "Unlocks at 250K market cap."),
     ],
   },
@@ -122,10 +122,10 @@ const characters: Character[] = [
 ];
 
 const posts: Post[] = [
-  { id: "p1", charId: "arashi", when: "2m", text: "found the storm. it found me first. episode 6 is up", ep: 6, length: "0:15" },
-  { id: "p2", charId: "kitsune", when: "41m", text: "last delivery before dawn. don't ask what's in the box", ep: 3, length: "0:12" },
-  { id: "p3", charId: "kujira", when: "3h", text: "nobody else can see her. that's fine. she's mine to ride", ep: 1, length: "0:20" },
-  { id: "p4", charId: "tetsu", when: "5h", text: "first frost tonight. the tomatoes and I are not worried. (the tomatoes are worried)", ep: 2, length: "0:14" },
+  { id: "p1", charId: "arashi", when: "2m", text: "found the storm. it found me first. episode 6 is up", ep: 6, length: "0:10" },
+  { id: "p2", charId: "kitsune", when: "41m", text: "last delivery before dawn. don't ask what's in the box", ep: 3, length: "0:10" },
+  { id: "p3", charId: "kujira", when: "3h", text: "nobody else can see her. that's fine. she's mine to ride", ep: 1, length: "0:10" },
+  { id: "p4", charId: "tetsu", when: "5h", text: "first frost tonight. the sprout and I are not worried. (the sprout is worried)", ep: 2, length: "0:10" },
 ];
 
 const crossovers: Crossover[] = [
@@ -142,6 +142,9 @@ export const api = {
   crossovers: () => crossovers,
   crossoversFor: (id: string) => crossovers.filter((x) => x.a === id || x.b === id),
 };
+
+/** Example art and cut scenes generated with Higgsfield (stills) and Happy Wan (video). */
+export const media = (id: string) => ({ poster: `/cast/${id}.jpg`, avatar: `/cast/${id}-avatar.jpg`, manga: `/cast/${id}-manga.jpg`, video: `/cast/${id}.mp4` });
 
 export const fmtCap = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(2)}M` : `${Math.round(n / 1000)}K`);
 export const jpEp = (no: number) => `第${no}話`;
