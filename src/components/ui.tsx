@@ -2,6 +2,7 @@ import { useState, type CSSProperties, type ReactNode } from "react";
 import { Link, NavLink } from "react-router-dom";
 import { api, MAIN_TOKEN, media, type Character } from "../lib/data";
 import { connectWallet, short, useWallet } from "../lib/wallet";
+import { useRemote } from "../lib/remote";
 
 const paths = {
   home: <><path d="M3 11l9-8 9 8" /><path d="M5 10v10h14V10" /></>,
@@ -170,26 +171,45 @@ const nav = [
 
 const X_URL = "https://x.com/YumoriStudios";
 
+/** Sidebar card: who is in the forest, and whether launches are open. */
+function SideStatus() {
+  const { config, loaded } = useRemote();
+  const cast = api.characters();
+  const live = Boolean(config?.launch.live);
+  return (
+    <Link to="/explore" className="side-card">
+      <span className="side-card-top">
+        <span className="side-stack">{cast.slice(0, 5).map((c) => <Avatar key={c.id} c={c} size={26} />)}</span>
+        <span className="num">{cast.length}</span>
+      </span>
+      <b>The cast <span className="kj">出演</span></b>
+      <span className={`side-live${live ? " on" : ""}`}><i />{!loaded ? "Checking…" : live ? `$${MAIN_TOKEN.ticker} is live · launches open` : `$${MAIN_TOKEN.ticker} not live yet`}</span>
+    </Link>
+  );
+}
+
 export function Shell({ children, rail, wide }: { children: ReactNode; rail?: ReactNode; wide?: boolean }) {
   return (
     <div className={`shell${wide ? " wide" : ""}`}>
       <aside className="side">
         <Link to="/" className="brand"><Logo /></Link>
-        <nav aria-label="Main navigation" className="col" style={{ gap: 4 }}>
+        <span className="side-lbl"><span className="kj">メニュー</span>Menu</span>
+        <nav aria-label="Main navigation" className="side-nav">
           {nav.map((n) => (
             <NavLink key={n.to} to={n.to} end className={({ isActive }) => `nav-item${isActive ? " active" : ""}`}>
-              <Icon name={n.icon} /><span>{n.en}</span><span className="jp">{n.jp}</span>
+              <span className="nav-ic"><Icon name={n.icon} /></span><span>{n.en}</span><span className="jp">{n.jp}</span>
             </NavLink>
           ))}
-          <a href={X_URL} target="_blank" rel="noreferrer" className="nav-item nav-x">
-            <span className="x-mark" aria-hidden="true">X</span><span>@YumoriStudios</span><span className="jp">↗</span>
-          </a>
         </nav>
-        <Link to="/launch" className="btn" style={{ marginTop: 24 }}><Icon name="plus" size={16} />Create character</Link>
+        <Link to="/launch" className="btn side-cta"><Icon name="plus" size={16} />Create character</Link>
+        <SideStatus />
         <div className="side-foot">
           <WalletButton />
-          <p>Every character coin launches on Pump.fun, paired to ${MAIN_TOKEN.ticker}.</p>
+          <a href={X_URL} target="_blank" rel="noreferrer" className="side-x">
+            <span className="x-mark" aria-hidden="true">X</span><span className="grow">@YumoriStudios</span><span aria-hidden="true">↗</span>
+          </a>
           <PoweredBy />
+          <p>Every character coin launches on Pump.fun, paired to ${MAIN_TOKEN.ticker}.</p>
         </div>
       </aside>
       <main className="canvas">
