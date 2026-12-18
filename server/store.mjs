@@ -3,7 +3,7 @@
 // survives restarts; without it everything lives in memory only.
 
 export async function createStore(env = process.env) {
-  const state = { characters: new Map(), launches: new Map(), scenes: new Map(), posts: [], meta: {} };
+  const state = { characters: new Map(), launches: new Map(), scenes: new Map(), previews: new Map(), posts: [], meta: {} };
   let write = async () => {};
 
   if (env.DATABASE_URL) {
@@ -13,7 +13,7 @@ export async function createStore(env = process.env) {
     await pool.query("CREATE TABLE IF NOT EXISTS yumori_state (key text PRIMARY KEY, value jsonb NOT NULL)");
     const saved = (await pool.query("SELECT value FROM yumori_state WHERE key = 'state'")).rows[0]?.value;
     if (saved) {
-      for (const k of ["characters", "launches", "scenes"]) state[k] = new Map(Object.entries(saved[k] ?? {}));
+      for (const k of ["characters", "launches", "scenes", "previews"]) state[k] = new Map(Object.entries(saved[k] ?? {}));
       state.posts = saved.posts ?? [];
       state.meta = saved.meta ?? {};
     }
@@ -27,6 +27,7 @@ export async function createStore(env = process.env) {
       characters: Object.fromEntries(state.characters),
       launches: Object.fromEntries(state.launches),
       scenes: Object.fromEntries(state.scenes),
+      previews: Object.fromEntries(state.previews),
       posts: state.posts,
       meta: state.meta,
     });

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import { api, jpEp, MAIN_TOKEN, media, type Character, type Post } from "../lib/data";
 import { Avatar, Icon, RichText, Tick } from "./ui";
@@ -223,9 +223,16 @@ export function HeroCta() {
 export function CastStrip() {
   return (
     <nav className="strip" aria-label="Cast">
-      {api.characters().map((c) => (
-        <Link key={c.id} to={`/c/${c.id}`} className="strip-item">
-          <span className="strip-ring" style={{ borderColor: c.tint }}><Avatar c={c} size={56} /></span>
+      <Link to="/launch" className="strip-item strip-new" style={{ "--i": 0 } as CSSProperties}>
+        <span className="strip-ring"><span className="strip-face"><Icon name="plus" size={22} /></span></span>
+        <span className="strip-name">Create</span>
+      </Link>
+      {api.characters().map((c, i) => (
+        <Link key={c.id} to={`/c/${c.id}`} className="strip-item" style={{ "--t": c.tint, "--i": i + 1 } as CSSProperties}>
+          <span className="strip-ring">
+            <span className="strip-face"><Avatar c={c} size={58} /></span>
+            <span className="strip-kanji kj" aria-hidden="true">{c.kanji}</span>
+          </span>
           <span className="strip-name">{c.name}</span>
         </Link>
       ))}

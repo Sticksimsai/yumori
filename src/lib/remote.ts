@@ -36,3 +36,10 @@ export async function post<T>(path: string, body: unknown): Promise<T> {
   if (!res.ok) throw new ApiError(json.error ?? `http_${res.status}`, json.detail);
   return json as T;
 }
+
+export async function get<T>(path: string): Promise<T> {
+  const res = await fetch(`${API}${path}`);
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(json.error ?? `http_${res.status}`, json.detail);
+  return json as T;
+}

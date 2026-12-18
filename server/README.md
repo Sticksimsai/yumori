@@ -39,6 +39,8 @@ missing, and the site shows "Launches open when $YUMORI is live".
 | `SCENE_RESOLUTION` | `1080p` | `480p`, `720p` or `1080p`. |
 | `SCENE_SECONDS` | `10` | 2 to 45. |
 | `DAILY_SCENE_CAP` | `20` | Hard stop on scenes started per UTC day, launches and autoposts together. |
+| `DAILY_PREVIEW_CAP` | `40` | Launch-studio preview rounds per UTC day. One round is three stills. |
+| `PREVIEWS_PER_HOUR` | `3` | Preview rounds one visitor (by IP) may start per hour. |
 | `AUTOPOST_HOURS` | off | If set, the example cast posts a new scene every N hours (see `stories.mjs`). |
 | `HF_IMAGE_MODEL` | `marketing-studio/image` | Stills model for key art and manga pages. |
 
@@ -54,6 +56,7 @@ missing, and the site shows "Launches open when $YUMORI is live".
 ## Endpoints
 
 - `GET /health`, `GET /v1/state`
+- `POST /v1/preview`, `GET /v1/preview/:id` → the launch studio: one description drawn in three styles
 - `POST /v1/launch/prepare` → transactions for the wallet to sign
 - `POST /v1/launch/confirm` → reads the chain; lists the character only on an exact match
 - `GET /v1/token-metadata/:id.json` → what Pump.fun shows for the coin
@@ -73,6 +76,9 @@ missing, and the site shows "Launches open when $YUMORI is live".
   billed; a failed step stops before the video is ordered; a daily cap applies.
 
 ## Known gaps
+
+- **Previews are spent before any coin exists.** Anyone can start a round without a wallet; the per-visitor and daily caps are the only guard, and an IP limit is easy to dodge. Keep `DAILY_PREVIEW_CAP` at a number you are happy to lose every day.
+- The chosen preview becomes the coin's image, and it is a Higgsfield URL.
 
 - **Opening scenes are a spend risk.** Each confirmed launch orders about $2 of
   generation, and creating a coin is cheap, so the daily cap is the only thing

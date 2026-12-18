@@ -9,6 +9,7 @@ import { TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import BN from "bn.js";
 import { createPipeline } from "./pipeline.mjs";
 import { checkLaunchState, confirmLaunch, loadLaunchConfig, parseCharacter, prepareLaunch } from "./launch.mjs";
+import { createPreviews } from "./preview.mjs";
 import { openingStory, SAMPLE_STORIES } from "./stories.mjs";
 
 const pump = createRequire(import.meta.url)("@pump-fun/pump-sdk");
@@ -177,4 +178,36 @@ test("confirm only goes live when the chain matches the preset exactly", async (
   assert.deepEqual(check({ curve: { ...curve, creator: owner } }).problems, ["fees_not_routed_to_split"]);
   assert.deepEqual(check({ sharing: { ...locked, shareholders: [{ address: owner, shareBps: 10_000 }] } }).problems, ["fees_not_all_to_treasury"]);
   assert.deepEqual(check({ editable: true }).problems, ["fee_route_not_locked"]);
+});
+
+test("a preview round draws three styles, is capped, and only a finished pick can be used", async () => {
+  const hf = fakeHiggsfield();
+  const p = createPreviews({ env: { ...env, PREVIEWS_PER_HOUR: "2", DAILY_PREVIEW_CAP: "3" }, fetcher: hf.fetcher });
+  await assert.rejects(p.create({ look: "too short", visitor: "a" }), /bad_look/);
+  assert.equal(hf.calls.length, 0);
+  const look = "A tall archer in a green cloak with a silver bow and a scar over one eye.";
+  const round = await p.create({ look, visitor: "a" });
+  assert.deepEqual(round.options.map((o) => [o.style, o.state]), [["painted", "pending"], ["adventure", "pending"], ["night", "pending"]]);
+  assert.equal(p.pick(round.id, "night"), null);
+  for (const id of ["job1", "job2", "job3"]) hf.finish(id);
+  const done = await p.get(round.id);
+  assert.ok(done.options.every((o) => o.state === "done" && o.url));
+  assert.deepEqual(p.pick(round.id, "night"), { url: done.options[2].url, look, direction: "night" });
+  assert.equal(p.pick(round.id, "sketch"), null);
+  await p.create({ look, visitor: "a" });
+  await assert.rejects(p.create({ look, visitor: "a" }), /slow_down/);
+  await p.create({ look, visitor: "b" });
+  await assert.rejects(p.create({ look, visitor: "c" }), /daily_cap/);
+});
+
+test("a launch can carry the chosen key art, with only a name and a ticker typed", async () => {
+  const store = memStore();
+  const keyArt = { url: "https://cdn.example.test/pick.jpg", look: "A tall archer in a green cloak with a silver bow.", direction: "night" };
+  const out = await prepareLaunch({ store, cfg, chain: fakeChain(), input: { owner: key().toBase58(), name: "Mika", ticker: "$mika", look: "ignored", keyArtUrl: "https://evil.example/x.jpg" }, keyArt });
+  const c = store.launches.get(out.launchId).character;
+  assert.equal(c.keyArtUrl, keyArt.url);
+  assert.equal(c.look, keyArt.look);
+  assert.equal(c.direction, "night");
+  assert.equal(c.kanji, "M");
+  assert.ok(c.bio.length > 10 && c.world);
 });
