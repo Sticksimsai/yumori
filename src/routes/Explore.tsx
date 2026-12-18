@@ -9,7 +9,7 @@ const filters = {
   airing: { label: "Airing now 放送中", test: (c: Character) => c.episodes.filter((e) => e.status === "aired").length > 1 },
   fresh: { label: "New 新着", test: (c: Character) => !!c.isNew },
   bonding: { label: "Near bonding", test: (c: Character) => c.pct >= 50 },
-  cross: { label: "Crossover-ready 交差", test: (c: Character) => api.crossoversFor(c.id).length > 0 },
+  cross: { label: "Seen with others 交差", test: (c: Character) => api.postsFor(c.id).some((p) => p.charId !== c.id || (p.feat?.length ?? 0) > 0) },
 } satisfies Record<string, { label: string; test: (c: Character) => boolean }>;
 type FilterKey = keyof typeof filters;
 

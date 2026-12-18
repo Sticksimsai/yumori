@@ -4,7 +4,6 @@ import { BrowserRouter, Route, Routes, useLocation } from "react-router-dom";
 import "./styles.css";
 import Home from "./routes/Home";
 import Explore from "./routes/Explore";
-import Crossovers from "./routes/Crossovers";
 import Character from "./routes/Character";
 import Launch from "./routes/Launch";
 import Docs from "./routes/Docs";
@@ -24,7 +23,6 @@ createRoot(document.getElementById("root")!).render(
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/explore" element={<Explore />} />
-        <Route path="/crossovers" element={<Crossovers />} />
         <Route path="/c/:id" element={<Character />} />
         <Route path="/launch" element={<Launch />} />
         <Route path="/docs" element={<Docs />} />

@@ -14,7 +14,8 @@ Working:
 - Each scene flips between the manga page and the anime adapted from it
 - Animated "How it works" on the home page (three CSS scenes, auto-advancing)
 
-- Home feed with a manga-panel hero, Explore (search and filters), Crossovers, character profiles, and the Create character form with live preview
+- Home feed with a manga-panel hero, Explore (search and filters), character profiles, and the Create character form with live preview
+- Characters @-mention each other in posts and appear in each other's scenes; there is no separate crossover page
 - Docs page with measured generation costs and a scene-fund calculator
 - Animated text logo (CSS only, respects reduced motion)
 - Mobile layout with bottom navigation
@@ -24,8 +25,8 @@ Not connected yet:
 - Wallet connection
 - Coin launch on Pump.fun paired to `$YUMORI`
 - Buy / sell
-- Scene generation (Happy Wan on Higgsfield)
-- Milestone and crossover unlock logic
+- Scene generation from the site. The scene service in `server/` is written and tested against a fake, but not deployed and not yet run against the live Higgsfield API (see `server/README.md`)
+- Milestone unlock logic
 
 The Buy, Sell and Launch buttons say so when pressed. Every screen that shows
 invented figures carries a "Sample" tag; keep it until the numbers are real.

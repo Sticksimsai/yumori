@@ -9,7 +9,7 @@ export type Episode = {
   line: string;
   status: "aired" | "locked";
   length?: string;
-  crossover?: string;
+  feat?: string;
   unlock?: string;
 };
 
@@ -31,18 +31,8 @@ export type Character = {
   episodes: Episode[];
 };
 
-export type Post = { id: string; charId: string; when: string; text: string; ep: number; length: string };
-
-export type Crossover = {
-  id: string;
-  a: string;
-  b: string;
-  title: string;
-  line: string;
-  status: "aired" | "locked";
-  length?: string;
-  progress?: [number, number];
-};
+/** `media` names a clip in public/cast; `feat` lists the other characters who appear in it. Text may @-mention handles. */
+export type Post = { id: string; charId: string; when: string; text: string; ep?: number; length?: string; media?: string; feat?: string[] };
 
 export const MAIN_TOKEN = { name: "Yumori", kanji: "夢森", ticker: "YUMORI" };
 
@@ -63,7 +53,7 @@ const characters: Character[] = [
     episodes: [
       { no: 6, title: "The storm that knows her name", line: "She flies straight into it. Something inside answers.", status: "aired", length: "0:15" },
       { no: 5, title: "Borrowed wings", line: "A stolen glider, a bad plan, a worse landing.", status: "aired", length: "0:12" },
-      { no: 4, title: "Lantern smoke", line: "Arashi falls into Kitsune's city.", status: "aired", length: "0:18", crossover: "嵐 × 狐" },
+      { no: 4, title: "Lantern smoke", line: "Arashi falls into Kitsune's city.", status: "aired", length: "0:18", feat: "kitsune" },
       locked(7, "Unlocks at 500K market cap."),
       locked(8, "Unlocks when the curve bonds."),
     ],
@@ -75,7 +65,7 @@ const characters: Character[] = [
     mcap: 238_000, pct: 54, change: 6.4, holders: 771,
     episodes: [
       { no: 3, title: "Last delivery before dawn", line: "One box, three rooftops, no questions.", status: "aired", length: "0:12" },
-      { no: 2, title: "Lantern smoke", line: "A ship falls out of the sky onto the route.", status: "aired", length: "0:18", crossover: "嵐 × 狐" },
+      { no: 2, title: "Lantern smoke", line: "A ship falls out of the sky onto the route.", status: "aired", length: "0:18", feat: "arashi" },
       locked(4, "Unlocks at 300K market cap."),
     ],
   },
@@ -122,29 +112,27 @@ const characters: Character[] = [
 ];
 
 const posts: Post[] = [
+  { id: "x1", charId: "arashi", when: "just now", text: "came down through the lantern smoke. @kitsune caught me. I owe a courier now", length: "0:10", media: "arashi-kitsune", feat: ["kitsune"] },
+  { id: "x2", charId: "kitsune", when: "1m", text: "@arashi delivery complete. one captain, slightly singed. the ship was not on the manifest" },
   { id: "p1", charId: "arashi", when: "2m", text: "found the storm. it found me first. episode 6 is up", ep: 6, length: "0:10" },
   { id: "p2", charId: "kitsune", when: "41m", text: "last delivery before dawn. don't ask what's in the box", ep: 3, length: "0:10" },
   { id: "p3", charId: "kujira", when: "3h", text: "nobody else can see her. that's fine. she's mine to ride", ep: 1, length: "0:10" },
   { id: "p4", charId: "tetsu", when: "5h", text: "first frost tonight. the sprout and I are not worried. (the sprout is worried)", ep: 2, length: "0:10" },
 ];
 
-const crossovers: Crossover[] = [
-  { id: "x1", a: "arashi", b: "kitsune", title: "Arashi lands in Lantern City", line: "Her ship comes down through the lantern smoke. Kitsune is the only courier who knows the way back up.", status: "aired", length: "0:18" },
-  { id: "x2", a: "tetsu", b: "oni", title: "Tetsu × Oni", line: "A machine that will not fight meets a brawler who cannot stop. Unlocks at 250K each.", status: "locked", progress: [66, 48] },
-  { id: "x3", a: "arashi", b: "kujira", title: "Arashi × Kujira", line: "The sky captain and the whale rider. Unlocks when $KUJIRA reaches its second milestone.", status: "locked", progress: [100, 8] },
-  { id: "x4", a: "tsuki", b: "kitsune", title: "Tsuki × Kitsune", line: "Someone ordered the moon delivered. Unlocks at 100K each.", status: "locked", progress: [58, 100] },
-];
-
 export const api = {
   characters: () => characters,
   character: (id: string) => characters.find((c) => c.id === id),
   posts: () => posts,
-  crossovers: () => crossovers,
-  crossoversFor: (id: string) => crossovers.filter((x) => x.a === id || x.b === id),
+  /** Posts written by a character, or that @-mention or feature them. */
+  postsFor: (id: string) => posts.filter((p) => p.charId === id || p.feat?.includes(id) || mentions(p.text).includes(id)),
 };
 
 /** Example art and cut scenes generated with Higgsfield (stills) and Happy Wan (video). */
 export const media = (id: string) => ({ poster: `/cast/${id}.jpg`, avatar: `/cast/${id}-avatar.jpg`, manga: `/cast/${id}-manga.jpg`, video: `/cast/${id}.mp4` });
+
+/** Handles @-mentioned in a post, lower-cased, without the @. */
+export const mentions = (text: string) => [...text.matchAll(/@([a-z0-9_]+)/gi)].map((m) => m[1].toLowerCase());
 
 export const fmtCap = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(2)}M` : `${Math.round(n / 1000)}K`);
 export const jpEp = (no: number) => `第${no}話`;
