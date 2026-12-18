@@ -168,9 +168,9 @@ const nav = [
   { to: "/docs", icon: "doc", en: "Docs", jp: "資料" },
 ] as const;
 
-export function Shell({ children, rail }: { children: ReactNode; rail?: ReactNode }) {
+export function Shell({ children, rail, wide }: { children: ReactNode; rail?: ReactNode; wide?: boolean }) {
   return (
-    <div className="shell">
+    <div className={`shell${wide ? " wide" : ""}`}>
       <aside className="side">
         <Link to="/" className="brand"><Logo /></Link>
         <nav aria-label="Main navigation" className="col" style={{ gap: 4 }}>

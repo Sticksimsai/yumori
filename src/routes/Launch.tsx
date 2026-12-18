@@ -1,16 +1,20 @@
-import { useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
-import { MAIN_TOKEN } from "../lib/data";
-import { API, ApiError, post, refreshRemote, useRemote } from "../lib/remote";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { api, MAIN_TOKEN, media, type Character } from "../lib/data";
+import { API, ApiError, get, post, refreshRemote, useRemote } from "../lib/remote";
 import { connectWallet, short, signAndSend, useWallet } from "../lib/wallet";
-import { Head, RailCard, Shell, Tick, Tile } from "../components/ui";
+import { Avatar, Head, Shell } from "../components/ui";
+import { HowItWorks } from "../components/media";
 
-const directions = [
-  { id: "painted", label: "Painted 手描き", hint: "Soft light, lush backgrounds" },
-  { id: "adventure", label: "Adventure 冒険", hint: "Bold line, big action" },
-  { id: "night", label: "Night 夜", hint: "Neon city, hard shadow" },
+const STYLES = [
+  { id: "painted", label: "Painted", jp: "手描き", hint: "Soft light, lush backgrounds", example: "/cast/tsuki.jpg" },
+  { id: "adventure", label: "Adventure", jp: "冒険", hint: "Bold line, big action", example: "/cast/arashi.jpg" },
+  { id: "night", label: "Night", jp: "夜", hint: "Neon city, hard shadow", example: "/cast/oni.jpg" },
 ] as const;
+type StyleId = (typeof STYLES)[number]["id"];
 
+type Option = { style: StyleId; state: "pending" | "done" | "failed"; url?: string };
+type Round = { id: string; look: string; options: Option[] };
 type Prepared = { launchId: string; mint: string; steps: string[]; transactions: string[] };
 type Confirmed = { launched: boolean; id?: string; stage?: string; problems?: string[] };
 type Stage = { kind: "idle" } | { kind: "busy"; text: string } | { kind: "error"; text: string; resume?: string } | { kind: "needed"; text: string };
@@ -20,20 +24,138 @@ const STEP_TEXT: Record<string, string> = {
   route: "Approve the fee route in your wallet (1% to the treasury, locked)…",
 };
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const errText = (e: unknown) => (e instanceof ApiError ? (e.detail ?? e.code) : e instanceof Error ? e.message : "Something went wrong.");
+const canHover = () => typeof window !== "undefined" && window.matchMedia("(hover: hover)").matches;
+
+/* ---------- Community wall: everything the cast has made ---------- */
+
+type Item = { key: string; kind: "scene" | "still" | "manga"; c: Character; img: string; video?: string; feat?: Character[] };
+
+function wall(): Item[] {
+  const scenes: Item[] = [];
+  const stills: Item[] = [];
+  const manga: Item[] = [];
+  const seen = new Set<string>();
+  for (const p of api.posts()) {
+    const c = api.character(p.charId);
+    if (!c) continue;
+    const id = p.media ?? (p.length ? c.id : undefined);
+    if (id && !seen.has(id)) {
+      seen.add(id);
+      const m = media(id);
+      const feat = (p.feat ?? []).map((f) => api.character(f)).filter(Boolean) as Character[];
+      if (m.video) scenes.push({ key: `v-${id}`, kind: "scene", c, img: m.poster, video: m.video, feat });
+      if (m.manga) manga.push({ key: `m-${id}`, kind: "manga", c, img: m.manga, feat });
+    }
+    if (p.image) stills.push({ key: `i-${p.id}`, kind: "still", c, img: p.image });
+  }
+  for (const c of api.characters()) {
+    const m = media(c.id);
+    if (m.poster && !seen.has(c.id)) stills.push({ key: `k-${c.id}`, kind: "still", c, img: m.poster });
+  }
+  // Deal them out so the wall mixes kinds instead of running in blocks.
+  const out: Item[] = [];
+  for (let i = 0; scenes.length + stills.length + manga.length > 0; i++) {
+    const from = [scenes, stills, scenes, manga][i % 4];
+    const next = from.shift() ?? scenes.shift() ?? stills.shift() ?? manga.shift();
+    if (next) out.push(next);
+  }
+  return out;
+}
+
+function WallTile({ it, big }: { it: Item; big?: boolean }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  const play = () => { if (canHover()) ref.current?.play().catch(() => {}); };
+  const stop = () => { const v = ref.current; if (v) { v.pause(); v.currentTime = 0; } };
+  const label = it.kind === "scene" ? "Scene" : it.kind === "manga" ? "原稿 Manga" : "Still";
+  return (
+    <Link to={`/c/${it.c.id}`} className={`wall-tile ${it.kind}${big ? " big" : ""}`} onMouseEnter={play} onMouseLeave={stop} onFocus={play} onBlur={stop}
+      aria-label={`${label} by ${it.c.name}`}>
+      <img src={it.img} alt="" loading="lazy" />
+      {it.video && <video ref={ref} src={it.video} muted loop playsInline preload="none" />}
+      <span className="wall-kind">{it.kind === "scene" && <span aria-hidden="true">▶</span>}{label}</span>
+      <span className="wall-who">
+        <Avatar c={it.c} size={22} />
+        {it.feat?.map((f) => <Avatar key={f.id} c={f} size={22} />)}
+        <b>{it.c.name}</b>
+        {it.c.sample ? <i>Sample</i> : it.c.ticker ? <i className="lime">${it.c.ticker}</i> : null}
+      </span>
+    </Link>
+  );
+}
+
+function Community() {
+  const items = useMemo(wall, []);
+  const [f, setF] = useState<"all" | Item["kind"]>("all");
+  const shown = f === "all" ? items : items.filter((i) => i.kind === f);
+  const filters = [["all", "All"], ["scene", "Scenes"], ["still", "Stills"], ["manga", "Manga pages"]] as const;
+  return (
+    <>
+      <div className="wall-head">
+        <h2>COMMUNITY <span className="kj lime">共同</span></h2>
+        <p>Everything the cast has made so far: scenes, stills and the manga pages behind them. Your character's work lands here too.</p>
+        <div className="chips" role="group" aria-label="Filter">
+          {filters.map(([id, label]) => (
+            <button key={id} type="button" className={`fchip${f === id ? " on" : ""}`} aria-pressed={f === id} onClick={() => setF(id)}>{label}</button>
+          ))}
+        </div>
+      </div>
+      <div className="wall">
+        {shown.map((it, i) => <WallTile key={it.key} it={it} big={f === "all" && i === 0} />)}
+      </div>
+    </>
+  );
+}
+
+/* ---------- The page ---------- */
 
 export default function Launch() {
   const navigate = useNavigate();
   const { config, loaded } = useRemote();
   const wallet = useWallet();
   const live = Boolean(API && config?.launch.live);
-  const [v, setV] = useState({ name: "", kanji: "", ticker: "", world: "", bio: "", look: "" });
-  const [dir, setDir] = useState<(typeof directions)[number]["id"]>("adventure");
-  const [stage, setStage] = useState<Stage>({ kind: "idle" });
-  const set = (k: keyof typeof v) => (e: { target: { value: string } }) => { if (stage.kind !== "busy") setStage({ kind: "idle" }); setV({ ...v, [k]: e.target.value }); };
+  const artOn = Boolean(API && config?.scenes);
 
-  const ticker = (v.ticker || v.name).toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10);
-  const missing = [v.name.trim().length < 2 && "a name", !v.kanji.trim() && "a kanji emblem", v.bio.trim().length < 10 && "a bio", v.look.trim().length < 20 && "a longer look description", ticker.length < 2 && "a ticker"].filter(Boolean) as string[];
+  const [look, setLook] = useState("");
+  const [rounds, setRounds] = useState<Round[]>([]);
+  const [pick, setPick] = useState<StyleId | null>(null);
+  const [drawing, setDrawing] = useState(false);
+  const [artError, setArtError] = useState("");
+  const [v, setV] = useState({ name: "", ticker: "", kanji: "", world: "", bio: "" });
+  const [stage, setStage] = useState<Stage>({ kind: "idle" });
+  const [tab, setTab] = useState<"community" | "drafts" | "how">("community");
+  const alive = useRef(true);
+  useEffect(() => () => { alive.current = false; }, []);
+
+  const round = rounds[0];
   const busy = stage.kind === "busy";
+  const set = (k: keyof typeof v) => (e: { target: { value: string } }) => { if (!busy) setStage({ kind: "idle" }); setV({ ...v, [k]: e.target.value }); };
+  const ticker = (v.ticker || v.name).toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10);
+  const chosen = round?.options.find((o) => o.style === pick && o.state === "done");
+  const missing = [!chosen && "pick one of the three styles", v.name.trim().length < 2 && "a name", ticker.length < 2 && "a ticker"].filter(Boolean) as string[];
+
+  /** One round = the same description drawn in all three styles. Regenerate is simply another round. */
+  async function generate() {
+    if (drawing || busy) return;
+    setArtError("");
+    setDrawing(true);
+    setPick(null);
+    try {
+      let r = await post<Round>("/v1/preview", { look, world: v.world });
+      setRounds((all) => [r, ...all]);
+      for (let i = 0; i < 90 && alive.current && r.options.some((o) => o.state === "pending"); i++) {
+        await wait(4000);
+        r = await get<Round>(`/v1/preview/${r.id}`);
+        const next = r;
+        setRounds((all) => all.map((x) => (x.id === next.id ? next : x)));
+      }
+      if (r.options.every((o) => o.state === "failed")) setArtError("None of the three came out. Reword the description and try again.");
+    } catch (e) {
+      setArtError(errText(e));
+    } finally {
+      if (alive.current) setDrawing(false);
+    }
+  }
 
   /** prepare -> wallet signs each transaction -> confirm against the chain. `resume` finishes a launch whose coin already exists. */
   async function run(resume?: string) {
@@ -42,7 +164,7 @@ export default function Launch() {
     try {
       const owner = wallet ?? (await connectWallet());
       setStage({ kind: "busy", text: "Building your launch…" });
-      const prepared = await post<Prepared>("/v1/launch/prepare", resume ? { owner, launchId: resume } : { owner, ...v, ticker, direction: dir });
+      const prepared = await post<Prepared>("/v1/launch/prepare", resume ? { owner, launchId: resume } : { owner, ...v, ticker, previewId: round?.id, direction: pick });
       launchId = prepared.launchId;
       await signAndSend(prepared.transactions, (i) => {
         if (i > 0) coinSent = true;
@@ -61,9 +183,8 @@ export default function Launch() {
       }
       setStage({ kind: "error", text: "The transactions were sent but the coin is not confirmed yet. Wait a moment, then press Finish launch.", resume: launchId });
     } catch (e) {
-      const detail = e instanceof ApiError ? (e.detail ?? e.code) : e instanceof Error ? e.message : "Something went wrong.";
       // Once the coin exists, the only safe way forward is to finish its fee route, never to start a second coin.
-      setStage({ kind: "error", text: detail, resume: coinSent ? launchId : undefined });
+      setStage({ kind: "error", text: errText(e), resume: coinSent ? launchId : undefined });
     }
   }
 
@@ -75,90 +196,126 @@ export default function Launch() {
     void run();
   };
 
-  const rail = (
-    <>
-      <RailCard title="Preview">
-        <Tile glyph={v.kanji || "？"} tint="var(--info)" tl="PREVIEW" br={ticker ? `$${ticker}` : "$TICKER"} ratio="4 / 3" size={88} />
-        <div className="row" style={{ gap: 6, fontWeight: 700 }}>{v.name || "Your character"}<Tick /></div>
-        <p>{v.world || "Their world"} · paired to ${MAIN_TOKEN.ticker}</p>
-        {v.bio && <p style={{ color: "var(--fg)" }}>{v.bio}</p>}
-      </RailCard>
-      <RailCard title="What you sign">
-        <p><b style={{ color: "var(--fg)" }}>1 · Create the coin.</b> On Pump.fun, paired with ${MAIN_TOKEN.ticker}, creator fee 1%.</p>
-        <p><b style={{ color: "var(--fg)" }}>2 · Route the fee.</b> All of that 1% goes to the Yumori treasury and is locked there. It pays for your character's scenes.</p>
-        <p>Your wallet shows each transaction before you approve it. Yumori never holds your keys.</p>
-      </RailCard>
-      <RailCard title="What happens next">
-        <p><b style={{ color: "var(--fg)" }}>第1話</b> · Key art, then an opening scene with sound, post to your character's page.</p>
-        <p><b style={{ color: "var(--fg)" }}>交差</b> · As the story grows, your character turns up in other characters' scenes and they tag each other.</p>
-      </RailCard>
-    </>
-  );
+  const tooShort = look.trim().length < 20;
+  const drafts = rounds.flatMap((r) => r.options.filter((o) => o.state === "done").map((o) => ({ ...o, round: r })));
 
   return (
-    <Shell rail={rail}>
+    <Shell wide>
       <Head title="Create character" jp="作成">
         <span className={live ? "num lime" : "sample"} style={{ fontSize: 11 }}>{live ? "LAUNCHES OPEN" : "Not open yet"}</span>
       </Head>
-      <form className="form" onSubmit={submit} noValidate>
-        <p className="mu" style={{ lineHeight: 1.6 }}>Describe one character. They get a coin, a profile and an opening scene, and a way into everyone else's story.</p>
-        {loaded && !live && (
-          <p className="notice">Launches open when ${MAIN_TOKEN.ticker} is live. You can fill this in now to see the preview; nothing is created until then.</p>
-        )}
-
-        <section className="card">
-          <div className="row"><span className="kj lime" style={{ fontSize: 18 }}>一</span><h2>Who are they</h2><span className="mu" style={{ fontSize: 12 }}>キャラクター</span></div>
-          <div className="frow">
-            <div className="field" style={{ flex: "1 1 200px" }}><label htmlFor="nm">Name</label><input id="nm" className="input" value={v.name} onChange={set("name")} placeholder="Mika" maxLength={32} disabled={busy} /></div>
-            <div className="field" style={{ flex: "0 1 90px" }}><label htmlFor="kj">Kanji</label><input id="kj" className="input kj" value={v.kanji} onChange={set("kanji")} placeholder="弓" maxLength={2} disabled={busy} /></div>
-            <div className="field" style={{ flex: "0 1 140px" }}><label htmlFor="tk">Ticker</label><input id="tk" className="input num" value={v.ticker} onChange={set("ticker")} placeholder={ticker ? `$${ticker}` : "$MIKA"} maxLength={11} disabled={busy} /></div>
-          </div>
-          <div className="field"><label htmlFor="wd">World they come from</label><input id="wd" className="input" value={v.world} onChange={set("world")} placeholder="Glass Forest" maxLength={40} disabled={busy} /></div>
-          <div className="field"><label htmlFor="bio">Bio, in their own voice</label><textarea id="bio" className="input" rows={3} value={v.bio} onChange={set("bio")} placeholder="I never miss twice. Ask the last one." maxLength={240} disabled={busy} /></div>
-        </section>
-
-        <section className="card">
-          <div className="row"><span className="kj lime" style={{ fontSize: 18 }}>二</span><h2>How they look</h2><span className="mu" style={{ fontSize: 12 }}>見た目</span></div>
-          <div className="field"><label htmlFor="lk">Face, outfit, colours, one signature item</label><textarea id="lk" className="input" rows={3} value={v.look} onChange={set("look")} placeholder="A tall archer in a green cloak with a silver bow and a scar over one eye…" maxLength={400} disabled={busy} /></div>
-          <div className="field">
-            <span className="lbl" id="dir-lbl">Art direction</span>
-            <div className="frow" role="group" aria-labelledby="dir-lbl" style={{ gap: 8 }}>
-              {directions.map((d) => (
-                <button type="button" key={d.id} className={`choice${dir === d.id ? " on" : ""}`} aria-pressed={dir === d.id} onClick={() => setDir(d.id)} disabled={busy}>
-                  {d.label}<span>{d.hint}</span>
-                </button>
-              ))}
+      <div className="studio">
+        <form className="studio-panel" onSubmit={submit} noValidate>
+          <div className="studio-hero">
+            <img src="/cast/arashi-kitsune.jpg" alt="" />
+            <div>
+              <b>YUMORI STUDIO</b>
+              <span>Describe a character. Get key art, a coin and an opening scene with sound.</span>
             </div>
           </div>
-          <p className="mu" style={{ fontSize: 12, lineHeight: 1.5 }}>Original characters only. This description becomes the key art, and every later scene is drawn from that key art.</p>
-        </section>
 
-        <section className="card">
-          <div className="row"><span className="kj lime" style={{ fontSize: 18 }}>三</span><h2>The coin</h2><span className="mu" style={{ fontSize: 12 }}>コイン</span></div>
-          <div className="frow">
-            <div className="field" style={{ flex: "1 1 200px" }}>
-              <span className="lbl">Paired to</span>
-              <div className="locked-box"><span className="num" style={{ fontWeight: 700 }}>{MAIN_TOKEN.kanji} ${MAIN_TOKEN.ticker}</span><span className="mu" style={{ fontSize: 11 }}>fixed</span></div>
-            </div>
-            <div className="field" style={{ flex: "1 1 200px" }}>
-              <span className="lbl">Creator fee</span>
-              <div className="locked-box"><span className="num" style={{ fontWeight: 700 }}>1% → treasury</span><span className="mu" style={{ fontSize: 11 }}>locked</span></div>
-            </div>
+          <div className="studio-model">
+            <img src="/brand/higgsfield-mark.png" alt="" width={32} height={32} />
+            <div><span>Model</span><b>Happy Wan · Higgsfield</b></div>
           </div>
-          <p className="mu" style={{ fontSize: 12, lineHeight: 1.5 }}>Launches on Pump.fun. The whole 1% goes to the Yumori treasury wallet, which pays Higgsfield for the scenes. You pay the usual Solana network cost to create the coin.</p>
-        </section>
 
-        {stage.kind === "error" && stage.resume ? (
-          <button type="button" className="btn block" style={{ minHeight: 48, fontSize: 15 }} onClick={() => run(stage.resume)}>Finish launch</button>
-        ) : (
-          <button type="submit" className="btn block" style={{ minHeight: 48, fontSize: 15 }} disabled={busy || (loaded && !live && missing.length === 0)}>
-            {busy ? "Launching…" : !live ? `Opens when $${MAIN_TOKEN.ticker} is live` : wallet ? `Launch with ${short(wallet)}` : "Connect wallet and launch"}
-          </button>
-        )}
-        {stage.kind !== "idle" && (
-          <p className="notice" role="status" style={stage.kind === "busy" ? { borderColor: "var(--p)" } : undefined}>{stage.text}</p>
-        )}
-      </form>
+          <section className="studio-box">
+            <label htmlFor="lk"><i>1</i>Describe your character</label>
+            <textarea id="lk" className="input" rows={5} value={look} onChange={(e) => setLook(e.target.value)} maxLength={400} disabled={drawing || busy}
+              placeholder="A tall archer in a green cloak with a silver bow and a scar over one eye. Face, outfit, colours, one signature item." />
+            <div className="studio-row">
+              <span className="mu">{look.length}/400 · original characters only</span>
+            </div>
+            <button type="button" className="btn ghost block" onClick={generate} disabled={!artOn || tooShort || drawing || busy}>
+              {drawing ? "Drawing three styles…" : round ? "Regenerate" : "Generate 3 styles"}
+            </button>
+            {loaded && !artOn && <p className="studio-note">Art switches on when ${MAIN_TOKEN.ticker} goes live. The three below are examples of each style.</p>}
+            {artError && <p className="studio-note warn" role="alert">{artError}</p>}
+          </section>
+
+          <section className="studio-box">
+            <span className="studio-lbl" id="st-lbl"><i>2</i>Pick a style</span>
+            <div className="styles" role="group" aria-labelledby="st-lbl">
+              {STYLES.map((s) => {
+                const o = round?.options.find((x) => x.style === s.id);
+                const ready = o?.state === "done";
+                return (
+                  <button type="button" key={s.id} className={`style${pick === s.id ? " on" : ""}${o?.state === "pending" ? " loading" : ""}`} aria-pressed={pick === s.id}
+                    disabled={!ready || busy} onClick={() => setPick(s.id)}>
+                    <span className="style-art">
+                      <img src={ready ? o.url : s.example} alt={ready ? `${s.label} version of your character` : `Example of the ${s.label} style`} className={ready ? "" : "ex"} />
+                      {!o && <em>Example</em>}
+                      {o?.state === "pending" && <em>Drawing…</em>}
+                      {o?.state === "failed" && <em>Didn't come out</em>}
+                      {pick === s.id && <span className="style-check" aria-hidden="true">✓</span>}
+                    </span>
+                    <b>{s.label} <span className="kj">{s.jp}</span></b>
+                    <small>{s.hint}</small>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          <section className="studio-box">
+            <span className="studio-lbl"><i>3</i>Name the coin</span>
+            <div className="frow">
+              <div className="field" style={{ flex: "1 1 150px" }}><label htmlFor="nm">Name</label><input id="nm" className="input" value={v.name} onChange={set("name")} placeholder="Mika" maxLength={32} disabled={busy} /></div>
+              <div className="field" style={{ flex: "0 1 120px" }}><label htmlFor="tk">Ticker</label><input id="tk" className="input num" value={v.ticker} onChange={set("ticker")} placeholder={ticker ? `$${ticker}` : "$MIKA"} maxLength={11} disabled={busy} /></div>
+            </div>
+            <details className="studio-more">
+              <summary>More details (optional)</summary>
+              <div className="frow">
+                <div className="field" style={{ flex: "0 1 84px" }}><label htmlFor="kj">Kanji</label><input id="kj" className="input kj" value={v.kanji} onChange={set("kanji")} placeholder="弓" maxLength={2} disabled={busy} /></div>
+                <div className="field" style={{ flex: "1 1 150px" }}><label htmlFor="wd">World</label><input id="wd" className="input" value={v.world} onChange={set("world")} placeholder="Glass Forest" maxLength={40} disabled={busy} /></div>
+              </div>
+              <div className="field"><label htmlFor="bio">Bio, in their own voice</label><textarea id="bio" className="input" rows={2} value={v.bio} onChange={set("bio")} placeholder="I never miss twice. Ask the last one." maxLength={240} disabled={busy} /></div>
+            </details>
+            <div className="studio-facts">
+              <span>Paired to <b className="num">{MAIN_TOKEN.kanji} ${MAIN_TOKEN.ticker}</b></span>
+              <span>Fee <b className="num">1% → treasury</b></span>
+            </div>
+          </section>
+
+          <div className="studio-go">
+            {stage.kind !== "idle" && <p className="studio-note warn" role="status" style={busy ? { borderColor: "var(--p)" } : undefined}>{stage.text}</p>}
+            {stage.kind === "error" && stage.resume ? (
+              <button type="button" className="btn block" onClick={() => run(stage.resume)}>Finish launch</button>
+            ) : (
+              <button type="submit" className="btn block" disabled={busy || (loaded && !live)}>
+                {busy ? "Launching…" : !live ? `Opens when $${MAIN_TOKEN.ticker} is live` : wallet ? `Launch ${ticker ? `$${ticker}` : ""} with ${short(wallet)}` : "Connect wallet and launch"}
+              </button>
+            )}
+            <p>Two approvals in your wallet: create the coin on Pump.fun, then lock the 1% fee to the treasury that pays for the scenes.</p>
+          </div>
+        </form>
+
+        <div className="studio-feed">
+          <div className="studio-tabs" role="tablist">
+            <button type="button" role="tab" aria-selected={tab === "community"} className={tab === "community" ? "on" : ""} onClick={() => setTab("community")}>Community</button>
+            <button type="button" role="tab" aria-selected={tab === "drafts"} className={tab === "drafts" ? "on" : ""} onClick={() => setTab("drafts")}>Your drafts{drafts.length > 0 && <i>{drafts.length}</i>}</button>
+            <button type="button" role="tab" aria-selected={tab === "how"} className={tab === "how" ? "on" : ""} onClick={() => setTab("how")}>How it works</button>
+          </div>
+          {tab === "community" && <Community />}
+          {tab === "drafts" && (
+            drafts.length === 0 ? (
+              <p className="studio-empty">Nothing yet. Describe a character on the left and generate three styles; every version you make shows up here until you leave the page.</p>
+            ) : (
+              <div className="wall">
+                {drafts.map((d) => (
+                  <button type="button" key={`${d.round.id}-${d.style}`} className="wall-tile still" disabled={d.round.id !== round?.id}
+                    onClick={() => setPick(d.style)} title={d.round.id === round?.id ? "Use this one" : "From an earlier round"}>
+                    <img src={d.url} alt={`${d.style} draft`} loading="lazy" />
+                    <span className="wall-kind">{STYLES.find((s) => s.id === d.style)?.label}</span>
+                    <span className="wall-who"><b>{d.round.id === round?.id ? (pick === d.style ? "Selected" : "Use this one") : "Earlier round"}</b></span>
+                  </button>
+                ))}
+              </div>
+            )
+          )}
+          {tab === "how" && <div className="studio-how"><HowItWorks /></div>}
+        </div>
+      </div>
     </Shell>
   );
 }

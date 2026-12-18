@@ -115,20 +115,21 @@ const clean = (s, max) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, m
 
 /** Validate what the creator typed. Throws LaunchError("invalid_character") with the first problem. */
 export function parseCharacter(input = {}) {
+  const name = clean(input.name, 32);
+  const look = clean(input.look, 400);
   const c = {
-    name: clean(input.name, 32),
+    name,
     ticker: clean(input.ticker, 11).replace(/^\$/, "").toUpperCase(),
-    kanji: [...clean(input.kanji, 4)].slice(0, 2).join(""),
-    world: clean(input.world, 40),
-    bio: clean(input.bio, 240),
-    look: clean(input.look, 400),
+    // Only a name and a ticker are asked for; the rest has a sensible default.
+    kanji: [...clean(input.kanji, 4)].slice(0, 2).join("") || [...name].slice(0, 1).join("").toUpperCase(),
+    world: clean(input.world, 40) || "Dream Forest",
+    bio: clean(input.bio, 240) || look.slice(0, 240),
+    look,
     direction: ["painted", "adventure", "night"].includes(input.direction) ? input.direction : "adventure",
   };
   const bad = (why) => { throw new LaunchError("invalid_character", 400, why); };
   if (c.name.length < 2) bad("name must be at least 2 characters");
   if (!/^[A-Z0-9]{2,10}$/.test(c.ticker)) bad("ticker must be 2 to 10 letters or digits");
-  if (!c.kanji) bad("add a kanji emblem");
-  if (c.bio.length < 10) bad("bio is too short");
   if (c.look.length < 20) bad("describe the look in a bit more detail");
   return c;
 }
@@ -144,7 +145,7 @@ function slug(name, taken) {
  * Step 1. Build the transactions for the creator's wallet to sign.
  * With `launchId`, resume a launch whose coin exists but whose fee route was never sent.
  */
-export async function prepareLaunch({ store, cfg, chain, input, reserved = [], now = () => new Date() }) {
+export async function prepareLaunch({ store, cfg, chain, input, keyArt, reserved = [], now = () => new Date() }) {
   if (!BASE58.test(input?.owner ?? "")) throw new LaunchError("wallet_required", 400);
   const owner = new PublicKey(input.owner);
   const quote = new PublicKey(cfg.quoteMint);
@@ -166,7 +167,9 @@ export async function prepareLaunch({ store, cfg, chain, input, reserved = [], n
     return { launchId: l.id, mint: l.mint, steps: ["route"], transactions: [b64(route)] };
   }
 
-  const character = parseCharacter(input);
+  // `keyArt` is the preview the creator chose. It comes from our own records, never from the request.
+  const character = parseCharacter(keyArt ? { ...input, look: keyArt.look, direction: keyArt.direction } : input);
+  if (keyArt) character.keyArtUrl = keyArt.url;
   const since = now().getTime() - 10 * 60_000;
   const recent = [...store.launches.values()].filter((l) => l.owner === input.owner && Date.parse(l.createdAt) > since);
   if (recent.length >= 3) throw new LaunchError("slow_down", 429, "too many launch attempts; wait a few minutes");
@@ -234,7 +237,7 @@ export function tokenMetadata(store, launchId, site) {
     name: l.character.name,
     symbol: l.character.ticker,
     description: l.character.bio,
-    image: live?.keyArtUrl ?? `${site}/brand/coin.png`,
+    image: live?.keyArtUrl ?? l.character.keyArtUrl ?? `${site}/brand/coin.png`,
     website: page,
     external_url: page,
     showName: true,

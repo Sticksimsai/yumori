@@ -3,7 +3,9 @@
 //
 //   GET  /health
 //   GET  /v1/state                     config + launched characters + posts
-//   POST /v1/launch/prepare            { owner, name, ticker, kanji, world, bio, look, direction } | { owner, launchId }
+//   POST /v1/preview                   { look, world? } -> three key-art options, one per style
+//   GET  /v1/preview/:id
+//   POST /v1/launch/prepare            { owner, name, ticker, previewId, direction, kanji?, world?, bio? } | { owner, launchId }
 //   POST /v1/launch/confirm            { launchId }
 //   GET  /v1/token-metadata/:id.json
 //   GET  /v1/scenes, /v1/scenes/:id
@@ -16,6 +18,7 @@ import { HiggsfieldError } from "./higgsfield.mjs";
 import { CAST, createPipeline } from "./pipeline.mjs";
 import { chainReader, confirmLaunch, LaunchError, loadLaunchConfig, prepareLaunch, PRESET, tokenMetadata } from "./launch.mjs";
 import { openingStory, SAMPLE_STORIES } from "./stories.mjs";
+import { createPreviews } from "./preview.mjs";
 import { createStore } from "./store.mjs";
 
 const env = process.env;
@@ -37,7 +40,9 @@ async function onSceneChange(scene) {
   await store.save();
 }
 const pipeline = createPipeline({ env, scenes: store.scenes, onChange: onSceneChange });
+const previews = createPreviews({ env, previews: store.previews, onChange: () => store.save() });
 const site = pipeline.settings.site;
+const visitor = (req) => String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").split(",")[0].trim();
 const origin = env.ALLOWED_ORIGIN || site;
 
 /** Launched characters can appear in scenes by id too. */
@@ -97,7 +102,7 @@ async function readBody(req) {
   }
 }
 
-const HF_STATUS = { not_configured: 503, daily_cap: 429, bad_cast: 400 };
+const HF_STATUS = { not_configured: 503, daily_cap: 429, slow_down: 429, bad_cast: 400, bad_look: 400 };
 
 createServer(async (req, res) => {
   try {
@@ -113,6 +118,11 @@ createServer(async (req, res) => {
         const scene = await pipeline.advance(one[1]);
         return scene ? send(res, 200, scene) : send(res, 404, { error: "not_found" });
       }
+      const draft = path.match(/^\/v1\/preview\/([0-9a-f-]{36})$/);
+      if (draft) {
+        const p = await previews.get(draft[1]);
+        return p ? send(res, 200, p) : send(res, 404, { error: "not_found" });
+      }
       const meta = path.match(/^\/v1\/token-metadata\/([0-9a-f-]{36})\.json$/);
       if (meta) {
         const json = tokenMetadata(store, meta[1], site);
@@ -120,11 +130,20 @@ createServer(async (req, res) => {
       }
     }
     if (req.method === "POST") {
+      if (path === "/v1/preview") {
+        const body = await readBody(req);
+        return send(res, 202, await previews.create({ look: body.look, world: body.world, visitor: visitor(req) }));
+      }
       if (path === "/v1/launch/prepare" || path === "/v1/launch/confirm") {
         if (!launch.config) return send(res, 503, { error: "launch_not_live", missing: launch.missing });
         const body = await readBody(req);
         if (path === "/v1/launch/prepare") {
-          return send(res, 200, await prepareLaunch({ store, cfg: launch.config, chain, input: body, reserved: Object.keys(CAST) }));
+          let keyArt;
+          if (body.previewId && !body.launchId) {
+            keyArt = previews.pick(String(body.previewId), body.direction);
+            if (!keyArt) return send(res, 400, { error: "preview_not_ready", detail: "pick one of the finished styles first" });
+          }
+          return send(res, 200, await prepareLaunch({ store, cfg: launch.config, chain, input: body, keyArt, reserved: Object.keys(CAST) }));
         }
         if (typeof body.launchId !== "string") return send(res, 400, { error: "launch_id_required" });
         const out = await confirmLaunch({ store, cfg: launch.config, chain, launchId: body.launchId });
