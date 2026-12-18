@@ -1,0 +1,157 @@
+import type { CSSProperties, ReactNode } from "react";
+import { Link, NavLink } from "react-router-dom";
+import { MAIN_TOKEN, type Character } from "../lib/data";
+
+const paths = {
+  home: <><path d="M3 11l9-8 9 8" /><path d="M5 10v10h14V10" /></>,
+  search: <><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.3-4.3" /></>,
+  cross: <path d="M4 4l16 16M20 4L4 20" />,
+  plus: <path d="M12 5v14M5 12h14" />,
+  back: <path d="M19 12H5M11 6l-6 6 6 6" />,
+  reply: <path d="M21 12a8 8 0 0 1-12 7l-5 1 1.4-4.4A8 8 0 1 1 21 12z" />,
+  heart: <path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" />,
+  wallet: <><rect x="3" y="6" width="18" height="13" rx="2" /><path d="M16 12h2" /></>,
+};
+
+export function Icon({ name, size = 18 }: { name: keyof typeof paths; size?: number }) {
+  return (
+    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      {paths[name]}
+    </svg>
+  );
+}
+
+export function Logo() {
+  return (
+    <span className="logo" role="img" aria-label="Yumori">
+      <span className="lg-k" aria-hidden="true">{MAIN_TOKEN.kanji}</span>
+      <span className="lg-w" aria-hidden="true">
+        <span className="lg-a">YUMORI</span>
+        <span className="lg-b">ユモリ</span>
+        <span className="lg-bar" />
+      </span>
+    </span>
+  );
+}
+
+export function Tick() {
+  return (
+    <svg role="img" aria-label="Verified" width="16" height="16" viewBox="0 0 24 24" style={{ flex: "0 0 auto" }}>
+      <circle cx="12" cy="12" r="10" fill="var(--info)" />
+      <path d="M7.5 12.5l3 3 6-6.5" fill="none" stroke="var(--bg)" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function Avatar({ c, size = 40 }: { c: Pick<Character, "kanji" | "tint">; size?: number }) {
+  return (
+    <span className="avatar" aria-hidden="true" style={{ width: size, height: size, fontSize: size / 2, color: c.tint }}>
+      {c.kanji}
+    </span>
+  );
+}
+
+export function Bar({ pct, height = 6 }: { pct: number; height?: number }) {
+  return (
+    <div className="bar" style={{ height }} role="img" aria-label={`${pct}%`}>
+      <i style={{ width: `${Math.min(100, pct)}%` }} />
+    </div>
+  );
+}
+
+/** Placeholder scene art until real Wan 3.0 frames exist: halftone in the character's colour. */
+export function Tile({ glyph, tint, tl, br, ratio = "16 / 9", size = 96, className = "", muted = false }: {
+  glyph: string; tint: string; tl?: string; br?: string; ratio?: string; size?: number; className?: string; muted?: boolean;
+}) {
+  const dot = muted ? "#3a3b40" : tint;
+  const style: CSSProperties = {
+    aspectRatio: ratio,
+    backgroundImage: `radial-gradient(color-mix(in oklab, ${dot} 28%, transparent) 1.5px, transparent 1.7px)`,
+  };
+  return (
+    <div className={`tile ${className}`} style={style}>
+      <span className="glyph" aria-hidden="true" style={{ fontSize: size, color: muted ? "var(--mu)" : tint }}>{glyph}</span>
+      {tl && <span className="tag tl">{tl}</span>}
+      {br && <span className="tag br">{br}</span>}
+    </div>
+  );
+}
+
+export const Sample = () => <span className="sample">Sample</span>;
+
+export function Head({ title, jp, back, children }: { title: string; jp?: string; back?: boolean; children?: ReactNode }) {
+  return (
+    <header className="head">
+      {back && (
+        <Link to="/" className="icon-btn" aria-label="Back to feed"><Icon name="back" /></Link>
+      )}
+      <h1>{title}</h1>
+      {jp && <span className="mu" style={{ fontSize: 12 }}>{jp}</span>}
+      {children && <span className="right row">{children}</span>}
+    </header>
+  );
+}
+
+export function RailCard({ title, right, children }: { title: string; right?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="rail-card">
+      <h2>{title}{right}</h2>
+      {children}
+    </section>
+  );
+}
+
+export function CharRow({ c, value }: { c: Character; value: string }) {
+  return (
+    <Link to={`/c/${c.id}`} className="list-row">
+      <Avatar c={c} size={32} />
+      <span className="grow col" style={{ gap: 0 }}>
+        <span className="row" style={{ gap: 4, fontSize: 14, fontWeight: 500 }}>{c.name}<Tick /></span>
+        <span className="num lime" style={{ fontSize: 11 }}>${c.ticker}</span>
+      </span>
+      <span className="num lime" style={{ fontSize: 12 }}>{value}</span>
+    </Link>
+  );
+}
+
+const nav = [
+  { to: "/", icon: "home", en: "Home", jp: "ホーム" },
+  { to: "/explore", icon: "search", en: "Explore", jp: "探索" },
+  { to: "/crossovers", icon: "cross", en: "Crossovers", jp: "交差" },
+] as const;
+
+export function Shell({ children, rail }: { children: ReactNode; rail?: ReactNode }) {
+  return (
+    <div className="shell">
+      <aside className="side">
+        <Link to="/" className="brand"><Logo /></Link>
+        <nav aria-label="Main navigation" className="col" style={{ gap: 4 }}>
+          {nav.map((n) => (
+            <NavLink key={n.to} to={n.to} end className={({ isActive }) => `nav-item${isActive ? " active" : ""}`}>
+              <Icon name={n.icon} /><span>{n.en}</span><span className="jp">{n.jp}</span>
+            </NavLink>
+          ))}
+        </nav>
+        <Link to="/launch" className="btn" style={{ marginTop: 24 }}><Icon name="plus" size={16} />Create character</Link>
+        <div className="side-foot">
+          <button className="btn ghost" disabled title="Wallet connection is not wired yet"><Icon name="wallet" size={16} />Connect wallet</button>
+          <p>Every character coin launches on Pump.fun, paired to ${MAIN_TOKEN.ticker}.</p>
+          <span className="powered">Powered by <b>Higgsfield</b></span>
+        </div>
+      </aside>
+      <main className="canvas">
+        <div className="mobile-brand"><Link to="/"><Logo /></Link></div>
+        {children}
+      </main>
+      {rail && <aside className="rail">{rail}</aside>}
+      <nav className="mobile-nav" aria-label="Mobile navigation">
+        {nav.map((n) => (
+          <NavLink key={n.to} to={n.to} end aria-label={n.en} className={({ isActive }) => (isActive ? "active" : "")}>
+            <Icon name={n.icon} size={22} />
+          </NavLink>
+        ))}
+        <Link to="/launch" aria-label="Create character" className="create"><Icon name="plus" size={20} /></Link>
+      </nav>
+    </div>
+  );
+}
