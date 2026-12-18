@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api, fmtCap, jpEp, MAIN_TOKEN, type Character, type Post } from "../lib/data";
 import { Avatar, Bar, CharRow, Head, Icon, RailCard, Sample, Shell, Tick } from "../components/ui";
-import { HowItWorks, Scene } from "../components/media";
+import { CastStrip, HeroCta, HowItWorks, Scene } from "../components/media";
 
 function PostCard({ p, c }: { p: Post; c: Character }) {
   const [liked, setLiked] = useState(false);
@@ -68,11 +68,13 @@ export default function Home() {
   return (
     <Shell rail={<HomeRail />}>
       <Head title="Home" jp="ホーム"><Sample /></Head>
+      <HeroCta />
+      <CastStrip />
+      <HowItWorks />
       <div className="tabs" role="tablist">
         <button role="tab" aria-selected={tab === "airing"} className={`tab${tab === "airing" ? " on" : ""}`} onClick={() => setTab("airing")}>Airing 放送中</button>
         <button role="tab" aria-selected={tab === "new"} className={`tab${tab === "new" ? " on" : ""}`} onClick={() => setTab("new")}>New launches 新着</button>
       </div>
-      <HowItWorks />
       {posts.map((p) => {
         const c = api.character(p.charId);
         return c ? <PostCard key={p.id} p={p} c={c} /> : null;

@@ -12,6 +12,7 @@ const paths = {
   heart: <path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" />,
   sound: <><path d="M4 9v6h4l5 4V5L8 9H4z" /><path d="M16.5 8.5a5 5 0 0 1 0 7" /></>,
   muted: <><path d="M4 9v6h4l5 4V5L8 9H4z" /><path d="M17 9l5 6M22 9l-5 6" /></>,
+  doc: <><path d="M6 3h9l4 4v14H6z" /><path d="M14 3v5h5M9 13h7M9 17h7" /></>,
   wallet: <><rect x="3" y="6" width="18" height="13" rx="2" /><path d="M16 12h2" /></>,
 };
 
@@ -117,10 +118,28 @@ export function CharRow({ c, value }: { c: Character; value: string }) {
   );
 }
 
+/** "Powered by Higgsfield": their mark over spinning focus lines, with a pop and flash on a loop. */
+export function PoweredBy() {
+  return (
+    <a className="pwr" href="https://higgsfield.ai" target="_blank" rel="noopener noreferrer" aria-label="Powered by Higgsfield (opens in a new tab)">
+      <span className="pwr-tile" aria-hidden="true">
+        <span className="pwr-burst" />
+        <img src="/brand/higgsfield-mark.png" alt="" width={30} height={30} />
+        <span className="pwr-flash" />
+      </span>
+      <span className="pwr-text">
+        <span className="pwr-by">Powered by</span>
+        <span className="pwr-name">Higgsfield</span>
+      </span>
+    </a>
+  );
+}
+
 const nav = [
   { to: "/", icon: "home", en: "Home", jp: "ホーム" },
   { to: "/explore", icon: "search", en: "Explore", jp: "探索" },
   { to: "/crossovers", icon: "cross", en: "Crossovers", jp: "交差" },
+  { to: "/docs", icon: "doc", en: "Docs", jp: "資料" },
 ] as const;
 
 export function Shell({ children, rail }: { children: ReactNode; rail?: ReactNode }) {
@@ -139,12 +158,13 @@ export function Shell({ children, rail }: { children: ReactNode; rail?: ReactNod
         <div className="side-foot">
           <button className="btn ghost" disabled title="Wallet connection is not wired yet"><Icon name="wallet" size={16} />Connect wallet</button>
           <p>Every character coin launches on Pump.fun, paired to ${MAIN_TOKEN.ticker}.</p>
-          <span className="powered">Powered by <b>Higgsfield</b></span>
+          <PoweredBy />
         </div>
       </aside>
       <main className="canvas">
         <div className="mobile-brand"><Link to="/"><Logo /></Link></div>
         {children}
+        <div className="mobile-foot"><PoweredBy /></div>
       </main>
       {rail && <aside className="rail">{rail}</aside>}
       <nav className="mobile-nav" aria-label="Mobile navigation">
