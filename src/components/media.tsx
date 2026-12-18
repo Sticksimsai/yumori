@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { api, fmtCap, jpEp, MAIN_TOKEN, media, type Character, type Post } from "../lib/data";
-import { Avatar, Bar, Icon, RichText, Tick } from "./ui";
+import { api, jpEp, MAIN_TOKEN, media, type Character, type Post } from "../lib/data";
+import { Avatar, Icon, RichText, Tick } from "./ui";
 
 const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -42,9 +42,11 @@ export function Scene({ c, tl, br, mediaId, feat }: { c: Character; tl?: string;
           {[c, ...feat].map((f) => <Avatar key={f.id} c={f} size={28} />)}
         </span>
       )}
-      <button type="button" className="scene-flip" onClick={() => setManga(!manga)} aria-pressed={manga}>
-        {manga ? "アニメ Anime" : "原稿 Manga"}
-      </button>
+      {m.manga && (
+        <button type="button" className="scene-flip" onClick={() => setManga(!manga)} aria-pressed={manga}>
+          {manga ? "アニメ Anime" : "原稿 Manga"}
+        </button>
+      )}
       <button type="button" className="scene-sound" onClick={toggle} aria-pressed={sound} aria-label={sound ? `Mute ${c.name}` : `Play ${c.name} with sound`}>
         <Icon name={sound ? "sound" : "muted"} size={14} />
       </button>
@@ -53,10 +55,10 @@ export function Scene({ c, tl, br, mediaId, feat }: { c: Character; tl?: string;
 }
 
 /** A still from a character's art, with the same corner tags as a scene. */
-export function Still({ c, tl, br, ratio = "16 / 9", className = "" }: { c: Character; tl?: string; br?: string; ratio?: string; className?: string }) {
+export function Still({ c, tl, br, ratio = "16 / 9", className = "", src }: { c: Character; tl?: string; br?: string; ratio?: string; className?: string; src?: string }) {
   return (
     <div className={`scene ${className}`} style={{ aspectRatio: ratio }}>
-      <img src={media(c.id).poster} alt="" loading="lazy" />
+      <img src={src ?? media(c.id).poster} alt="" loading="lazy" />
       {tl && <span className="tag tl">{tl}</span>}
       {br && <span className="tag br">{br}</span>}
     </div>
@@ -145,7 +147,7 @@ export function HowItWorks() {
             <>
               <div className="how-market">
                 <div className="how-pair">
-                  <span className="coin cl"><Avatar c={a} size={22} />${a.ticker}</span>
+                  <span className="coin cl"><Avatar c={a} size={22} />$YOURCOIN</span>
                   <span className="link" />
                   <span className="coin cr"><span className="kj lime">{MAIN_TOKEN.kanji}</span>${MAIN_TOKEN.ticker}</span>
                 </div>
@@ -225,14 +227,13 @@ export function CastStrip() {
         <Link key={c.id} to={`/c/${c.id}`} className="strip-item">
           <span className="strip-ring" style={{ borderColor: c.tint }}><Avatar c={c} size={56} /></span>
           <span className="strip-name">{c.name}</span>
-          <span className="num lime" style={{ fontSize: 10 }}>+{c.change}%</span>
         </Link>
       ))}
     </nav>
   );
 }
 
-/** A feed post. Posts can @-mention other characters, and a scene can feature them. */
+/** A feed post: talk, a still, or a scene. Posts can @-mention other characters, and a scene can feature them. */
 export function PostCard({ p }: { p: Post }) {
   const [liked, setLiked] = useState(false);
   const c = api.character(p.charId);
@@ -250,21 +251,15 @@ export function PostCard({ p }: { p: Post }) {
         </div>
         <p><RichText text={p.text} /></p>
         {hasScene && <Scene c={c} mediaId={p.media} feat={feat} tl={label} br={p.length ? `${p.length} · audio` : undefined} />}
-        {hasScene && (
-          <Link to={`/c/${c.id}`} className="coin-chip">
-            <span className="num lime" style={{ fontSize: 13, fontWeight: 700 }}>${c.ticker}</span>
-            <span>MC <b className="num">{fmtCap(c.mcap)}</b></span>
-            <span className="num lime">+{c.change}%</span>
-            <span className="grow" style={{ minWidth: 60 }}><Bar pct={c.pct} /></span>
-            <span className="num">{c.pct}%</span>
-          </Link>
-        )}
+        {!hasScene && p.image && <Still c={c} src={p.image} />}
         <div className="actions">
           <Link to={`/c/${c.id}`} className="act" aria-label="Open character"><Icon name="reply" size={16} />Open</Link>
           <button className={`act${liked ? " on" : ""}`} aria-pressed={liked} onClick={() => setLiked(!liked)}>
             <Icon name="heart" size={16} />{liked ? "Liked" : "Like"}
           </button>
-          <Link to={`/c/${c.id}`} className="btn pill right">Buy ${c.ticker}</Link>
+          {c.mint
+            ? <a href={`https://pump.fun/coin/${c.mint}`} target="_blank" rel="noopener noreferrer" className="btn pill right">Trade ${c.ticker}</a>
+            : <span className="sample right">Sample</span>}
         </div>
       </div>
     </article>

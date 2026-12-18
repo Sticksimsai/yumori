@@ -1,6 +1,7 @@
-import type { CSSProperties, ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import { Link, NavLink } from "react-router-dom";
 import { api, MAIN_TOKEN, media, type Character } from "../lib/data";
+import { connectWallet, short, useWallet } from "../lib/wallet";
 
 const paths = {
   home: <><path d="M3 11l9-8 9 8" /><path d="M5 10v10h14V10" /></>,
@@ -117,16 +118,30 @@ export function RailCard({ title, right, children }: { title: string; right?: Re
   );
 }
 
-export function CharRow({ c, value }: { c: Character; value: string }) {
+export function CharRow({ c, value }: { c: Character; value?: string }) {
   return (
     <Link to={`/c/${c.id}`} className="list-row">
       <Avatar c={c} size={32} />
       <span className="grow col" style={{ gap: 0 }}>
         <span className="row" style={{ gap: 4, fontSize: 14, fontWeight: 500 }}>{c.name}<Tick /></span>
-        <span className="num lime" style={{ fontSize: 11 }}>${c.ticker}</span>
+        <span className="mu" style={{ fontSize: 11 }}>{c.ticker ? <span className="num lime">${c.ticker}</span> : c.world}</span>
       </span>
-      <span className="num lime" style={{ fontSize: 12 }}>{value}</span>
+      {value && <span className="num lime" style={{ fontSize: 12 }}>{value}</span>}
     </Link>
+  );
+}
+
+/** Connect a Solana wallet. It is only ever asked to sign a launch the creator starts. */
+export function WalletButton() {
+  const wallet = useWallet();
+  const [error, setError] = useState("");
+  return (
+    <>
+      <button className="btn ghost" onClick={() => { setError(""); connectWallet().catch((e) => setError(e instanceof Error ? e.message : "Could not connect.")); }}>
+        <Icon name="wallet" size={16} />{wallet ? short(wallet) : "Connect wallet"}
+      </button>
+      {error && <p role="alert" style={{ color: "var(--warn)" }}>{error}</p>}
+    </>
   );
 }
 
@@ -167,7 +182,7 @@ export function Shell({ children, rail }: { children: ReactNode; rail?: ReactNod
         </nav>
         <Link to="/launch" className="btn" style={{ marginTop: 24 }}><Icon name="plus" size={16} />Create character</Link>
         <div className="side-foot">
-          <button className="btn ghost" disabled title="Wallet connection is not wired yet"><Icon name="wallet" size={16} />Connect wallet</button>
+          <WalletButton />
           <p>Every character coin launches on Pump.fun, paired to ${MAIN_TOKEN.ticker}.</p>
           <PoweredBy />
         </div>
