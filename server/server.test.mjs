@@ -426,3 +426,17 @@ test("coin stats: market cap in USD from the curve price and SOL price, holders 
   }
 });
 
+test("launched characters go before the example cast once their gap has passed", async () => {
+  const reply = async () => ({ ok: false });
+  let t = Date.parse("2026-01-01T12:00:00Z");
+  const hf = fakeHiggsfield();
+  const store = { characters: new Map([["mika", { ...mika, story: { beat: 1, traits: [], forms: [], bonds: {}, log: [], at: "2026-01-01T11:50:00Z" } }]]), posts: [], meta: {}, save: async () => {} };
+  const pipeline = createPipeline({ env: { ...env, DAILY_SCENE_CAP: "99" }, fetcher: hf.fetcher });
+  const story = createStory({ store, pipeline, env: {}, fetcher: reply, now: () => new Date(t) });
+  // Mika posted 10 minutes ago: an example character who never posted goes first.
+  assert.notEqual((await story.tick()).meta.subject, "mika");
+  // 25 minutes after Mika's last piece she is due, even though originals have waited longer.
+  t += 15 * 60_000;
+  assert.equal((await story.tick()).meta.subject, "mika");
+});
+
