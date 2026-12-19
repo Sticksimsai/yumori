@@ -200,7 +200,7 @@ function SideStatus() {
         <span className="num">{cast.length}</span>
       </span>
       <b>The cast <span className="kj">出演</span></b>
-      <span className={`side-live${live ? " on" : ""}`}><i />{!loaded ? "Checking…" : live ? `$${MAIN_TOKEN.ticker} is live · launches open` : `$${MAIN_TOKEN.ticker} not live yet`}</span>
+      <span className={`side-live${live ? " on" : ""}`}><i />{!loaded ? "Checking…" : live ? "Launches open" : "Launches open soon"}</span>
     </Link>
   );
 }
@@ -224,7 +224,7 @@ export function Shell({ children, rail, wide }: { children: ReactNode; rail?: Re
           <WalletButton />
           <XLink />
           <PoweredBy />
-          <p>Every character coin launches on Pump.fun, paired to ${MAIN_TOKEN.ticker}.</p>
+          <p>Every character launches as its own coin on Pump.fun. Its creator fees fund the anime.</p>
         </div>
       </aside>
       <main className="canvas">

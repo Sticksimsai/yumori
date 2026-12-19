@@ -61,7 +61,7 @@ export type Character = {
 /** `media` names a clip in public/cast; `feat` lists the other characters who appear in it. Text may @-mention handles. */
 export type Post = { id: string; charId: string; when: string; text: string; ep?: number; length?: string; media?: string; image?: string; feat?: string[]; beat?: BeatKind; page?: boolean };
 
-export const MAIN_TOKEN = { name: "Yumori", kanji: "夢森", ticker: "YUMORI" };
+export const MAIN_TOKEN = { name: "Yumori", kanji: "夢森" };
 
 const INFO = "#6fb6e6";
 const WARN = "#f2b84b";
@@ -218,7 +218,7 @@ export const media = (id: string): Media => {
 };
 
 export type RemoteState = {
-  config: { launch: { live: boolean; mint?: string; treasury?: string; missing?: string[] }; scenes: boolean };
+  config: { launch: { live: boolean; quote?: string; treasury?: string; maxDevBuySol?: number; missing?: string[] }; scenes: boolean };
   characters: { id: string; name: string; kanji: string; tint: string; ticker: string; world: string; bio: string; mint: string; keyArtUrl?: string }[];
   posts: { id: string; charId: string; at: string; text: string; feat?: string[]; length?: string; poster?: string; manga?: string; video?: string; image?: string; beat?: BeatKind; ep?: number; page?: boolean }[];
   arcs?: Record<string, Omit<Arc, "look"> & { look?: string }>;

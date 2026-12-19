@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { api, beatOf, MAIN_TOKEN, media } from "../lib/data";
+import { api, beatOf, media } from "../lib/data";
 import { short } from "../lib/wallet";
 import { Avatar, Head, RailCard, Sample, Shell, Tick, Tile } from "../components/ui";
 import { ArcCard, PostCard, Scene, Still } from "../components/media";
@@ -32,7 +32,7 @@ export default function Character() {
     <>
       {c.mint ? (
         <RailCard title={`$${c.ticker}`} right={<span className="num lime" style={{ fontSize: 11, fontWeight: 400 }}>LIVE</span>}>
-          <p>Paired with ${MAIN_TOKEN.ticker} on Pump.fun. A 1% fee on each trade goes to the Yumori treasury and pays for {c.name}'s next scenes.</p>
+          <p>A SOL coin on Pump.fun. All of its creator fees go to the Yumori treasury and pay for {c.name}'s next scenes.</p>
           <a className="btn" href={`https://pump.fun/coin/${c.mint}`} target="_blank" rel="noopener noreferrer">Trade ${c.ticker} on Pump.fun</a>
           <p className="num" style={{ fontSize: 11 }}>CA {short(c.mint)}</p>
         </RailCard>
@@ -65,8 +65,8 @@ export default function Character() {
         {c.mint ? (
           <dl className="facts">
             <div><dt>Coin</dt><dd><span className="num lime">${c.ticker}</span> <span className="mu" style={{ fontSize: 12 }}>on pump.fun</span></dd></div>
-            <div><dt>Paired</dt><dd className="num">${MAIN_TOKEN.ticker}</dd></div>
-            <div><dt>Fee</dt><dd className="num">1% → treasury</dd></div>
+            <div><dt>Quote</dt><dd className="num">SOL</dd></div>
+            <div><dt>Creator fees</dt><dd className="num">→ treasury</dd></div>
           </dl>
         ) : <div><Sample /></div>}
       </div>

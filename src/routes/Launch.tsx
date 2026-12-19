@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { api, MAIN_TOKEN, media, type Character } from "../lib/data";
+import { api, media, type Character } from "../lib/data";
 import { API, ApiError, get, post, refreshRemote, useRemote } from "../lib/remote";
 import { connectWallet, short, signAndSend, useWallet } from "../lib/wallet";
 import { Avatar, Head, Shell } from "../components/ui";
@@ -20,8 +20,8 @@ type Confirmed = { launched: boolean; id?: string; stage?: string; problems?: st
 type Stage = { kind: "idle" } | { kind: "busy"; text: string } | { kind: "error"; text: string; resume?: string } | { kind: "needed"; text: string };
 
 const STEP_TEXT: Record<string, string> = {
-  create: "Approve the coin creation in your wallet…",
-  route: "Approve the fee route in your wallet (1% to the treasury, locked)…",
+  create: "Approve the coin creation (and your dev buy, if any) in your wallet…",
+  route: "Approve the fee route in your wallet (creator fees to the treasury, locked)…",
 };
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const errText = (e: unknown) => (e instanceof ApiError ? (e.detail ?? e.code) : e instanceof Error ? e.message : "Something went wrong.");
@@ -131,7 +131,7 @@ export default function Launch() {
   const [pick, setPick] = useState<StyleId | null>(null);
   const [drawing, setDrawing] = useState(false);
   const [artError, setArtError] = useState("");
-  const [v, setV] = useState({ name: "", ticker: "", kanji: "", world: "", bio: "" });
+  const [v, setV] = useState({ name: "", ticker: "", kanji: "", world: "", bio: "", devBuySol: "" });
   const [stage, setStage] = useState<Stage>({ kind: "idle" });
   const [tab, setTab] = useState<"community" | "drafts" | "how">("community");
   const alive = useRef(true);
@@ -239,7 +239,7 @@ export default function Launch() {
             <button type="button" className="btn ghost block" onClick={generate} disabled={!artOn || tooShort || drawing || busy}>
               {drawing ? "Drawing three styles…" : round ? "Regenerate" : "Generate 3 styles"}
             </button>
-            {loaded && !artOn && <p className="studio-note">Art switches on when ${MAIN_TOKEN.ticker} goes live. The three below are examples of each style.</p>}
+            {loaded && !artOn && <p className="studio-note">Art switches on when launches open. The three below are examples of each style.</p>}
             {artError && <p className="studio-note warn" role="alert">{artError}</p>}
           </section>
 
@@ -273,6 +273,19 @@ export default function Launch() {
               <div className="field" style={{ flex: "1 1 150px" }}><label htmlFor="nm">Name</label><input id="nm" className="input" value={v.name} onChange={set("name")} placeholder="Mika" maxLength={32} disabled={busy} /></div>
               <div className="field" style={{ flex: "0 1 120px" }}><label htmlFor="tk">Ticker</label><input id="tk" className="input num" value={v.ticker} onChange={set("ticker")} placeholder={ticker ? `$${ticker}` : "$MIKA"} maxLength={11} disabled={busy} /></div>
             </div>
+            <div className="field devbuy">
+              <label htmlFor="db">Dev buy <span className="mu">(optional)</span></label>
+              <div className="devbuy-in">
+                <input id="db" className="input num" inputMode="decimal" value={v.devBuySol} onChange={set("devBuySol")} placeholder="0" disabled={busy} aria-describedby="db-hint" />
+                <span className="num">SOL</span>
+              </div>
+              <div className="devbuy-quick" role="group" aria-label="Quick dev buy amounts">
+                {["0", "0.1", "0.5", "1"].map((x) => (
+                  <button type="button" key={x} className={(v.devBuySol || "0") === x ? "on" : ""} onClick={() => setV({ ...v, devBuySol: x === "0" ? "" : x })} disabled={busy}>{x === "0" ? "None" : `${x} SOL`}</button>
+                ))}
+              </div>
+              <small id="db-hint" className="mu">Buy your own coin in the same transaction that creates it, before anyone else can. Up to 10 SOL.</small>
+            </div>
             <details className="studio-more">
               <summary>More details (optional)</summary>
               <div className="frow">
@@ -282,8 +295,8 @@ export default function Launch() {
               <div className="field"><label htmlFor="bio">Bio, in their own voice</label><textarea id="bio" className="input" rows={2} value={v.bio} onChange={set("bio")} placeholder="I never miss twice. Ask the last one." maxLength={240} disabled={busy} /></div>
             </details>
             <div className="studio-facts">
-              <span>Paired to <b className="num">{MAIN_TOKEN.kanji} ${MAIN_TOKEN.ticker}</b></span>
-              <span>Fee <b className="num">1% → treasury</b></span>
+              <span>Launches on <b className="num">Pump.fun · SOL</b></span>
+              <span>Creator fees <b className="num">→ treasury, locked</b></span>
             </div>
           </section>
 
@@ -293,10 +306,10 @@ export default function Launch() {
               <button type="button" className="btn block" onClick={() => run(stage.resume)}>Finish launch</button>
             ) : (
               <button type="submit" className="btn block" disabled={busy || (loaded && !live)}>
-                {busy ? "Launching…" : !live ? `Opens when $${MAIN_TOKEN.ticker} is live` : wallet ? `Launch ${ticker ? `$${ticker}` : ""} with ${short(wallet)}` : "Connect wallet and launch"}
+                {busy ? "Launching…" : !live ? "Launches open soon" : wallet ? `Launch ${ticker ? `$${ticker}` : ""} with ${short(wallet)}` : "Connect wallet and launch"}
               </button>
             )}
-            <p>Two approvals in your wallet: create the coin on Pump.fun, then lock the 1% fee to the treasury that pays for the scenes.</p>
+            <p>Two approvals in your wallet: create the coin on Pump.fun (with your dev buy, if you set one), then lock its creator fees to the treasury that pays for the scenes.</p>
           </div>
         </form>
 

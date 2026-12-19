@@ -8,7 +8,7 @@ import { Keypair, PublicKey, VersionedTransaction } from "@solana/web3.js";
 import { TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import BN from "bn.js";
 import { createPipeline } from "./pipeline.mjs";
-import { checkLaunchState, confirmLaunch, loadLaunchConfig, parseCharacter, prepareLaunch, tokenMetadata } from "./launch.mjs";
+import { checkLaunchState, confirmLaunch, loadLaunchConfig, parseCharacter, parseDevBuy, prepareLaunch, tokenMetadata } from "./launch.mjs";
 import { createPreviews } from "./preview.mjs";
 import { ARC, createStory, writeBeat } from "./story.mjs";
 
@@ -192,13 +192,23 @@ test("a piece that never finishes is failed after an hour instead of polling for
 
 // ---- launch ----
 const key = () => Keypair.generate().publicKey;
-const cfg = { rpcUrl: "x", quoteMint: key().toBase58(), treasury: key().toBase58(), apiOrigin: "https://api.example.test" };
+const cfg = { rpcUrl: "x", treasury: key().toBase58(), apiOrigin: "https://api.example.test" };
 const draft = { name: "Mika", ticker: "$mika", kanji: "弓", world: "Glass Forest", bio: "I never miss twice. Ask the last one.", look: "a tall archer in a green cloak with a silver bow and a scar over one eye" };
 const memStore = () => ({ characters: new Map(), launches: new Map(), posts: [], meta: {}, save: async () => {} });
 
+// Mainnet-shaped pump Global, enough for the SDK to quote and build a first buy.
+const fakeGlobal = () => ({
+  initialized: true, authority: key(), feeRecipient: key(), feeRecipients: [key(), key(), key(), key(), key(), key(), key()],
+  initialVirtualTokenReserves: new BN("1073000000000000"), initialVirtualSolReserves: new BN("30000000000"),
+  initialRealTokenReserves: new BN("793100000000000"), tokenTotalSupply: new BN("1000000000000000"),
+  feeBasisPoints: new BN(95), creatorFeeBasisPoints: new BN(5), withdrawAuthority: key(), enableMigrate: true, poolMigrationFee: new BN(15000001),
+  setCreatorAuthority: key(), adminSetCreatorAuthority: key(), createV2Enabled: true, whitelistPda: key(), reservedFeeRecipient: key(),
+  mayhemModeEnabled: false, reservedFeeRecipients: [key(), key(), key(), key(), key(), key(), key()],
+});
 function fakeChain({ curve = null, sharing = null, simulate = null } = {}) {
   return {
-    quoteTokenProgram: async () => TOKEN_PROGRAM_ID,
+    global: async () => fakeGlobal(),
+    feeConfig: async () => null,
     blockhash: async () => key().toBase58(),
     simulate: async () => simulate,
     curve: async () => curve,
@@ -206,9 +216,9 @@ function fakeChain({ curve = null, sharing = null, simulate = null } = {}) {
   };
 }
 
-test("launch config needs the CA, the treasury, an RPC and the API URL", () => {
-  assert.deepEqual(loadLaunchConfig({}).missing, ["YUMORI_MINT", "TREASURY_WALLET", "SOLANA_RPC_URL", "PUBLIC_API_URL"]);
-  const ok = loadLaunchConfig({ YUMORI_MINT: cfg.quoteMint, TREASURY_WALLET: cfg.treasury, HELIUS_API_KEY: "k", PUBLIC_API_URL: "https://api.example.test/" });
+test("launch config needs the treasury, an RPC and the API URL (no main-token CA)", () => {
+  assert.deepEqual(loadLaunchConfig({}).missing, ["TREASURY_WALLET", "SOLANA_RPC_URL", "PUBLIC_API_URL"]);
+  const ok = loadLaunchConfig({ TREASURY_WALLET: cfg.treasury, HELIUS_API_KEY: "k", PUBLIC_API_URL: "https://api.example.test/" });
   assert.equal(ok.config.apiOrigin, "https://api.example.test");
 });
 
@@ -219,7 +229,7 @@ test("character input is cleaned and validated", () => {
   assert.throws(() => parseCharacter({ ...draft, look: "short" }), /invalid_character/);
 });
 
-test("prepare builds a create paired with $YUMORI at 1% and a fee route to the treasury", async () => {
+test("prepare builds a plain SOL create and a fee route to the treasury", async () => {
   const store = memStore();
   const owner = key();
   const out = await prepareLaunch({ store, cfg, chain: fakeChain(), input: { ...draft, owner: owner.toBase58() }, reserved: ["arashi"] });
@@ -228,7 +238,7 @@ test("prepare builds a create paired with $YUMORI at 1% and a fee route to the t
   const keys = (tx) => tx.message.staticAccountKeys.map((k) => k.toBase58());
   assert.equal(keys(create)[0], owner.toBase58()); // the creator pays
   assert.ok(keys(create).includes(out.mint));
-  assert.ok(keys(create).includes(cfg.quoteMint)); // paired with $YUMORI
+  assert.equal(create.message.compiledInstructions.length, 3); // budget x2 + create, no buy
   assert.equal(create.message.header.numRequiredSignatures, 2); // creator + the new mint
   assert.ok(create.signatures[1].some((b) => b !== 0)); // mint already signed by the server
   assert.ok(create.signatures[0].every((b) => b === 0)); // creator has not
@@ -252,6 +262,22 @@ test("the coin's website is locked to the character's own page", async () => {
   assert.equal(JSON.stringify(meta).includes("evil"), false);
 });
 
+test("an optional dev buy rides in the create transaction and is bounded", async () => {
+  const store = memStore();
+  const owner = key();
+  // Worst case for size: the longest name and ticker allowed, and a long API origin.
+  const longest = { ...draft, name: "Abcdefghij Klmnopqrst Uvwxyzabcd", ticker: "ABCDEFGHIJ" };
+  const out = await prepareLaunch({ store, cfg: { ...cfg, apiOrigin: "https://yumori-api.onrender.com" }, chain: fakeChain(), input: { ...longest, owner: owner.toBase58(), devBuySol: "0.5" } });
+  const create = VersionedTransaction.deserialize(Buffer.from(out.transactions[0], "base64"));
+  assert.equal(create.message.compiledInstructions.length, 3); // create + ATA + first buy, no compute-budget ixs
+  assert.ok(create.serialize().length <= 1232);
+  assert.equal(store.launches.get(out.launchId).devBuyLamports, "500000000");
+  assert.equal(parseDevBuy("").toString(), "0");
+  assert.throws(() => parseDevBuy("11"), /invalid_dev_buy/);
+  assert.throws(() => parseDevBuy("-1"), /invalid_dev_buy/);
+  assert.throws(() => parseDevBuy("abc"), /invalid_dev_buy/);
+});
+
 test("a failing simulation hands out nothing", async () => {
   const store = memStore();
   await assert.rejects(prepareLaunch({ store, cfg, chain: fakeChain({ simulate: "boom" }), input: { ...draft, owner: key().toBase58() } }), /launch_simulation_failed/);
@@ -263,7 +289,7 @@ test("confirm only goes live when the chain matches the preset exactly", async (
   const owner = key();
   const out = await prepareLaunch({ store, cfg, chain: fakeChain(), input: { ...draft, owner: owner.toBase58() } });
   const mint = new PublicKey(out.mint);
-  const curve = { quoteMint: new PublicKey(cfg.quoteMint), creatorFeeBps: new BN(100), creator: pump.feeSharingConfigPda(mint), isHolderReward: false };
+  const curve = { quoteMint: PublicKey.default, creatorFeeBps: new BN(0), creator: pump.feeSharingConfigPda(mint), isHolderReward: false };
   const locked = { shareholders: [{ address: new PublicKey(cfg.treasury), shareBps: 10_000 }], version: 2, adminRevoked: true };
 
   assert.equal((await confirmLaunch({ store, cfg, chain: fakeChain(), launchId: out.launchId })).launched, false);
@@ -271,10 +297,10 @@ test("confirm only goes live when the chain matches the preset exactly", async (
   assert.deepEqual(noRoute.problems, ["fee_route_not_set"]);
   assert.equal(store.characters.size, 0);
 
-  const check = (over) => checkLaunchState({ curve, sharing: locked, mint, quoteMint: cfg.quoteMint, treasury: cfg.treasury, editable: false, ...over });
+  const check = (over) => checkLaunchState({ curve, sharing: locked, mint, treasury: cfg.treasury, editable: false, ...over });
   assert.equal(check({}).ok, true);
-  assert.deepEqual(check({ curve: { ...curve, quoteMint: key() } }).problems, ["not_paired_with_yumori"]);
-  assert.deepEqual(check({ curve: { ...curve, creatorFeeBps: new BN(50) } }).problems, ["creator_fee_not_1pct"]);
+  assert.equal(check({ curve: { ...curve, quoteMint: new PublicKey("So11111111111111111111111111111111111111112") } }).ok, true);
+  assert.deepEqual(check({ curve: { ...curve, quoteMint: key() } }).problems, ["not_a_sol_coin"]);
   assert.deepEqual(check({ curve: { ...curve, creator: owner } }).problems, ["fees_not_routed_to_split"]);
   assert.deepEqual(check({ sharing: { ...locked, shareholders: [{ address: owner, shareBps: 10_000 }] } }).problems, ["fees_not_all_to_treasury"]);
   assert.deepEqual(check({ editable: true }).problems, ["fee_route_not_locked"]);

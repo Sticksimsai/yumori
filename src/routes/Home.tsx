@@ -2,7 +2,6 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api, mentions, MAIN_TOKEN } from "../lib/data";
 import { useRemote } from "../lib/remote";
-import { short } from "../lib/wallet";
 import { CharRow, Head, RailCard, Sample, Shell } from "../components/ui";
 import { CastStrip, HeroCta, HowItWorks, PostCard } from "../components/media";
 
@@ -13,11 +12,11 @@ export function HomeRail() {
   const together = api.posts().filter((p) => mentions(p.text).length > 0).slice(0, 3);
   return (
     <>
-      <RailCard title={`${MAIN_TOKEN.kanji} $${MAIN_TOKEN.ticker}`} right={<span className={live ? "num lime" : "mu"} style={{ fontSize: 11, fontWeight: 400 }}>{live ? "LIVE" : "Main token"}</span>}>
-        <p>Every character coin is paired to it. A 1% fee on each trade goes to the treasury, which pays for the scenes.</p>
-        {live?.mint
-          ? <p>CA <a className="num lime" href={`https://pump.fun/coin/${live.mint}`} target="_blank" rel="noopener noreferrer">{short(live.mint)}</a> · launches are open.</p>
-          : <p>Not live yet. Launches open the moment its contract address is set.</p>}
+      <RailCard title={`${MAIN_TOKEN.kanji} Launches`} right={<span className={live ? "num lime" : "mu"} style={{ fontSize: 11, fontWeight: 400 }}>{live ? "OPEN" : "SOON"}</span>}>
+        <p>Every character launches as its own coin on Pump.fun, in SOL, with an optional dev buy. All of its creator fees go to the treasury, which pays for the scenes.</p>
+        {live?.live
+          ? <p><Link className="lime" to="/launch">Create a character</Link> · launches are open.</p>
+          : <p>Launches open soon.</p>}
       </RailCard>
       <RailCard title="Cast" right={<Sample />}>
         {cast.map((c) => <CharRow key={c.id} c={c} />)}

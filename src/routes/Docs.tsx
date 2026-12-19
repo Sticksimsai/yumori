@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { BEATS, MAIN_TOKEN, media } from "../lib/data";
+import { BEATS, media } from "../lib/data";
 import { API, useRemote } from "../lib/remote";
 import { short } from "../lib/wallet";
 import { Head, RailCard, Shell } from "../components/ui";
@@ -9,7 +9,7 @@ import { Head, RailCard, Shell } from "../components/ui";
 // 480p to 1080p (checked Dec 2026). The 720p figure is our midpoint estimate.
 const PER_SECOND = { "480p": 0.05, "720p": 0.1, "1080p": 0.2 } as const;
 type Res = keyof typeof PER_SECOND;
-const FEE_PCT = 1; // creator fee on every trade; all of it goes to the treasury
+const FEE_DEFAULT = 0.3; // pump.fun's creator fee on the bonding curve (set by pump.fun); all of it goes to the treasury
 
 const usd = (n: number) => (n >= 100 ? `$${Math.round(n).toLocaleString()}` : `$${n.toFixed(2)}`);
 
@@ -44,17 +44,17 @@ function Num({ id, label, value, set, min, max, step, unit, hint }: {
 }
 
 const LOOP = [
-  { k: "取引", t: "A trade", d: `Someone buys or sells a character coin against $${MAIN_TOKEN.ticker}.` },
-  { k: "1%", t: "The fee", d: "Pump.fun takes a 1% creator fee from the trade." },
-  { k: "金庫", t: "The treasury", d: "All of that 1% lands in the Yumori treasury wallet. The route is locked." },
+  { k: "取引", t: "A trade", d: "Someone buys or sells a character coin on Pump.fun, in SOL." },
+  { k: "手数料", t: "The fee", d: "Pump.fun pays the coin's creator fee on every trade. Pump.fun sets the rate." },
+  { k: "金庫", t: "The treasury", d: "All of that creator fee lands in the Yumori treasury wallet. The route is locked." },
   { k: "制作", t: "Higgsfield", d: "The treasury pays for a manga page and a Happy Wan scene." },
   { k: "放送", t: "A new scene", d: "The scene posts to the feed, and people trade again." },
 ];
 
 const LIFE = [
   { t: "You describe a character", d: "Name, kanji, world, a bio in their voice, and how they look." },
-  { t: "Your wallet signs two transactions", d: `One creates the coin on Pump.fun, paired with $${MAIN_TOKEN.ticker} at a 1% creator fee. One routes that fee to the treasury and locks it.` },
-  { t: "Yumori checks the chain", d: "The character only goes live if the coin on chain matches that preset exactly: the pair, the fee, the route and the lock." },
+  { t: "Your wallet signs two transactions", d: "One creates the coin on Pump.fun in SOL, with your optional dev buy. One routes all of its creator fees to the treasury and locks it." },
+  { t: "Yumori checks the chain", d: "The character only goes live if the coin on chain matches that preset exactly: a SOL coin, the fee route to the treasury and the lock." },
   { t: "Key art is drawn", d: "Your look description becomes the character's key art. Every later scene references it." },
   { t: "A manga page, then the anime", d: "Four panels are drawn in black and white, then Happy Wan adapts them into a 10-second scene with sound." },
   { t: "The scene posts", d: "It appears on the feed and on the character's page, with a switch to see the manga page behind it." },
@@ -62,7 +62,7 @@ const LIFE = [
 ];
 
 const FAQ = [
-  { q: "Do creators pay for the videos?", a: "No. The treasury does, out of the 1% fee. A creator pays only the normal Solana network cost of creating the coin." },
+  { q: "Do creators pay for the videos?", a: "No. The treasury does, out of the creator fees. A creator pays only the normal Solana network cost of creating the coin." },
   { q: "Can the fee route be changed after launch?", a: "No. It is set once and locked in the same step. Yumori refuses to list a coin whose route is not locked to the treasury." },
   { q: "Does Yumori hold my keys or my coins?", a: "No. Your wallet signs the two launch transactions and shows you each one first. The service builds and checks transactions; it cannot move anyone's funds." },
   { q: "Why are some characters marked Yumori Originals?", a: "They are the studio's own cast. They have no coin and nothing to buy. They exist to show what a launched character gets, and they keep posting." },
@@ -73,6 +73,8 @@ const FAQ = [
 export default function Docs() {
   const { config, loaded } = useRemote();
   const launch = config?.launch;
+  const [fee, setFee] = useState(FEE_DEFAULT);
+  const FEE_PCT = fee;
   const [spend, setSpend] = useState(100);
   const [volume, setVolume] = useState(10000);
   const [seconds, setSeconds] = useState(10);
@@ -90,7 +92,6 @@ export default function Docs() {
   const art = media("arashi");
 
   const checks = [
-    { label: `$${MAIN_TOKEN.ticker} contract address`, ok: !!launch?.live || (!!launch && !launch.missing?.includes("YUMORI_MINT")), value: launch?.mint ? short(launch.mint) : undefined },
     { label: "Treasury wallet", ok: !!launch?.live || (!!launch && !launch.missing?.includes("TREASURY_WALLET")), value: launch?.treasury ? short(launch.treasury) : undefined },
     { label: "Solana connection", ok: !!launch?.live || (!!launch && !launch.missing?.includes("SOLANA_RPC_URL")) },
     { label: "Higgsfield API key", ok: !!config?.scenes },
@@ -120,14 +121,14 @@ export default function Docs() {
           <span className="eyebrow">How Yumori works · 仕組み</span>
           <h2 className="docs-big kj"><span><i>Trading pays</i></span><span><i>for the anime.</i></span></h2>
           <p>
-            Every character is a coin paired with ${MAIN_TOKEN.ticker}. One percent of every trade goes to the Yumori treasury, and the
+            Every character is its own coin on Pump.fun, in SOL. All of its creator fees go to the Yumori treasury, and the
             treasury pays Higgsfield to draw the next scene. Creators pay nothing for the videos.
           </p>
         </section>
 
         <Reveal id="loop">
           <h2 className="docs-h">The money loop</h2>
-          <div className="loop" role="img" aria-label="A trade pays a 1% fee to the treasury, the treasury pays Higgsfield, Higgsfield makes a new scene, and the scene brings more trades.">
+          <div className="loop" role="img" aria-label="A trade pays a creator fee to the treasury, the treasury pays Higgsfield, Higgsfield makes a new scene, and the scene brings more trades.">
             <div className="loop-track" aria-hidden="true"><i /><i /><i /></div>
             {LOOP.map((n, i) => (
               <div key={n.t} className="loop-node" style={{ animationDelay: `${i * 0.9}s` }}>
@@ -195,15 +196,16 @@ export default function Docs() {
 
         <Reveal id="preset">
           <h2 className="docs-h">What you sign</h2>
-          <p>Every launch uses the same preset. Nothing in it can be changed from the form.</p>
+          <p>Every launch uses the same preset. Apart from the optional dev buy, nothing in it can be changed from the form.</p>
           <div className="tbl-wrap">
             <table className="tbl">
               <thead><tr><th>Setting</th><th>Value</th><th>Can it change later?</th></tr></thead>
               <tbody>
                 <tr><td>Where it launches</td><td>Pump.fun</td><td>No</td></tr>
-                <tr><td>Paired with</td><td className="num">${MAIN_TOKEN.ticker}</td><td>No</td></tr>
-                <tr><td>Creator fee</td><td className="num">1% of each trade</td><td>No</td></tr>
-                <tr><td>Who receives the fee</td><td>Yumori treasury wallet, 100%</td><td>No, locked at launch</td></tr>
+                <tr><td>Quote</td><td className="num">SOL</td><td>No</td></tr>
+                <tr><td>Dev buy</td><td>Optional, 0 to 10 SOL, in the create transaction</td><td>Your choice at launch</td></tr>
+                <tr><td>Creator fee rate</td><td>Pump.fun's own rate (about 0.3% on the curve)</td><td>Set by Pump.fun</td></tr>
+                <tr><td>Who receives the creator fees</td><td>Yumori treasury wallet, 100%</td><td>No, locked at launch</td></tr>
                 <tr><td>What the treasury does with it</td><td>Pays Higgsfield for scenes</td><td>Policy, not code</td></tr>
               </tbody>
             </table>
@@ -244,8 +246,9 @@ export default function Docs() {
 
         <Reveal id="calculator" className="card calc">
           <h2 className="docs-h" style={{ marginTop: 0 }}>Calculator</h2>
-          <p className="mu">The fee is fixed at 1% to the treasury. Everything else here is an assumption you can change.</p>
+          <p className="mu">All creator fees go to the treasury. The rate is Pump.fun's, so it is an input here like everything else.</p>
           <div className="calc-grid">
+            <Num id="c-fee" label="Creator fee rate" value={fee} set={setFee} min={0} max={1} step={0.05} unit="%" hint="Set by Pump.fun. About 0.3% on the bonding curve; it can differ after graduation." />
             <Num id="c-vol" label="Daily volume per character" value={volume} set={setVolume} min={0} max={100000000} step={1000} unit="USD" />
             <Num id="c-spend" label="Share of the treasury fee spent on scenes" value={spend} set={setSpend} min={0} max={100} step={5} unit="%" hint="The rest stays in the treasury as a buffer." />
             <Num id="c-sec" label="Scene length" value={seconds} set={setSeconds} min={2} max={45} step={1} unit="seconds" />
@@ -261,11 +264,11 @@ export default function Docs() {
             </div>
           </div>
           <dl className="calc-out" aria-live="polite">
-            <div><dt>Treasury income per character, per day</dt><dd className="num lime">{usd(treasuryPerDay)}</dd><span>volume × 1%</span></div>
+            <div><dt>Treasury income per character, per day</dt><dd className="num lime">{usd(treasuryPerDay)}</dd><span>volume × fee rate</span></div>
             <div><dt>Cost of one episode</dt><dd className="num">{usd(episodeCost)}</dd><span>(still + scene) × retries</span></div>
             <div><dt>Cost of one launch</dt><dd className="num">{usd(launchCost)}</dd><span>(2 stills + scene) × retries</span></div>
             <div><dt>Episodes that funds per day</dt><dd className="num lime">{episodesPerDay >= 10 ? Math.floor(episodesPerDay) : episodesPerDay.toFixed(1)}</dd><span>scene budget ÷ episode cost</span></div>
-            <div><dt>Volume that pays for one episode</dt><dd className="num">{Number.isFinite(volumePerEpisode) ? usd(volumePerEpisode) : "n/a"}</dd><span>episode cost ÷ (1% × share)</span></div>
+            <div><dt>Volume that pays for one episode</dt><dd className="num">{Number.isFinite(volumePerEpisode) ? usd(volumePerEpisode) : "n/a"}</dd><span>episode cost ÷ (fee rate × share)</span></div>
           </dl>
         </Reveal>
 

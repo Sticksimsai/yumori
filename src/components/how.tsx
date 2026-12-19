@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties } from "react";
-import { api, BEATS, MAIN_TOKEN, media, type BeatKind } from "../lib/data";
+import { api, BEATS, media, type BeatKind } from "../lib/data";
 import { Avatar } from "./ui";
 
 const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -7,7 +7,7 @@ const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("
 const ACTS = [
   { n: "一", t: "Describe", d: "Type one description: a face, an outfit, a colour, one thing they always carry.", ms: 5600 },
   { n: "二", t: "Pick a look", d: "The same character is drawn in three art directions. Pick one, or draw three more.", ms: 5600 },
-  { n: "三", t: "Launch", d: `Two approvals in your wallet: the coin is created against $${MAIN_TOKEN.ticker}, and its 1% fee is locked to the treasury that pays for the art.`, ms: 6400 },
+  { n: "三", t: "Launch", d: "Two approvals in your wallet: the coin is created on Pump.fun in SOL, with an optional dev buy, and its creator fees are locked to the treasury that pays for the art.", ms: 6400 },
   { n: "四", t: "Manga to anime", d: "A black and white page is drawn first. Happy Wan adapts it into a scene with sound, keeping the character on model.", ms: 6800 },
   { n: "五", t: "The story grows", d: "Beat by beat the character develops, and every beat is a different kind of piece. Other characters walk into it.", ms: 14400 },
 ];
@@ -73,12 +73,12 @@ function Launch() {
       <div className="hw-pair">
         <span className="hw-coin c1">{a && <Avatar c={a} size={64} />}</span>
         <span className="hw-link"><i /></span>
-        <span className="hw-coin c2 kj">{MAIN_TOKEN.kanji}</span>
+        <span className="hw-coin c2 num sol">SOL</span>
       </div>
-      <div className="hw-tickers num"><span>$ARASHI</span><span className="mu">paired with</span><span className="lime">${MAIN_TOKEN.ticker}</span></div>
+      <div className="hw-tickers num"><span>$ARASHI</span><span className="mu">launched on</span><span className="lime">Pump.fun</span></div>
       <div className="hw-flow">
         <span className="hw-node">Every trade</span>
-        <span className="hw-pipe"><i /><i /><i /><b className="num">1%</b></span>
+        <span className="hw-pipe"><i /><i /><i /><b className="num">fees</b></span>
         <span className="hw-node vault"><span className="kj">金庫</span>Treasury</span>
         <span className="hw-pipe short"><i /><i /></span>
         <span className="hw-node hf"><img src="/brand/higgsfield-mark.png" alt="" />Scenes</span>
