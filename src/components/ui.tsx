@@ -171,6 +171,23 @@ const nav = [
 
 const X_URL = "https://x.com/YumoriStudios";
 
+/**
+ * The studio's X account. The mark is the official file at public/brand/x-logo.svg;
+ * until that file is added, a plain lettered tile stands in for it.
+ */
+function XLink() {
+  const [mark, setMark] = useState(true);
+  return (
+    <a href={X_URL} target="_blank" rel="noreferrer" className="side-x" aria-label="Follow @YumoriStudios on X (opens in a new tab)">
+      <span className="x-tile" aria-hidden="true">
+        {mark ? <img src="/brand/x-logo.svg" alt="" onError={() => setMark(false)} /> : "X"}
+      </span>
+      <span className="x-txt"><small>Follow on X</small><b>@YumoriStudios</b></span>
+      <span className="x-go" aria-hidden="true"><Icon name="plus" size={14} /></span>
+    </a>
+  );
+}
+
 /** Sidebar card: who is in the forest, and whether launches are open. */
 function SideStatus() {
   const { config, loaded } = useRemote();
@@ -205,9 +222,7 @@ export function Shell({ children, rail, wide }: { children: ReactNode; rail?: Re
         <SideStatus />
         <div className="side-foot">
           <WalletButton />
-          <a href={X_URL} target="_blank" rel="noreferrer" className="side-x">
-            <span className="x-mark" aria-hidden="true">X</span><span className="grow">@YumoriStudios</span><span aria-hidden="true">↗</span>
-          </a>
+          <XLink />
           <PoweredBy />
           <p>Every character coin launches on Pump.fun, paired to ${MAIN_TOKEN.ticker}.</p>
         </div>
@@ -215,7 +230,7 @@ export function Shell({ children, rail, wide }: { children: ReactNode; rail?: Re
       <main className="canvas">
         <div className="mobile-brand"><Link to="/"><Logo /></Link></div>
         {children}
-        <div className="mobile-foot"><a href={X_URL} target="_blank" rel="noreferrer" className="nav-item nav-x"><span className="x-mark" aria-hidden="true">X</span><span>@YumoriStudios</span></a><PoweredBy /></div>
+        <div className="mobile-foot"><XLink /><PoweredBy /></div>
       </main>
       {rail && <aside className="rail">{rail}</aside>}
       <nav className="mobile-nav" aria-label="Mobile navigation">
