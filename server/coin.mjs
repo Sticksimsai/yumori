@@ -25,6 +25,24 @@ export function createCoinStats({ rpcUrl, conn = rpcUrl ? new Connection(rpcUrl,
     return r.json();
   }
 
+  /** SOL in USD when Jupiter does not answer: Coinbase, then Kraken, then CoinGecko. Cached with the stats. */
+  let solCache = null;
+  async function solFallback() {
+    if (solCache && now() - solCache.at < ttlMs) return solCache.v;
+    const sources = [
+      ["https://api.coinbase.com/v2/prices/SOL-USD/spot", (j) => j?.data?.amount],
+      ["https://api.kraken.com/0/public/Ticker?pair=SOLUSD", (j) => Object.values(j?.result ?? {})[0]?.c?.[0]],
+      ["https://api.coingecko.com/api/v3/simple/price?ids=solana&vs_currencies=usd", (j) => j?.solana?.usd],
+    ];
+    for (const [url, pick] of sources) {
+      const v = await fetcher(url, { headers: { accept: "application/json", "user-agent": "yumori/1.0" }, signal: AbortSignal.timeout(6_000) })
+        .then((r) => (r.ok ? r.json() : null)).then((j) => Number(pick(j)) || null).catch(() => null);
+      if (v) return (solCache = { at: now(), v }).v;
+    }
+    console.error("sol_price_unavailable");
+    return null;
+  }
+
   async function curvePriceSol(mint) {
     const info = await conn.getAccountInfo(pump.bondingCurvePda(new PublicKey(mint)));
     if (!info) return null;
@@ -69,9 +87,7 @@ export function createCoinStats({ rpcUrl, conn = rpcUrl ? new Connection(rpcUrl,
       jupiterPrices([SOL, mint]).catch(() => ({})),
       conn ? holders(mint).catch(() => null) : null,
     ]);
-    // SOL in USD from Jupiter, or CoinGecko if Jupiter does not answer.
-    const solUsd = Number(prices?.[SOL]?.usdPrice) || await fetcher("https://api.coingecko.com/api/v3/simple/price?ids=solana&vs_currencies=usd", { signal: AbortSignal.timeout(8_000) })
-      .then((r) => (r.ok ? r.json() : null)).then((j) => Number(j?.solana?.usd) || null).catch(() => null);
+    const solUsd = Number(prices?.[SOL]?.usdPrice) || await solFallback();
     const supply = curve?.supply ?? 1_000_000_000;
     let priceUsd = null;
     if (curve && !curve.complete && solUsd) priceUsd = curve.priceSol * solUsd;
