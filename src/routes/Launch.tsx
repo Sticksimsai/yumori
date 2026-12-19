@@ -172,7 +172,7 @@ export default function Launch() {
     let launchId = resume;
     let coinSent = Boolean(resume); // true once the create transaction has gone to the network
     try {
-      const owner = wallet ?? (await connectWallet());
+      const owner = wallet ?? (await connectWallet("Connect the wallet that will create your character's coin. It pays the network fee and any dev buy."));
       setStage({ kind: "busy", text: "Building your launch…" });
       const prepared = await post<Prepared>("/v1/launch/prepare", resume ? { owner, launchId: resume } : { owner, ...v, ticker, previewId: round?.id, direction: pick });
       launchId = prepared.launchId;
