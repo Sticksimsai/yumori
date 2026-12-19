@@ -84,3 +84,11 @@ export function priceOf(s: ShotSettings, cfg: StudioConfig) {
   const usd = p.perSecond * s.duration * (p.resolution[s.resolution] ?? 1) + p.frame + (s.lines.some((l) => l.jp.trim()) ? p.voice : 0);
   return Math.round(usd * 100) / 100;
 }
+
+/** Sets built from Sketchfab models (CC BY): the credit shown with them. */
+export const SET_CREDITS: Record<string, { model: string; author: string; url: string }> = {
+  festival: { model: "Stylized Little Japanese Town Street", author: "Michał Solarek", url: "https://sketchfab.com/3d-models/none-200fc33b8a2b4da98e71590feeb255a8" },
+  "train-platform": { model: "Train Ride", author: "Desant_Art", url: "https://sketchfab.com/3d-models/none-afdc6230cfe24e3ea66a364ba93dec90" },
+  forest: { model: "landscape forest & mountains", author: "dasy444", url: "https://sketchfab.com/3d-models/none-94809d21d7aa4cfe9b658a111b35a42c" },
+  classroom: { model: "Anime Class Room", author: "AnixMoonLight", url: "https://sketchfab.com/3d-models/none-4faa1d57304d446995bc3a01af763239" },
+};

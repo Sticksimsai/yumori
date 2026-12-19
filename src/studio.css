@@ -238,3 +238,4 @@
   .st-beta, .st-wallet { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .st-sheet, .st-gc-m::after { animation: none !important; } }
+.st-credits-note a { color: var(--s-fg); }

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import "../studio.css";
-import { DEFAULT_SHOT, priceOf, SET_ANGLES, setImage, studioApi, type Line, type Me, type Opt, type Scene, type SceneShot, type Shot, type ShotSettings, type StudioConfig } from "../lib/studio";
+import { DEFAULT_SHOT, priceOf, SET_ANGLES, SET_CREDITS, setImage, studioApi, type Line, type Me, type Opt, type Scene, type SceneShot, type Shot, type ShotSettings, type StudioConfig } from "../lib/studio";
 import { short, useWallet } from "../lib/wallet";
 import { WalletModal } from "../components/wallet-modal";
 
@@ -210,7 +210,7 @@ export default function Studio() {
           <div className="st-set">
             <button className="st-set-hero" onClick={() => setSheet("sets")} aria-label="Change set">
               <Look s={s} t={t} />
-              <span className="st-set-name"><b>{label(O.locations, s.location)}</b><small>Change set</small></span>
+              <span className="st-set-name"><b>{label(O.locations, s.location)}</b><small>{SET_CREDITS[s.location] ? `by ${SET_CREDITS[s.location].author} · ` : ""}Change set</small></span>
             </button>
             {s.location !== "custom" && (
               <div className="st-set-angles" role="radiogroup" aria-label="Camera angle">
@@ -281,6 +281,7 @@ export default function Studio() {
                     </button>
                   ))}
                   <p className="st-note st-span">Each set is a real 3D scene, rendered from six camera positions by day and by night. The render you pick fixes the layout and perspective of your storyboard frame.</p>
+                  <p className="st-note st-span st-credits-note">Sets from Sketchfab, licensed CC BY 4.0: {Object.values(SET_CREDITS).map((c, i) => <span key={c.url}>{i ? ", " : ""}<a href={c.url} target="_blank" rel="noreferrer">“{c.model}”</a> by {c.author}</span>)}.</p>
                 </div>
               )}
               {sheet === "angle" && (
