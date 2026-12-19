@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, beatOf, media } from "../lib/data";
 import { short } from "../lib/wallet";
+import { useRemote } from "../lib/remote";
 import { Avatar, Head, RailCard, Sample, Shell, Tick, Tile } from "../components/ui";
 import { ArcCard, PostCard, Scene, Still } from "../components/media";
 import { TokenPanel } from "../components/token";
@@ -11,6 +12,21 @@ export default function Character() {
   const c = api.character(id);
   const [tab, setTab] = useState<"episodes" | "posts">("posts");
   const [following, setFollowing] = useState(false);
+  const { loaded } = useRemote();
+
+  // A launched character comes from the API: until it has answered, show a loading profile, not "Not found".
+  if (!c && !loaded) {
+    return (
+      <Shell>
+        <Head title="Loading…" back />
+        <div className="char-wait" role="status" aria-live="polite">
+          <span className="char-wait-ring"><span className="kj">夢</span></span>
+          <b>Opening @{id}…</b>
+          <span className="mu">Fetching the character from the studio. This can take a few seconds.</span>
+        </div>
+      </Shell>
+    );
+  }
 
   if (!c) {
     return (
