@@ -285,7 +285,11 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
     const free = all.filter((c) => !pipeline.busy(c.id) && (!id || c.id === id));
     if (!free.length) throw new HiggsfieldError("bad_cast", id ? "that character is unknown or already has a piece in production" : "everyone already has a piece in production");
     const waited = (c) => (c.story.at ? Date.parse(c.story.at) : 0);
-    free.sort((a, b) => waited(a) - waited(b) || Number(Boolean(a.sample)) - Number(Boolean(b.sample)));
+    // Launched characters come first once their last piece is LAUNCHED_GAP_MIN old (default 24 minutes,
+    // every other tick at the 12-minute pace). The example cast fills the ticks in between.
+    const gap = Math.max(0, Number(env.LAUNCHED_GAP_MIN ?? 24)) * 60_000;
+    const due = (c) => !c.sample && now().getTime() - waited(c) >= gap;
+    free.sort((a, b) => Number(due(b)) - Number(due(a)) || waited(a) - waited(b) || Number(Boolean(a.sample)) - Number(Boolean(b.sample)));
     return run(free[0], all);
   }
 
