@@ -36,7 +36,7 @@
 
 .st-model { display: flex; align-items: center; gap: 12px; padding: 10px 12px !important; border-radius: var(--s-r); background: var(--s-el) !important; text-align: left; }
 .st-model:hover { background: var(--s-el2) !important; }
-.st-model-ic { width: 34px; height: 34px; border-radius: 10px; background: url(/studio/sets/sky-ship-day-wide.jpg) center/cover; flex: none; }
+.st-model-ic { width: 34px; height: 34px; border-radius: 10px; background: url(/studio/sets/festival-day-wide.jpg) center/cover; flex: none; }
 .st-model > span:nth-child(2) { flex: 1; display: grid; }
 .st-model b { font-weight: 600; }
 .st-model small { color: var(--s-mu); font-size: 12px; }
@@ -150,7 +150,7 @@
 .st-toggle input:checked + i::after { transform: translateX(16px); }
 
 /* style swatches: a quick visual cue for each look */
-.st-sty { position: absolute; inset: 0; background: url(/studio/sets/shrine-day-eye.jpg) center/cover; }
+.st-sty { position: absolute; inset: 0; background: url(/studio/sets/classroom-day-eye.jpg) center/cover; }
 .sty-cel .st-sty { filter: saturate(1.4) contrast(1.15); }
 .sty-film .st-sty { filter: saturate(1.2) sepia(.15) contrast(1.05) brightness(1.05); }
 .sty-retro .st-sty { filter: sepia(.45) saturate(.8) contrast(.9); }

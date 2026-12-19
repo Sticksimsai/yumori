@@ -14,7 +14,7 @@ const env = { HF_API_KEY_ID: "id", HF_API_KEY_SECRET: "secret", TREASURY_WALLET:
 const oni = { id: "oni", name: "Oni", look: "a brawler with red horns", keyArtUrl: "https://example.test/cast/oni.jpg" };
 const kura = { id: "kurayami", name: "Kurayami", look: "a demon noblewoman", keyArtUrl: "https://cdn.test/kura.png" };
 const castLookup = (id) => ({ oni, kurayami: kura })[id];
-const base = { prompt: "Oni bows before Kurayami on her candlelit throne", cast: ["oni", "kurayami"], location: "throne-hall", time: "night", angle: "low", move: "dolly_zoom", lens: "85", duration: 5, resolution: "720p" };
+const base = { prompt: "Oni bows before Kurayami on her candlelit throne", cast: ["oni", "kurayami"], location: "classroom", time: "night", angle: "low", move: "dolly_zoom", lens: "85", duration: 5, resolution: "720p" };
 
 function fakeHf() {
   const calls = [], jobs = new Map();
@@ -50,11 +50,11 @@ test("a shot is validated, priced and compiled into film language", () => {
   assert.equal(quote(normaliseShot({ ...base, resolution: "1080p", lines: [{ speaker: "oni", jp: "借りは返す。" }] }), pricing({})), 2_150_000);
   assert.equal(quote(s, pricing({ STUDIO_USD_PER_SECOND: "0.3" })), 1_550_000); // configurable
   const fp = framePrompt(s, [oni, kura]);
-  assert.match(fp, /low angle/); assert.match(fp, /85mm/); assert.match(fp, /throne hall/);
+  assert.match(fp, /low angle/); assert.match(fp, /85mm/); assert.match(fp, /classroom/);
   assert.doesNotMatch(fp, /previz render/); // no layout reference without a site URL
   // Preset sets: the render for set, light and angle is the frame's layout reference.
-  assert.equal(setRender(s, "https://yumori.studio/"), "https://yumori.studio/studio/sets/throne-hall-night-low.jpg");
-  assert.equal(setRender(normaliseShot({ ...base, time: "dawn", angle: "closeup" }), "https://y.s"), "https://y.s/studio/sets/throne-hall-day-eye.jpg");
+  assert.equal(setRender(s, "https://yumori.studio/"), "https://yumori.studio/studio/sets/classroom-night-low.jpg");
+  assert.equal(setRender(normaliseShot({ ...base, time: "dawn", angle: "closeup" }), "https://y.s"), "https://y.s/studio/sets/classroom-day-eye.jpg");
   assert.equal(setRender(normaliseShot({ ...base, location: "custom" }), "https://y.s"), null);
   assert.match(framePrompt(s, [oni, kura], true), /previz render of the set/);
   const air = normaliseShot({ ...base, fog: "dense", haze: "violet", volumetrics: "rays", lighting: "candle", texture: "grain", particles: "embers" });
