@@ -148,6 +148,17 @@ export function PostCard({ p }: { p: Post }) {
         </div>
         <p><RichText text={p.text} /></p>
         {hasScene && <Scene c={c} mediaId={p.media} feat={feat} tl={label} br={p.length ? `${p.length} · audio` : undefined} />}
+        {hasScene && p.lines && p.lines.length > 0 && (
+          <ol className="lines" aria-label="Dialogue">
+            {p.lines.map((l, i) => (
+              <li key={i}>
+                <b>{api.character(l.speaker)?.name ?? l.speaker}</b>
+                <span className="jp kj" lang="ja">「{l.jp}」</span>
+                <span className="en">{l.en}</span>
+              </li>
+            ))}
+          </ol>
+        )}
         {!hasScene && p.image && <Still c={c} src={p.image} className={p.page ? "is-page" : ""} tl={label} br={p.page ? "Manga page · 原稿" : beat?.kind === "change" ? "New look" : undefined} />}
         <div className="actions">
           <Link to={`/c/${c.id}`} className="act" aria-label="Open character"><Icon name="reply" size={16} />Open</Link>

@@ -59,7 +59,9 @@ export type Character = {
 };
 
 /** `media` names a clip in public/cast; `feat` lists the other characters who appear in it. Text may @-mention handles. */
-export type Post = { id: string; charId: string; when: string; text: string; ep?: number; length?: string; media?: string; image?: string; feat?: string[]; beat?: BeatKind; page?: boolean };
+export type Post = { id: string; charId: string; when: string; text: string; ep?: number; length?: string; media?: string; image?: string; feat?: string[]; beat?: BeatKind; page?: boolean; lines?: Line[] };
+/** A spoken line in a scene: Japanese as voiced, English subtitle. */
+export type Line = { speaker: string; jp: string; en: string };
 
 export const MAIN_TOKEN = { name: "Yumori", kanji: "夢森" };
 
@@ -220,7 +222,7 @@ export const media = (id: string): Media => {
 export type RemoteState = {
   config: { launch: { live: boolean; quote?: string; treasury?: string; maxDevBuySol?: number; missing?: string[] }; scenes: boolean };
   characters: { id: string; name: string; kanji: string; tint: string; ticker: string; world: string; bio: string; mint: string; keyArtUrl?: string }[];
-  posts: { id: string; charId: string; at: string; text: string; feat?: string[]; length?: string; poster?: string; manga?: string; video?: string; image?: string; beat?: BeatKind; ep?: number; page?: boolean }[];
+  posts: { id: string; charId: string; at: string; text: string; feat?: string[]; length?: string; poster?: string; manga?: string; video?: string; image?: string; beat?: BeatKind; ep?: number; page?: boolean; lines?: Line[] }[];
   arcs?: Record<string, Omit<Arc, "look"> & { look?: string }>;
 };
 
@@ -239,7 +241,7 @@ export function mergeRemote(state: RemoteState) {
   for (const p of [...state.posts].reverse()) {
     if (posts.some((x) => x.id === p.id) || !characters.some((c) => c.id === p.charId)) continue;
     remoteMedia.set(`post-${p.id}`, { poster: p.poster, manga: p.manga, video: p.video });
-    posts.unshift({ id: p.id, charId: p.charId, when: ago(p.at), text: p.text, feat: p.feat, length: p.length, media: p.video ? `post-${p.id}` : undefined, image: p.image, beat: p.beat, ep: p.ep, page: p.page });
+    posts.unshift({ id: p.id, charId: p.charId, when: ago(p.at), text: p.text, feat: p.feat, length: p.length, media: p.video ? `post-${p.id}` : undefined, image: p.image, beat: p.beat, ep: p.ep, page: p.page, lines: p.lines });
   }
   // Arcs: live progress replaces the example cast's static arc once it has gone further.
   for (const [id, arc] of Object.entries(state.arcs ?? {})) {
