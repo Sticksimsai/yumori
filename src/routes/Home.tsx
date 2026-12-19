@@ -4,6 +4,7 @@ import { api, mentions, MAIN_TOKEN } from "../lib/data";
 import { useRemote } from "../lib/remote";
 import { CharRow, Head, RailCard, Sample, Shell } from "../components/ui";
 import { CastStrip, HeroCta, HowItWorks, PostCard } from "../components/media";
+import { Crossovers, Flywheel, Multiverse, OnAir } from "../components/about";
 
 export function HomeRail() {
   const { config } = useRemote();
@@ -50,6 +51,10 @@ export default function Home() {
       <HeroCta />
       <CastStrip />
       <HowItWorks />
+      <Multiverse />
+      <Crossovers />
+      <Flywheel />
+      <OnAir />
       <div className="tabs" role="tablist">
         <button role="tab" aria-selected={tab === "all"} className={`tab${tab === "all" ? " on" : ""}`} onClick={() => setTab("all")}>Feed 放送中</button>
         <button role="tab" aria-selected={tab === "scenes"} className={`tab${tab === "scenes" ? " on" : ""}`} onClick={() => setTab("scenes")}>Scenes 映像</button>
