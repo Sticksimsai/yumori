@@ -1,40 +1,97 @@
 import { useSyncExternalStore } from "react";
 import type { Wallet, WalletAccount } from "@wallet-standard/base";
-import type { StandardConnectFeature } from "@wallet-standard/features";
+import type { StandardConnectFeature, StandardDisconnectFeature } from "@wallet-standard/features";
 import type { SolanaSignAndSendTransactionFeature } from "@solana/wallet-standard-features";
 import bs58 from "bs58";
 
 // The browser wallet is used for exactly two things: showing who is connected,
 // and signing the launch transactions the Yumori service built. The wallet shows
 // each transaction before it signs. No key ever reaches this code.
+//
+// Connecting goes through Yumori's own popup (components/wallet-modal.tsx): it lists
+// every Solana wallet the browser announces through the Wallet Standard, with the
+// name and icon each wallet supplies about itself.
+
+export type WalletOption = { name: string; icon: string; wallet: Wallet };
 
 let current: { wallet: Wallet; account: WalletAccount } | null = null;
 const listeners = new Set<() => void>();
+const emit = () => listeners.forEach((l) => l());
+const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
 const address = () => current?.account.address ?? null;
 
-async function solanaWallets() {
+const LAST = "yumori.wallet";
+const remember = (name: string) => { try { localStorage.setItem(LAST, name); } catch { /* storage can be off */ } };
+export const lastWallet = () => { try { return localStorage.getItem(LAST); } catch { return null; } };
+
+const isSolana = (w: Wallet) => w.chains.some((c) => c.startsWith("solana:")) && !!w.features["solana:signAndSendTransaction"] && !!w.features["standard:connect"];
+
+/** Every Solana wallet in this browser, last-used first. Calls back again when another wallet announces itself. */
+export async function watchWallets(onChange: (list: WalletOption[]) => void) {
   const { getWallets } = await import("@wallet-standard/app");
-  return getWallets().get().filter((w) => w.chains.some((c) => c.startsWith("solana:")) && w.features["solana:signAndSendTransaction"] && w.features["standard:connect"]);
+  const api = getWallets();
+  const list = () => {
+    const last = lastWallet();
+    const out = api.get().filter(isSolana).map((wallet) => ({ name: wallet.name, icon: wallet.icon, wallet }));
+    return out.sort((a, b) => Number(b.name === last) - Number(a.name === last));
+  };
+  onChange(list());
+  return api.on("register", () => onChange(list()));
 }
 
-/** Ask the first Solana wallet in the browser to connect. Throws a readable error if there is none. */
-export async function connectWallet() {
-  const wallets = await solanaWallets();
-  if (wallets.length === 0) throw new Error("No Solana wallet found. Install Phantom, Solflare or Backpack, then try again.");
-  for (const wallet of wallets) {
-    const { accounts } = await (wallet.features["standard:connect"] as StandardConnectFeature["standard:connect"]).connect();
-    const account = accounts[0];
-    if (account) {
-      current = { wallet, account };
-      listeners.forEach((l) => l());
-      return account.address;
-    }
-  }
-  throw new Error("The wallet did not share an account.");
+/** Connect one chosen wallet. Throws a readable error if it declines. */
+export async function connectWith(wallet: Wallet) {
+  const { accounts } = await (wallet.features["standard:connect"] as StandardConnectFeature["standard:connect"]).connect();
+  const account = accounts[0];
+  if (!account) throw new Error(`${wallet.name} did not share an account.`);
+  current = { wallet, account };
+  remember(wallet.name);
+  emit();
+  return account.address;
+}
+
+export async function disconnect() {
+  const w = current?.wallet;
+  current = null;
+  emit();
+  const off = w?.features["standard:disconnect"] as StandardDisconnectFeature["standard:disconnect"] | undefined;
+  await off?.disconnect().catch(() => {});
+}
+
+export const connectedWallet = () => (current ? { name: current.wallet.name, icon: current.wallet.icon, address: current.account.address } : null);
+
+// ---- the popup's open/closed state ----
+type ModalState = { open: boolean; reason?: string };
+let modal: ModalState = { open: false };
+let pending: { resolve: (a: string) => void; reject: (e: Error) => void } | null = null;
+const setModal = (m: ModalState) => { modal = m; emit(); };
+
+export const useWalletModal = () => useSyncExternalStore(subscribe, () => modal);
+export const openWalletModal = (reason?: string) => setModal({ open: true, reason });
+
+/** Called by the popup. */
+export function closeWalletModal(result?: string) {
+  setModal({ open: false });
+  const p = pending;
+  pending = null;
+  if (!p) return;
+  if (result) p.resolve(result);
+  else p.reject(new Error("Wallet connection cancelled."));
+}
+
+/** The connected address, or open the popup and wait for the person to pick a wallet. */
+export function connectWallet(reason?: string): Promise<string> {
+  const a = address();
+  if (a) return Promise.resolve(a);
+  pending?.reject(new Error("Wallet connection cancelled."));
+  return new Promise((resolve, reject) => {
+    pending = { resolve, reject };
+    openWalletModal(reason);
+  });
 }
 
 export function useWallet() {
-  return useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, address);
+  return useSyncExternalStore(subscribe, address);
 }
 
 /** Sign and send the server-built transactions one at a time, in order. Returns their signatures. */

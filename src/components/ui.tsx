@@ -1,7 +1,8 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { Link, NavLink } from "react-router-dom";
 import { api, MAIN_TOKEN, media, type Character } from "../lib/data";
-import { connectWallet, short, useWallet } from "../lib/wallet";
+import { openWalletModal, short, useWallet } from "../lib/wallet";
+import { WalletModal } from "./wallet-modal";
 import { useRemote } from "../lib/remote";
 
 const paths = {
@@ -135,14 +136,11 @@ export function CharRow({ c, value }: { c: Character; value?: string }) {
 /** Connect a Solana wallet. It is only ever asked to sign a launch the creator starts. */
 export function WalletButton() {
   const wallet = useWallet();
-  const [error, setError] = useState("");
   return (
-    <>
-      <button className="btn ghost" onClick={() => { setError(""); connectWallet().catch((e) => setError(e instanceof Error ? e.message : "Could not connect.")); }}>
-        <Icon name="wallet" size={16} />{wallet ? short(wallet) : "Connect wallet"}
-      </button>
-      {error && <p role="alert" style={{ color: "var(--warn)" }}>{error}</p>}
-    </>
+    <button type="button" className={`btn ghost wallet-btn${wallet ? " on" : ""}`} onClick={() => openWalletModal()} aria-haspopup="dialog">
+      {wallet ? <span className="wallet-dot" aria-hidden="true" /> : <Icon name="wallet" size={16} />}
+      {wallet ? <span className="num">{short(wallet)}</span> : "Connect wallet"}
+    </button>
   );
 }
 
@@ -233,6 +231,7 @@ export function Shell({ children, rail, wide }: { children: ReactNode; rail?: Re
         <div className="mobile-foot"><XLink /><PoweredBy /></div>
       </main>
       {rail && <aside className="rail">{rail}</aside>}
+      <WalletModal />
       <nav className="mobile-nav" aria-label="Mobile navigation">
         {nav.map((n) => (
           <NavLink key={n.to} to={n.to} end aria-label={n.en} className={({ isActive }) => (isActive ? "active" : "")}>
