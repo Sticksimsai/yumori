@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Yumori • Anime Studio</title>
+<style>
+*{box-sizing:border-box} :root{color-scheme:dark;--lime:#ceff39;--edge:#2b2c31;--fade:#a5a6ae}
+body{margin:0;background:#0a0b0e;color:#f5f5f6;font:14px Arial,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit;background:#1b1c21;border:1px solid var(--edge);border-radius:8px;padding:9px;min-width:0}
+button,select,input[type=range]{cursor:pointer}button:hover,select:hover{background:#2a2b31;border-color:#53565d}
+button{display:inline-flex;align-items:center;justify-content:center;gap:7px;font-weight:500;font-size:13px}
+button.on{background:#242a15;color:var(--lime);border-color:#97b636}
+button.primary{color:#101305;background:var(--lime);font-weight:bold;border:0;padding:11px 20px}button.primary:hover{background:#e3ff81}
+button:disabled{opacity:.4;cursor:default}
+.row,header,nav,footer{display:flex;align-items:center;gap:10px}.space{justify-content:space-between}.grow{flex:1}
+header{height:61px;padding:0 22px;border-bottom:1px solid var(--edge);background:#101114}
+strong{font-size:18px;letter-spacing:-.6px}b.logo{color:var(--lime);font-size:25px;letter-spacing:-2px}
+small,.muted{color:var(--fade);font-size:12px}#name{background:none;border:0;width:185px;font-size:14px}#name:focus{background:#202125}
+.ghost,nav button{background:none;border:1px solid transparent}.ghost:hover{background:#ffffff12;border-color:transparent}
+svg{width:17px;height:17px;vertical-align:middle;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+main{display:grid;grid-template-columns:326px 1fr;height:calc(100dvh - 61px);min-height:690px}
+aside{border-right:1px solid var(--edge);background:#121317;overflow:auto;scrollbar-width:thin}
+nav{position:sticky;top:0;z-index:1;gap:0;border-bottom:1px solid var(--edge);background:#121317}
+nav button{flex:1;border-radius:0;padding:17px 0;color:#afb0b9;border-bottom:2px solid transparent}
+nav button.active{color:var(--lime);border-bottom-color:var(--lime)}
+#tools{padding:0 17px 20px}
+h4{font-size:11px;text-transform:uppercase;letter-spacing:1.25px;color:#bcbec7;margin:22px 0 11px;font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.grid button{font-size:12px;flex-direction:column;padding:10px 1px;gap:7px}
+.grid svg{height:26px;width:34px;stroke-width:1.45}
+select{font-size:13px;padding:10px}
+#tools select,textarea,input[type=range],dialog input{width:100%}
+input[type=range]{accent-color:var(--lime);height:4px;padding:0;margin:11px 0}
+#work{display:flex;flex-direction:column;padding:16px 24px 20px;min-width:0;gap:13px;overflow:auto}
+#monitor{flex:1;min-height:245px;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;border-radius:12px;background:#050608}
+canvas,video{width:100%;height:100%;object-fit:contain;position:absolute;inset:0}
+#badge{position:absolute;top:14px;left:14px;padding:7px 10px;background:#090a0dc9;font:11px monospace;letter-spacing:.6px;border-radius:5px}
+#transport{position:absolute;bottom:0;width:100%;padding:34px 16px 10px;background:linear-gradient(transparent,#050508dc);font:12px monospace}
+#transport button{padding:5px}#seek{flex:1;width:10px}
+#shots{display:flex;gap:9px;overflow:auto;padding:3px;scrollbar-width:thin}
+.shot,#add{height:clamp(68px,9.3vh,102px);aspect-ratio:1.78;flex:none;position:relative;background-size:cover;background-position:center;align-items:end;justify-content:space-between;padding:7px;font:11px monospace;text-shadow:0 1px 3px black}
+.shot.active{outline:2px solid var(--lime);outline-offset:1px}
+#add{aspect-ratio:1.2;justify-content:center;align-items:center;background:transparent;border:1px dashed #52535d}
+#add:hover{color:var(--lime)}
+#composer{border:1px solid #383940;background:#18191e;border-radius:14px;padding:13px}
+#ref{width:80px;height:56px;background-size:cover;background-position:center;align-items:end;justify-content:end;padding:3px}
+#ref svg{background:#101114;border-radius:4px;width:21px;height:21px;padding:2px}
+textarea{resize:vertical;line-height:1.5}#prompt{background:none;border:0;padding:4px;height:58px;resize:none}
+footer{border-top:1px solid var(--edge);padding-top:10px;margin-top:9px;flex-wrap:wrap;gap:7px}
+footer select,footer button{padding:8px;background:#23242a}
+dialog{width:min(570px,95vw);border:1px solid #414249;border-radius:18px;background:#16171c;color:white;padding:22px}
+dialog::backdrop{background:#000b;backdrop-filter:blur(5px)}
+p{line-height:1.55;color:#bbbcc3}dialog .grid img,.style img{width:100%;aspect-ratio:1.7;object-fit:cover;border-radius:5px}
+.style{grid-template-columns:1fr 1fr}.style button,dialog .grid button{padding:5px 5px 9px}
+#notice{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#f2f4ed;color:#17181c;padding:12px 17px;border-radius:8px;z-index:10}
+#notice:empty,[hidden]{display:none!important}
+a{color:var(--lime)}.wide{width:100%;margin-top:12px}.line{border-top:1px solid var(--edge);margin-top:19px}
+@media(max-width:1000px){main{grid-template-columns:282px 1fr}#work{padding:12px}header{padding:0 12px}.extra{display:none}}
+@media(max-width:760px){main{display:flex;flex-direction:column;height:auto}aside{order:2;border:0}#monitor{min-height:0;aspect-ratio:16/9;flex:auto}header{flex-wrap:wrap;height:auto;padding:10px;gap:5px}#name{width:125px}#work{gap:8px}#composer{padding:9px}footer .primary{flex:1}#transport{padding:10px 6px 3px;gap:5px}#badge{top:7px;left:7px}#prompt{height:76px}header strong{font-size:15px}#tools .style{grid-template-columns:repeat(3,1fr)}}
+</style>
+<header><b class="logo">夢森</b><strong>Yumori Studio</strong><span class="muted extra">　/</span><input id="name" aria-label="Project title" maxlength="70" value="Lantern Run"><span class="grow"></span><small id="state" class="extra"></small><button id="templates">Templates</button><button id="export">Export</button></header>
+<main>
+<aside><nav></nav><div id="tools"></div></aside>
+<section id="work">
+<div id="monitor"><canvas width="1280" height="720"></canvas><video playsinline hidden></video><div id="badge"></div>
+<div id="transport" class="row"><button class="ghost" id="play" title="Play sequence"></button><span id="time"></span><input type="range" id="seek" aria-label="Seek sequence" min="0" step=".01" value="0"><button class="ghost" id="full" title="Fullscreen"></button></div></div>
+<div class="row"><b>Storyboard</b><small id="total"></small><span class="grow"></span><div id="edit" class="row"></div></div>
+<div id="shots"></div>
+<div id="composer"><div class="row"><button id="ref" title="Choose reference"></button><textarea maxlength="1300" id="prompt" placeholder="Describe your character, action and world…"></textarea></div>
+<footer><select id="kind" aria-label="Generate"><option value="video">Video</option><option value="image">Image</option></select><select id="seconds" aria-label="Duration"><option>5</option><option>10</option><option>15</option></select><button id="look"></button><span class="grow"></span><small class="extra" id="model"></small><button class="primary" id="generate"></button></footer>
+</div>
+</section></main>
+<dialog><div class="row space"><strong id="heading"></strong><button id="close" class="ghost">✕</button></div><div id="body"></div></dialog>
+<div id="notice" role="status"></div>
+<script type="module" src="/studio/studio.js"></script>
+</html>
