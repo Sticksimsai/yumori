@@ -426,7 +426,7 @@ test("coin stats: market cap in USD from the curve price and SOL price, holders 
   // Curve: 30 SOL against 1,073,000,000 tokens (6 decimals) at the start.
   const curveAcct = { data: Buffer.alloc(0) };
   const decode = pump.PUMP_SDK.decodeBondingCurve;
-  pump.PUMP_SDK.decodeBondingCurve = () => ({ complete: false, virtualSolReserves: BNn("30000000000"), virtualTokenReserves: BNn("1073000000000000"), tokenTotalSupply: BNn("1000000000000000") });
+  pump.PUMP_SDK.decodeBondingCurve = () => ({ complete: false, virtualQuoteReserves: BNn("30000000000"), virtualTokenReserves: BNn("1073000000000000"), tokenTotalSupply: BNn("1000000000000000") });
   let rpc = 0;
   const fetcher = async (url, init) => {
     if (url.includes("jup.ag")) return { ok: true, json: async () => ({ So11111111111111111111111111111111111111112: { usdPrice: 200 } }) };
