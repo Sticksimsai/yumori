@@ -19,11 +19,46 @@ export class HiggsfieldError extends Error {
   }
 }
 
+/** Strip what a dashboard paste tends to carry along: spaces, newlines, quotes, a "Key " prefix. */
+const tidy = (v) => String(v ?? "").trim().replace(/^["']|["']$/g, "").replace(/^Key\s+/i, "").trim();
+
+/**
+ * The "id:secret" pair. Forgiving about how it was pasted: either variable may hold
+ * the whole "id:secret" string, and stray whitespace or quotes are removed.
+ */
+export function keyPair(env = process.env) {
+  let id = tidy(env.HF_API_KEY_ID);
+  let secret = tidy(env.HF_API_KEY_SECRET);
+  if (id.includes(":") && (!secret || secret === id)) [id, secret] = id.split(/:(.*)/s);
+  else if (!id && secret.includes(":")) [id, secret] = secret.split(/:(.*)/s);
+  else if (secret.startsWith(`${id}:`)) secret = secret.slice(id.length + 1);
+  return { id: tidy(id), secret: tidy(secret) };
+}
+
 export function credentials(env = process.env) {
-  const id = env.HF_API_KEY_ID;
-  const secret = env.HF_API_KEY_SECRET;
+  const { id, secret } = keyPair(env);
   if (!id || !secret) throw new HiggsfieldError("not_configured", "set HF_API_KEY_ID and HF_API_KEY_SECRET");
   return `Key ${id}:${secret}`;
+}
+
+/**
+ * Check the key without spending anything: ask for the status of a request that does not exist.
+ * 401/403 means the key is refused; any other answer (usually 404) means it was accepted.
+ */
+export async function checkKey({ fetcher = fetch, env = process.env } = {}) {
+  let auth;
+  try { auth = credentials(env); } catch { return { ok: false, reason: "not_configured" }; }
+  const { id } = keyPair(env);
+  const hint = { idLength: id.length, idStart: id.slice(0, 4) };
+  try {
+    const res = await fetcher(`${BASE}/requests/00000000-0000-4000-8000-000000000000/status`, {
+      headers: { Authorization: auth }, redirect: "error", signal: AbortSignal.timeout(15_000),
+    });
+    if (res.status === 401 || res.status === 403) return { ok: false, reason: `refused_${res.status}`, ...hint };
+    return { ok: true, status: res.status, ...hint };
+  } catch (e) {
+    return { ok: false, reason: `unreachable: ${e.message}`.slice(0, 120), ...hint };
+  }
 }
 
 async function readJson(res) {

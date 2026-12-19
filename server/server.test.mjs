@@ -337,3 +337,19 @@ test("a launch can carry the chosen key art, with only a name and a ticker typed
   assert.equal(c.kanji, "M");
   assert.ok(c.bio.length > 10 && c.world);
 });
+
+test("the Higgsfield key is read forgivingly and checked without spending", async () => {
+  const { keyPair, credentials, checkKey } = await import("./higgsfield.mjs");
+  assert.deepEqual(keyPair({ HF_API_KEY_ID: " abc \n", HF_API_KEY_SECRET: '"s3cr:et"' }), { id: "abc", secret: "s3cr:et" });
+  assert.deepEqual(keyPair({ HF_API_KEY_ID: "abc:s3cret", HF_API_KEY_SECRET: "" }), { id: "abc", secret: "s3cret" });
+  assert.deepEqual(keyPair({ HF_API_KEY_ID: "abc:s3cret", HF_API_KEY_SECRET: "abc:s3cret" }), { id: "abc", secret: "s3cret" });
+  assert.deepEqual(keyPair({ HF_API_KEY_ID: "abc", HF_API_KEY_SECRET: "abc:s3cret" }), { id: "abc", secret: "s3cret" });
+  assert.deepEqual(keyPair({ HF_API_KEY_ID: "Key abc", HF_API_KEY_SECRET: "s3cret" }), { id: "abc", secret: "s3cret" });
+  assert.equal(credentials({ HF_API_KEY_ID: "abc", HF_API_KEY_SECRET: "s3cret" }), "Key abc:s3cret");
+  const seen = [];
+  const at = (status) => async (url, init) => { seen.push([url, init.method ?? "GET"]); return { status }; };
+  assert.equal((await checkKey({ env: { HF_API_KEY_ID: "a", HF_API_KEY_SECRET: "b" }, fetcher: at(401) })).reason, "refused_401");
+  assert.equal((await checkKey({ env: { HF_API_KEY_ID: "a", HF_API_KEY_SECRET: "b" }, fetcher: at(404) })).ok, true);
+  assert.ok(seen.every(([u, m]) => m === "GET" && u.includes("/requests/")));
+});
+
