@@ -25,6 +25,9 @@ export const ARC = [
   { kind: "showdown", type: "scene", format: "oneshot", partner: "closest", seconds: 15 },
 ];
 
+/** A side post between episodes: one still of an ordinary moment. It does not move the arc on. */
+export const MOMENT = { kind: "moment", type: "still", format: "quiet" };
+
 const TRAITS = [
   "a thin scar through one eyebrow",
   "one sleeve torn off and the arm wrapped in new red cord",
@@ -257,7 +260,7 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
     const unused = TRAITS.filter((t) => !c.story.traits.includes(t));
     const trait = beat.evolves ? pick(unused.length ? unused : TRAITS, hash(c.id) + season) : undefined;
     const subject = { ...c, traits: c.story.traits };
-    const recent = all.flatMap((o) => o.story.log.map((l) => ({ at: l.at, s: `${o.name}: ${l.summary}${l.setting ? ` [${l.setting}]` : ""}` })))
+    const recent = all.flatMap((o) => [...o.story.log, ...(o.story.moments ?? [])].map((l) => ({ at: l.at, s: `${o.name}: ${l.summary}${l.setting ? ` [${l.setting}]` : ""}` })))
       .sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).map((x) => x.s);
     const written = await writeBeat({ env, fetcher, character: subject, partner, beat: shape, trait, log: c.story.log, recent });
     const templates = TEMPLATES[shape === beat ? beat.kind : "origin"];
@@ -276,6 +279,62 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
     c.story.at = now().toISOString();
     await store.save();
     return piece;
+  }
+
+  /** A side post for one character: a still of an in-between moment, written fresh, without moving the arc. */
+  async function moment(c, all = roster()) {
+    const subject = { ...c, traits: c.story.traits };
+    const recent = all.flatMap((o) => [...o.story.log, ...(o.story.moments ?? [])].map((l) => ({ at: l.at, s: `${o.name}: ${l.summary}${l.setting ? ` [${l.setting}]` : ""}` })))
+      .sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).map((x) => x.s);
+    const written = await writeBeat({ env, fetcher, character: subject, partner: null, beat: MOMENT, log: c.story.log, recent });
+    const n = (c.story.moments ?? []).length;
+    const brief = written ?? pick(TEMPLATES.quiet, hash(c.id) + n)(subject);
+    const piece = await pipeline.create({
+      kind: "still",
+      format: "quiet",
+      cast: [entry(c)],
+      shots: brief.shots.slice(0, 1),
+      meta: { subject: c.id, beat: "moment", side: true, ep: Math.max(1, c.story.beat), caption: brief.caption, summary: brief.summary, setting: brief.setting },
+    });
+    c.story.momentAt = now().toISOString();
+    await store.save();
+    return piece;
+  }
+
+  /**
+   * The posting schedule, checked every 30 seconds. Times are saved on each character, so a restart
+   * never resets it. Launched characters: the next story episode every LAUNCHED_SCENE_MIN (15) minutes
+   * and a side image every LAUNCHED_STILL_MIN (5) minutes in between. Originals: an episode every
+   * ORIGINAL_EVERY_MIN (20) minutes each. At most MAX_STARTS_PER_CHECK (3) pieces start per check.
+   */
+  async function schedule() {
+    const t = now().getTime();
+    const min = (k, d) => Math.max(0, Number(env[k] ?? d)) * 60_000;
+    const sceneGap = min("LAUNCHED_SCENE_MIN", 15), stillGap = min("LAUNCHED_STILL_MIN", 5), originalGap = min("ORIGINAL_EVERY_MIN", 20);
+    const cap = Math.max(1, Number(env.MAX_STARTS_PER_CHECK ?? 3));
+    const at = (v) => (v ? Date.parse(v) : 0);
+    const open = pipeline.list().filter((p) => p.state !== "done" && p.state !== "failed");
+    const working = (id, side) => open.some((p) => p.meta?.subject === id && Boolean(p.meta?.side) === side);
+    const all = roster();
+    // Launched characters first, then whoever has waited longest.
+    const order = [...all].sort((a, b) => Number(Boolean(a.sample)) - Number(Boolean(b.sample)) || at(a.story.at) - at(b.story.at));
+    const started = [];
+    for (const c of order) {
+      if (started.length >= cap) break;
+      try {
+        if (c.sample) {
+          if (t - at(c.story.at) >= originalGap && !working(c.id, false)) started.push(await run(c, all));
+        } else if (t - at(c.story.at) >= sceneGap && !working(c.id, false)) {
+          started.push(await run(c, all));
+        } else if (t - Math.max(at(c.story.at), at(c.story.momentAt)) >= stillGap && !working(c.id, true)) {
+          started.push(await moment(c, all));
+        }
+      } catch (e) {
+        if (e instanceof HiggsfieldError && e.code === "daily_cap") break;
+        console.error("schedule_failed", c.id, e instanceof Error ? e.message : e);
+      }
+    }
+    return started;
   }
 
   /** Advance whoever has waited longest (or one named character). Launched characters go before the example cast. */
@@ -305,6 +364,7 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
     const c = all.find((x) => x.id === m.subject);
     if (!c) return [];
     const s = c.story;
+    if (piece.state === "failed" && m.side) return [];
     if (piece.state === "failed") {
       // Try the beat once more next time; after two failures move on so one bad prompt cannot stall a character.
       s.fails = (s.fails ?? 0) + 1;
@@ -312,6 +372,12 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
       return [];
     }
     const at = now().toISOString();
+    if (m.side) {
+      // A side post: publish the image, remember the setting so later pieces avoid it, keep the arc where it is.
+      s.moments = [...(s.moments ?? []), { at, summary: m.summary, setting: m.setting }].slice(-12);
+      if (piece.kind !== "still" && piece.kind !== "page") return [];
+      return [{ charId: c.id, at, ep: m.ep, feat: [], id: piece.id, text: m.caption, image: piece.imageUrl ?? piece.mangaUrl }];
+    }
     s.fails = 0;
     s.beat += 1;
     s.log.push({ ep: m.ep, kind: m.beat, at, summary: m.summary, setting: m.setting, with: m.partner });
@@ -347,5 +413,5 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
   /** A newly launched character starts their arc with the origin beat. */
   const begin = (id) => tick(id);
 
-  return { tick, begin, settle, arcs, roster };
+  return { tick, begin, settle, arcs, roster, schedule, moment };
 }
