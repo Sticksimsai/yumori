@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { get } from "../lib/remote";
 import { short } from "../lib/wallet";
 
@@ -70,5 +71,33 @@ export function TokenPanel({ id, ticker, mint }: { id: string; ticker: string; m
         <span>{failed ? "Live numbers unavailable" : s ? `Updated ${new Date(s.updatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "Loading…"}</span>
       </footer>
     </section>
+  );
+}
+
+/** One live coin in a list: avatar, name and ticker, market cap and holders (refreshed every 30s), trade link. */
+export function CoinRow({ id, name, ticker, mint, avatar }: { id: string; name: string; ticker: string; mint: string; avatar: React.ReactNode }) {
+  const [s, setS] = useState<Stats | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let live = true;
+    const load = () => get<Stats>(`/v1/coin/${id}`).then((x) => { if (live) { setS(x); setFailed(false); } }, () => live && setFailed(true));
+    load();
+    const t = setInterval(load, 30_000);
+    return () => { live = false; clearInterval(t); };
+  }, [id]);
+  const loading = !s && !failed;
+  return (
+    <div className="coin-row">
+      <Link to={`/c/${id}`} className="coin-who">
+        {avatar}
+        <span className="col" style={{ gap: 0 }}>
+          <b>{name}</b>
+          <span className="num lime" style={{ fontSize: 12 }}>${ticker} <span className="mu">· {short(mint)}</span></span>
+        </span>
+      </Link>
+      <span className="coin-stat"><small>Market cap</small><b className={`num${loading ? " sk" : ""}`}>{loading ? "" : usd(s?.marketCapUsd ?? null)}</b></span>
+      <span className="coin-stat"><small>Holders</small><b className={`num${loading ? " sk" : ""}`}>{loading ? "" : s?.holders == null ? "—" : `${s.holders.toLocaleString()}${s.holdersCapped ? "+" : ""}`}</b></span>
+      <a className="btn pill" href={`https://pump.fun/coin/${mint}`} target="_blank" rel="noopener noreferrer">Trade</a>
+    </div>
   );
 }

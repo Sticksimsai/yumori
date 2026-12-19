@@ -1022,3 +1022,10 @@ button.wall-tile:disabled { opacity: 0.6; cursor: default; }
 @keyframes oa-blink { 50% { opacity: .3; } }
 
 @media (prefers-reduced-motion: reduce) { .mv-link, .oa-dot { animation: none; } .fw li { transition: none; } }
+.coin-row { display: grid; grid-template-columns: 1fr auto auto auto; align-items: center; gap: 18px; padding: 14px 16px; border-bottom: 1px solid var(--bd); }
+.coin-who { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.coin-who b { font-size: 15px; }
+.coin-stat { display: flex; flex-direction: column; align-items: flex-end; min-width: 72px; }
+.coin-stat small { font-size: 11px; color: var(--mu); }
+.coin-stat b { font-size: 14px; min-height: 18px; }
+@media (max-width: 560px) { .coin-row { grid-template-columns: 1fr auto auto; gap: 12px; } .coin-row .coin-stat:nth-of-type(2) { display: none; } }
