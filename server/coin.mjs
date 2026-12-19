@@ -99,6 +99,7 @@ export function createCoinStats({ rpcUrl, conn = rpcUrl ? new Connection(rpcUrl,
       holders: h?.count ?? null,
       holdersCapped: h?.capped || undefined,
       graduated: curve?.complete ?? null,
+      solUsd,
       updatedAt: new Date(now()).toISOString(),
     };
   }
