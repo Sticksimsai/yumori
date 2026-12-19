@@ -8,7 +8,7 @@ import { Keypair, PublicKey, VersionedTransaction } from "@solana/web3.js";
 import { TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import BN from "bn.js";
 import { createPipeline } from "./pipeline.mjs";
-import { checkLaunchState, confirmLaunch, loadLaunchConfig, parseCharacter, prepareLaunch } from "./launch.mjs";
+import { checkLaunchState, confirmLaunch, loadLaunchConfig, parseCharacter, prepareLaunch, tokenMetadata } from "./launch.mjs";
 import { createPreviews } from "./preview.mjs";
 import { ARC, createStory, writeBeat } from "./story.mjs";
 
@@ -240,6 +240,16 @@ test("prepare builds a create paired with $YUMORI at 1% and a fee route to the t
   const l = store.launches.get(out.launchId);
   assert.equal(l.character.id, "mika");
   assert.equal(JSON.stringify(l).includes("secret"), false);
+});
+
+test("the coin's website is locked to the character's own page", async () => {
+  const store = memStore();
+  const input = { ...draft, owner: key().toBase58(), website: "https://evil.example", page: "https://evil.example", twitter: "https://x.com/evil" };
+  const out = await prepareLaunch({ store, cfg: { ...cfg, siteOrigin: "https://yumori.studio" }, chain: fakeChain(), input, reserved: [] });
+  const meta = tokenMetadata(store, out.launchId, "https://somewhere-else.test");
+  assert.equal(meta.website, "https://yumori.studio/c/mika");
+  assert.equal(meta.external_url, "https://yumori.studio/c/mika");
+  assert.equal(JSON.stringify(meta).includes("evil"), false);
 });
 
 test("a failing simulation hands out nothing", async () => {

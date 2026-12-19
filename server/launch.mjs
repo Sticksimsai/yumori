@@ -43,7 +43,7 @@ export function loadLaunchConfig(env = process.env) {
   if (!rpcUrl) missing.push("SOLANA_RPC_URL");
   if (!/^https:\/\//.test(env.PUBLIC_API_URL ?? "")) missing.push("PUBLIC_API_URL");
   if (missing.length) return { missing };
-  return { config: { rpcUrl, quoteMint: env.YUMORI_MINT, treasury: env.TREASURY_WALLET, apiOrigin: env.PUBLIC_API_URL.replace(/\/$/, "") } };
+  return { config: { rpcUrl, quoteMint: env.YUMORI_MINT, treasury: env.TREASURY_WALLET, apiOrigin: env.PUBLIC_API_URL.replace(/\/$/, ""), siteOrigin: (env.PUBLIC_SITE_URL || "https://yumori.studio").replace(/\/$/, "") } };
 }
 
 /** Everything the chain must show for a launch to count. Pure, so it is easy to test. */
@@ -179,6 +179,8 @@ export async function prepareLaunch({ store, cfg, chain, input, keyArt, reserved
   const mintKp = Keypair.generate();
   character.id = slug(character.name, taken);
   character.tint = TINTS[store.characters.size % TINTS.length];
+  // The coin's website is fixed here, at creation: always this character's own page, never a link from the request.
+  character.page = `${cfg.siteOrigin ?? "https://yumori.studio"}/c/${character.id}`;
 
   const create = v0(owner, blockhash, [
     ...budget(500_000),
@@ -232,7 +234,7 @@ export function tokenMetadata(store, launchId, site) {
   const l = store.launches.get(launchId);
   if (!l) return null;
   const live = store.characters.get(l.character.id);
-  const page = `${site}/c/${l.character.id}`;
+  const page = l.character.page ?? `${site}/c/${l.character.id}`;
   return {
     name: l.character.name,
     symbol: l.character.ticker,
