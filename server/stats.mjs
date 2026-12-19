@@ -76,6 +76,8 @@ export function createStats({ store, pipeline, characters, rpcUrl, conn = rpcUrl
     const opts = { resolution: pipeline.settings.resolution, episodeResolution: pipeline.settings.episodeResolution };
     const totals = { pieces: 0, done: 0, failed: 0, images: 0, videos: 0, episodes: 0, mangaPages: 0, stills: 0, videoSeconds: 0, spendUsd: 0 };
     const byDay = new Map();
+    const byHour = new Map();
+    const since = now() - 48 * 3600_000;
     const byChar = new Map();
     for (const p of pieces) {
       const c = pieceCost(p, r, opts);
@@ -92,6 +94,12 @@ export function createStats({ store, pipeline, characters, rpcUrl, conn = rpcUrl
       const d = byDay.get(day(p.createdAt)) ?? { day: day(p.createdAt), spendUsd: 0, images: 0, videos: 0 };
       d.spendUsd += c.usd; d.images += c.images; d.videos += p.videoUrl ? 1 : 0;
       byDay.set(d.day, d);
+      if (Date.parse(p.createdAt) >= since) {
+        const hk = String(p.createdAt).slice(0, 13);
+        const h = byHour.get(hk) ?? { hour: `${hk}:00:00Z`, spendUsd: 0, images: 0, videos: 0 };
+        h.spendUsd += c.usd; h.images += c.images; h.videos += p.videoUrl ? 1 : 0;
+        byHour.set(hk, h);
+      }
       const who = p.meta?.subject ?? p.cast?.[0];
       if (who) {
         const w = byChar.get(who) ?? { spendUsd: 0, pieces: 0, videos: 0 };
@@ -125,6 +133,11 @@ export function createStats({ store, pipeline, characters, rpcUrl, conn = rpcUrl
       fees: { earnedSol, unclaimedSol, treasurySol: onChain.treasurySol, solUsd, earnedUsd: solUsd ? earnedSol * solUsd : null },
       coins: coinRows,
       days: [...byDay.values()].sort((a, b) => a.day.localeCompare(b.day)).slice(-30),
+      // The last 48 hours, one entry per hour (empty hours filled), for a chart that means something on day one.
+      hours: Array.from({ length: 48 }, (_, i) => {
+        const k = new Date(Math.floor(now() / 3600_000) * 3600_000 - (47 - i) * 3600_000).toISOString().slice(0, 13);
+        return byHour.get(k) ?? { hour: `${k}:00:00Z`, spendUsd: 0, images: 0, videos: 0 };
+      }),
       rates: r,
       note: "API spend is estimated from Higgsfield's published API rates for each finished step. Fees are read on chain from each coin's creator-fee vault.",
     };
