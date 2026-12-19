@@ -380,6 +380,25 @@ test("the Higgsfield key is read forgivingly and checked without spending", asyn
   assert.ok(seen.every(([u, m]) => m === "GET" && u.includes("/requests/")));
 });
 
+test("the pfp square is centred on the face the vision call finds", async () => {
+  const { faceSquare, createPfp } = await import("./pfp.mjs");
+  const sharp = (await import("sharp")).default;
+  // Face on the left of a 1600 x 900 frame: the square follows it, stays inside the image.
+  const sq = faceSquare(1600, 900, { x: 0.25, y: 0.3, h: 0.2 });
+  assert.equal(sq.width, sq.height);
+  assert.ok(Math.abs(sq.left + sq.width / 2 - 400) < 2);
+  assert.ok(sq.top >= 0 && sq.top + sq.height <= 900 && sq.left >= 0);
+  // Near an edge it is clamped rather than cut.
+  const edge = faceSquare(1600, 900, { x: 0.98, y: 0.05, h: 0.3 });
+  assert.equal(edge.left + edge.width, 1600); assert.equal(edge.top, 0);
+  // The located face is used for the crop.
+  const art = await sharp({ create: { width: 1600, height: 900, channels: 3, background: "#101010" } }).png().toBuffer();
+  let asked = 0;
+  const pfp = createPfp({ env: {}, locate: async () => { asked++; return { x: 0.25, y: 0.3, h: 0.2 }; }, fetcher: async () => ({ ok: true, arrayBuffer: async () => art }) });
+  const m = await sharp(await pfp.get("https://cdn.test/b.png")).metadata();
+  assert.equal(asked, 1); assert.equal(m.width, 500); assert.equal(m.height, 500);
+});
+
 test("the coin image is a 500 x 500 square cut from the key art", async () => {
   const sharp = (await import("sharp")).default;
   const { createPfp } = await import("./pfp.mjs");
@@ -387,7 +406,7 @@ test("the coin image is a 500 x 500 square cut from the key art", async () => {
   const art = await sharp({ create: { width: 1600, height: 900, channels: 3, background: "#101010" } })
     .composite([{ input: await sharp({ create: { width: 300, height: 500, channels: 3, background: "#c2f433" } }).png().toBuffer(), left: 1000, top: 200 }]).png().toBuffer();
   let calls = 0;
-  const pfp = createPfp({ fetcher: async () => { calls++; return { ok: true, arrayBuffer: async () => art }; } });
+  const pfp = createPfp({ env: {}, fetcher: async () => { calls++; return { ok: true, arrayBuffer: async () => art }; } });
   const png = await pfp.get("https://cdn.test/a.png");
   const m = await sharp(png).metadata();
   assert.equal(m.width, 500); assert.equal(m.height, 500);

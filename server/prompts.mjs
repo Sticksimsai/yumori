@@ -126,7 +126,7 @@ export function keyArtPrompt(person, world, direction) {
     "High-budget modern TV anime key visual, cinematic film frame, original character design. " +
     `${person.name}: ${person.look} ` +
     (world ? `Setting: ${world}. ` : "") +
-    "Full body or three-quarter view, clear face, strong silhouette, dramatic low angle. " +
+    "Three-quarter view with the character centred in the frame, face clearly visible in the middle third of the image and not cut off, strong silhouette, dramatic low angle. " +
     `Sharp clean line art, detailed cel shading with hard-edged shadows, ${DIRECTION[direction] ?? DIRECTION.adventure}, ` +
     "strong rim light, shallow depth of field, subtle film grain. Not watercolour, not storybook. " +
     "An original design that does not resemble any existing character. No text, no logos, no watermark."
