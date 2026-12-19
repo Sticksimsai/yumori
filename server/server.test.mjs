@@ -440,3 +440,36 @@ test("launched characters go before the example cast once their gap has passed",
   assert.equal((await story.tick()).meta.subject, "mika");
 });
 
+test("schedule: launched get an episode every 15 min and a side image every 5; originals every 20", async () => {
+  const off = async () => ({ ok: false });
+  let t = Date.parse("2026-01-01T12:00:00Z");
+  const hf = fakeHiggsfield();
+  const store = { characters: new Map([["mika", { ...mika }]]), posts: [], meta: {}, save: async () => {} };
+  let story;
+  const pipeline = createPipeline({ env: { ...env, DAILY_SCENE_CAP: "999" }, fetcher: hf.fetcher, onChange: (p) => store.posts.unshift(...story.settle(p)) });
+  story = createStory({ store, pipeline, env: { MAX_STARTS_PER_CHECK: "99" }, fetcher: off, now: () => new Date(t) });
+  const finish = async () => { for (let i = 0; i < 4; i++) { hf.finishAll(); await pipeline.advanceAll(); } };
+  const subjects = (list) => list.map((p) => `${p.meta.subject}:${p.meta.side ? "side" : p.meta.beat}`);
+
+  // First check: Mika's episode 1 and every original's episode 1.
+  let s = subjects(await story.schedule());
+  assert.equal(s[0], "mika:origin");
+  assert.equal(s.length, 7);
+  await finish();
+  // 5 minutes later: Mika is not due an episode yet, so she gets a side image; originals wait.
+  t += 5 * 60_000;
+  assert.deepEqual(subjects(await story.schedule()), ["mika:side"]);
+  await finish();
+  assert.equal(store.posts[0].charId, "mika");
+  assert.ok(store.posts[0].image);
+  assert.equal(story.arcs().mika.beat, 1); // the side post did not move the arc
+  // 15 minutes after episode 1: episode 2.
+  t += 10 * 60_000;
+  assert.deepEqual(subjects(await story.schedule()), ["mika:quiet"]);
+  await finish();
+  // 20 minutes after their episode 1, every original is due again.
+  t += 5 * 60_000;
+  const next = subjects(await story.schedule());
+  assert.equal(next.filter((x) => !x.startsWith("mika")).length, 6);
+});
+

@@ -218,25 +218,19 @@ createServer(async (req, res) => {
 if (pipeline.configured) {
   setInterval(() => pipeline.advanceAll(), 20_000).unref();
   // Every STORY_HOURS one character's story moves on by one beat.
-  // The schedule is kept against the clock and the time of the last tick is saved, so a restart
-  // (deploy, settings change, a sleeping free instance waking) never pushes a beat back: an
-  // overdue tick runs within 30 seconds of the service coming up.
+  // Posting schedule (see story.schedule): per-character times are saved, so restarts never reset it.
   const hours = Number(env.STORY_HOURS ?? env.AUTOPOST_HOURS);
   if (hours > 0) {
-    const every = hours * 3_600_000;
     let running = false;
     const check = async () => {
       if (running) return;
-      const last = Date.parse(store.meta.lastTickAt ?? 0) || 0;
-      if (Date.now() - last < every) return;
       running = true;
-      store.meta.lastTickAt = new Date().toISOString();
-      await store.save().catch(() => {});
       try {
-        const piece = await story.tick();
-        console.log(JSON.stringify({ event: "story_tick", subject: piece?.meta?.subject, beat: piece?.meta?.beat, ep: piece?.meta?.ep }));
+        for (const piece of await story.schedule()) {
+          console.log(JSON.stringify({ event: "story_start", subject: piece?.meta?.subject, beat: piece?.meta?.beat, ep: piece?.meta?.ep, kind: piece?.kind }));
+        }
       } catch (e) {
-        console.error("story_tick_failed", e instanceof Error ? e.message : e);
+        console.error("schedule_failed", e instanceof Error ? e.message : e);
       } finally {
         running = false;
       }
