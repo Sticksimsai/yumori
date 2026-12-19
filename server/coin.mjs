@@ -30,7 +30,8 @@ export function createCoinStats({ rpcUrl, conn = rpcUrl ? new Connection(rpcUrl,
     if (!info) return null;
     const c = pump.PUMP_SDK.decodeBondingCurve(info);
     if (c.complete) return { complete: true };
-    const sol = Number(c.virtualSolReserves.toString()) / 1e9;
+    // Newer Pump curves name the SOL side "quote" reserves; older ones "sol".
+    const sol = Number((c.virtualQuoteReserves ?? c.virtualSolReserves).toString()) / 1e9;
     const tokens = Number(c.virtualTokenReserves.toString()) / 1e6;
     return { complete: false, priceSol: tokens > 0 ? sol / tokens : 0, supply: Number(c.tokenTotalSupply.toString()) / 1e6 };
   }
@@ -68,7 +69,9 @@ export function createCoinStats({ rpcUrl, conn = rpcUrl ? new Connection(rpcUrl,
       jupiterPrices([SOL, mint]).catch(() => ({})),
       conn ? holders(mint).catch(() => null) : null,
     ]);
-    const solUsd = Number(prices?.[SOL]?.usdPrice) || null;
+    // SOL in USD from Jupiter, or CoinGecko if Jupiter does not answer.
+    const solUsd = Number(prices?.[SOL]?.usdPrice) || await fetcher("https://api.coingecko.com/api/v3/simple/price?ids=solana&vs_currencies=usd", { signal: AbortSignal.timeout(8_000) })
+      .then((r) => (r.ok ? r.json() : null)).then((j) => Number(j?.solana?.usd) || null).catch(() => null);
     const supply = curve?.supply ?? 1_000_000_000;
     let priceUsd = null;
     if (curve && !curve.complete && solUsd) priceUsd = curve.priceSol * solUsd;
