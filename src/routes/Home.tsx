@@ -2,7 +2,8 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api, mentions, MAIN_TOKEN } from "../lib/data";
 import { useRemote } from "../lib/remote";
-import { CharRow, Head, RailCard, Sample, Shell } from "../components/ui";
+import { Avatar, CharRow, Head, RailCard, Sample, Shell } from "../components/ui";
+import { CoinRow } from "../components/token";
 import { CastStrip, HeroCta, HowItWorks, PostCard } from "../components/media";
 
 export function HomeRail() {
@@ -39,11 +40,9 @@ export function HomeRail() {
 
 export default function Home() {
   const [tab, setTab] = useState<"all" | "scenes" | "live">("all");
-  const posts = api.posts().filter((p) => {
-    if (tab === "scenes") return !!p.media || p.ep !== undefined;
-    if (tab === "live") return !!api.character(p.charId)?.mint;
-    return true;
-  });
+  // Scenes: only posts that play a video. Live coins: the launched coins themselves, newest first.
+  const posts = tab === "live" ? [] : api.posts().filter((p) => tab !== "scenes" || !!p.media);
+  const coins = api.characters().filter((c) => c.mint && c.ticker);
   return (
     <Shell rail={<HomeRail />}>
       <Head title="Home" jp="ホーム" />
@@ -55,9 +54,10 @@ export default function Home() {
         <button role="tab" aria-selected={tab === "scenes"} className={`tab${tab === "scenes" ? " on" : ""}`} onClick={() => setTab("scenes")}>Scenes 映像</button>
         <button role="tab" aria-selected={tab === "live"} className={`tab${tab === "live" ? " on" : ""}`} onClick={() => setTab("live")}>Live coins 新着</button>
       </div>
-      {posts.length === 0 && (
+      {tab === "live" && coins.map((c) => <CoinRow key={c.id} id={c.id} name={c.name} ticker={c.ticker!} mint={c.mint!} avatar={<Avatar c={c} size={40} />} />)}
+      {((tab === "live" && coins.length === 0) || (tab !== "live" && posts.length === 0)) && (
         <p className="mu" style={{ padding: 32, textAlign: "center" }}>
-          No launched characters yet. <Link to="/launch" className="lime">Be the first</Link>.
+          {tab === "scenes" ? "No scenes yet." : <>No launched characters yet. <Link to="/launch" className="lime">Be the first</Link>.</>}
         </p>
       )}
       {posts.map((p) => <PostCard key={p.id} p={p} />)}
