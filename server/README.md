@@ -96,3 +96,17 @@ missing, and the site shows "Launches open soon".
 - Without `ANTHROPIC_API_KEY`, two characters at the same beat get similar episodes with their own names and worlds filled in.
 - A piece that has not finished after an hour is marked failed. A beat that fails twice is skipped.
 - The treasury is an ordinary wallet. Converting its SOL into Higgsfield API balance is manual.
+
+## Yumori Studio (preview, branch `studio`)
+
+A pay-per-shot anime director at `/studio` (not linked from the nav). See `server/studio.mjs` for the full API.
+
+- Sign-in: the wallet signs a one-time message; the API returns a bearer token.
+- Funds: USDC on Solana sent to `TREASURY_WALLET` (or `STUDIO_TREASURY`). The API reads the confirmed transaction's token balance changes and credits what actually moved.
+- Shots: storyboard frame (image) then the anime shot (Happy Wan), priced up front, refunded automatically if they fail.
+- Scenes: shots cut together with transitions; exported to one MP4 with ffmpeg (`ffmpeg-static`).
+
+Pricing env (USD): `STUDIO_USD_PER_SECOND` (0.20 at 720p), `STUDIO_480P_MULT` (0.5), `STUDIO_1080P_MULT` (2), `STUDIO_FRAME_USD` (0.05), `STUDIO_VOICE_USD` (0.10), `STUDIO_MIN_DEPOSIT_USD` (5), `STUDIO_MAX_DEPOSIT_USD` (500), `STUDIO_MAX_ACTIVE` (3 shots at once per wallet).
+
+Preview isolation: `LAUNCH_DISABLED=1` turns launches off; `STUDIO_DATABASE_URL` keeps studio data in Postgres while the rest stays in memory; `STORY_HOURS=0` stops the autoposter.
+Test credit (admin): `POST /v1/studio/admin/grant { wallet, usd }` with `Authorization: Bearer $ADMIN_TOKEN`.

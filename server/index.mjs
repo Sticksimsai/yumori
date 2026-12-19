@@ -24,10 +24,12 @@ import { chainReader, confirmLaunch, LaunchError, loadLaunchConfig, prepareLaunc
 import { createStory } from "./story.mjs";
 import { createPreviews } from "./preview.mjs";
 import { createStore } from "./store.mjs";
+import { createStudio, createStudioStore, StudioError, streamFile } from "./studio.mjs";
 
 const env = process.env;
 const store = await createStore(env);
-const launch = loadLaunchConfig(env);
+// LAUNCH_DISABLED=1 turns launches off (used by the private studio preview).
+const launch = env.LAUNCH_DISABLED === "1" ? { missing: ["LAUNCH_DISABLED"] } : loadLaunchConfig(env);
 const chain = launch.config ? chainReader(launch.config) : null;
 
 const publish = (posts) => {
@@ -56,6 +58,20 @@ const site = pipeline.settings.site;
 const apiOrigin = (process.env.PUBLIC_API_URL || "").replace(/\/$/, "");
 const pfp = createPfp();
 const coins = createCoinStats({ rpcUrl: launch.config?.rpcUrl });
+// Yumori Studio: pay-per-shot anime director, at /studio on the site.
+const studioDb = await createStudioStore(env);
+let ffmpegPath = null;
+try { ffmpegPath = (await import("ffmpeg-static")).default; } catch { /* exports stay off without ffmpeg */ }
+const studioRpc = env.SOLANA_RPC_URL || (env.HELIUS_API_KEY ? `https://mainnet.helius-rpc.com/?api-key=${env.HELIUS_API_KEY}` : "");
+const studioChain = studioRpc ? new (await import("@solana/web3.js")).Connection(studioRpc, "confirmed") : null;
+/** Characters a studio shot can cast: the example cast and every launched character with key art. */
+function studioCast() {
+  const ex = Object.entries(CAST).map(([id, c]) => ({ id, name: c.name, look: c.look, keyArtUrl: `${site}/cast/${id}.jpg`, avatar: `${site}/cast/${id}-avatar.jpg`, kind: "original" }));
+  const live = [...store.characters.values()].filter((c) => c.keyArtUrl).map((c) => ({ id: c.id, name: c.name, look: c.look, keyArtUrl: c.keyArtUrl, avatar: apiOrigin ? `${apiOrigin}/pfp/${c.id}.png` : c.keyArtUrl, kind: "launched", ticker: c.ticker }));
+  return [...live, ...ex];
+}
+const studio = createStudio({ env, db: studioDb, chain: studioChain, ffmpeg: ffmpegPath, castLookup: (id) => studioCast().find((c) => c.id === id) });
+const bearer = (req) => (req.headers.authorization || "").replace(/^Bearer /, "");
 const visitor = (req) => String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").split(",")[0].trim();
 // ALLOWED_ORIGIN may list several origins, comma separated (the custom domain and the onrender one).
 const origins = (env.ALLOWED_ORIGIN || site).split(",").map((o) => o.trim().replace(/\/$/, "")).filter(Boolean);
@@ -125,6 +141,16 @@ createServer(async (req, res) => {
       if (path === "/health") return send(res, 200, { ok: true, launch: Boolean(launch.config), scenes: pipeline.configured, higgsfieldKey: hfKey.ok === null ? "not_checked" : hfKey.ok ? "accepted" : hfKey.reason, durable: store.durable });
       if (path === "/v1/state") return send(res, 200, state(), { "cache-control": "public, max-age=15" });
       if (path === "/v1/scenes") return send(res, 200, { scenes: pipeline.list() });
+      if (path === "/v1/studio/config") return send(res, 200, studio.config(studioCast().map(({ look, keyArtUrl, ...c }) => c)), { "cache-control": "public, max-age=60" });
+      if (path === "/v1/studio/me") return send(res, 200, studio.me(studio.auth(bearer(req))));
+      const sshot = path.match(/^\/v1\/studio\/shots\/([0-9a-f-]{36})$/);
+      if (sshot) return send(res, 200, await studio.getShot(studio.auth(bearer(req)), sshot[1]));
+      const sexp = path.match(/^\/v1\/studio\/scenes\/([0-9a-f-]{36})\/export\.mp4$/);
+      if (sexp) {
+        const f = await studio.exportFile(studio.auth(url.searchParams.get("token") || bearer(req)), sexp[1]);
+        res.writeHead(200, { "content-type": "video/mp4", "content-length": f.size, "content-disposition": `attachment; filename="${f.name}"`, ...cors });
+        return streamFile(f.path).pipe(res);
+      }
       const one = path.match(/^\/v1\/scenes\/([0-9a-f-]{36})$/);
       if (one) {
         const scene = await pipeline.advance(one[1]);
@@ -169,6 +195,24 @@ createServer(async (req, res) => {
       }
     }
     if (req.method === "POST") {
+      if (path.startsWith("/v1/studio/")) {
+        const body = await readBody(req);
+        if (path === "/v1/studio/nonce") return send(res, 200, studio.nonce(body.wallet));
+        if (path === "/v1/studio/session") return send(res, 200, await studio.session(String(body.wallet), String(body.message), String(body.signature)));
+        if (path === "/v1/studio/quote") return send(res, 200, studio.quote(body.shot));
+        if (path === "/v1/studio/admin/grant") {
+          if (!isAdmin(req)) return send(res, 401, { error: "unauthorized" });
+          return send(res, 200, await studio.grant(body.wallet, body.usd));
+        }
+        const wallet = studio.auth(bearer(req));
+        if (path === "/v1/studio/shots") return send(res, 202, await studio.order(wallet, body.shot));
+        if (path === "/v1/studio/scenes") return send(res, 200, await studio.saveScene(wallet, body));
+        if (path === "/v1/studio/deposit/prepare") return send(res, 200, await studio.prepareDeposit(wallet, body.usd));
+        if (path === "/v1/studio/deposit/confirm") return send(res, 200, await studio.confirmDeposit(wallet, String(body.signature)));
+        const ex = path.match(/^\/v1\/studio\/scenes\/([0-9a-f-]{36})\/export$/);
+        if (ex) return send(res, 202, await studio.startExport(wallet, ex[1]));
+        return send(res, 404, { error: "not_found" });
+      }
       if (path === "/v1/preview") {
         const body = await readBody(req);
         return send(res, 202, await previews.create({ look: body.look, world: body.world, visitor: visitor(req) }));
@@ -203,6 +247,7 @@ createServer(async (req, res) => {
     return send(res, 404, { error: "not_found" });
   } catch (e) {
     if (e instanceof LaunchError) return send(res, e.status, { error: e.code, detail: e.detail });
+    if (e instanceof StudioError) return send(res, e.status, { error: e.code, detail: e.detail });
     if (e instanceof HiggsfieldError) return send(res, HF_STATUS[e.code] ?? 502, { error: e.code, detail: HF_STATUS[e.code] ? e.message : undefined });
     if (e instanceof Error && /beats must be/.test(e.message)) return send(res, 400, { error: "bad_beats", detail: e.message });
     console.error(e);
@@ -215,6 +260,7 @@ createServer(async (req, res) => {
 });
 
 // Scenes take minutes; move them along in the background.
+if (pipeline.configured) setInterval(() => studio.advanceAll(), 15_000).unref();
 if (pipeline.configured) {
   setInterval(() => pipeline.advanceAll(), 20_000).unref();
   // Every STORY_HOURS one character's story moves on by one beat.

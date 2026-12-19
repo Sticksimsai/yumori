@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build && node scripts/spa-fallback.mjs",
     "preview": "vite preview",
     "server": "node server/index.mjs",
-    "test:server": "node --test server/server.test.mjs"
+    "test:server": "node --test server/server.test.mjs server/studio.test.mjs"
   },
   "dependencies": {
     "@pump-fun/pump-sdk": "^4.3.1",
@@ -17,6 +17,7 @@
     "@wallet-standard/app": "^1.1.1",
     "bn.js": "^5.2.5",
     "bs58": "^6.0.0",
+    "ffmpeg-static": "^5.3.0",
     "pg": "^8.23.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
