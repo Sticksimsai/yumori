@@ -315,6 +315,8 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
     const at = (v) => (v ? Date.parse(v) : 0);
     const open = pipeline.list().filter((p) => p.state !== "done" && p.state !== "failed");
     const working = (id, side) => open.some((p) => p.meta?.subject === id && Boolean(p.meta?.side) === side);
+    // After a failure for lack of credits, start nothing for CREDIT_PAUSE_MIN (10) minutes, then try again.
+    if (store.meta.creditsOutAt && t - Date.parse(store.meta.creditsOutAt) < min("CREDIT_PAUSE_MIN", 10)) return [];
     const all = roster();
     // Launched characters first, then whoever has waited longest.
     const order = [...all].sort((a, b) => Number(Boolean(a.sample)) - Number(Boolean(b.sample)) || at(a.story.at) - at(b.story.at));
@@ -365,6 +367,11 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
     if (!c) return [];
     const s = c.story;
     if (piece.state === "failed" && m.side) return [];
+    // Out of credits is not the beat's fault: retry it when the balance is back, never skip it.
+    if (piece.state === "failed" && /credit balance|insufficient|top up/i.test(piece.error ?? "")) {
+      store.meta.creditsOutAt = now().toISOString();
+      return [];
+    }
     if (piece.state === "failed") {
       // Try the beat once more next time; after two failures move on so one bad prompt cannot stall a character.
       s.fails = (s.fails ?? 0) + 1;
