@@ -230,7 +230,7 @@ export async function confirmLaunch({ store, cfg, chain, launchId, now = () => n
 }
 
 /** Token metadata (Metaplex JSON) as pump.fun reads it. The image becomes the key art once it exists. */
-export function tokenMetadata(store, launchId, site) {
+export function tokenMetadata(store, launchId, site, api) {
   const l = store.launches.get(launchId);
   if (!l) return null;
   const live = store.characters.get(l.character.id);
@@ -239,7 +239,8 @@ export function tokenMetadata(store, launchId, site) {
     name: l.character.name,
     symbol: l.character.ticker,
     description: l.character.bio,
-    image: live?.keyArtUrl ?? l.character.keyArtUrl ?? `${site}/brand/coin.png`,
+    // A 500 x 500 square cut from the key art, served by the API; the site's coin mark if there is no art.
+    image: (live?.keyArtUrl ?? l.character.keyArtUrl) && api ? `${api}/m/${launchId}.png` : live?.keyArtUrl ?? l.character.keyArtUrl ?? `${site}/brand/coin.png`,
     website: page,
     external_url: page,
     showName: true,

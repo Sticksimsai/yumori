@@ -380,3 +380,23 @@ test("the Higgsfield key is read forgivingly and checked without spending", asyn
   assert.ok(seen.every(([u, m]) => m === "GET" && u.includes("/requests/")));
 });
 
+test("the coin image is a 500 x 500 square cut from the key art", async () => {
+  const sharp = (await import("sharp")).default;
+  const { createPfp } = await import("./pfp.mjs");
+  // A 16:9 test image with a bright subject right of centre.
+  const art = await sharp({ create: { width: 1600, height: 900, channels: 3, background: "#101010" } })
+    .composite([{ input: await sharp({ create: { width: 300, height: 500, channels: 3, background: "#c2f433" } }).png().toBuffer(), left: 1000, top: 200 }]).png().toBuffer();
+  let calls = 0;
+  const pfp = createPfp({ fetcher: async () => { calls++; return { ok: true, arrayBuffer: async () => art }; } });
+  const png = await pfp.get("https://cdn.test/a.png");
+  const m = await sharp(png).metadata();
+  assert.equal(m.width, 500); assert.equal(m.height, 500);
+  await pfp.get("https://cdn.test/a.png");
+  assert.equal(calls, 1); // drawn once
+  await assert.rejects(pfp.get("http://insecure.test/a.png"), /pfp_bad_source/);
+  // Metadata points the coin image at the square once there is key art.
+  const store = memStore();
+  store.launches.set("abcdefgh", { id: "abcdefgh", character: { id: "mika", name: "Mika", ticker: "MIKA", bio: "x", keyArtUrl: "https://cdn.test/a.png", page: "https://yumori.studio/c/mika" } });
+  assert.equal(tokenMetadata(store, "abcdefgh", "https://yumori.studio", "https://api.test").image, "https://api.test/m/abcdefgh.png");
+});
+
