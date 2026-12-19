@@ -78,7 +78,7 @@ function WallTile({ it, big }: { it: Item; big?: boolean }) {
         <Avatar c={it.c} size={22} />
         {it.feat?.map((f) => <Avatar key={f.id} c={f} size={22} />)}
         <b>{it.c.name}</b>
-        {it.c.sample ? <i>Sample</i> : it.c.ticker ? <i className="lime">${it.c.ticker}</i> : null}
+        {it.c.sample ? <i>Yumori Originals</i> : it.c.ticker ? <i className="lime">${it.c.ticker}</i> : null}
       </span>
     </Link>
   );
@@ -202,7 +202,7 @@ export default function Launch() {
   return (
     <Shell wide>
       <Head title="Create character" jp="作成">
-        <span className={live ? "num lime" : "sample"} style={{ fontSize: 11 }}>{live ? "LAUNCHES OPEN" : "Not open yet"}</span>
+        <span className={live ? "num lime" : "soon"} style={{ fontSize: 11 }}>{live ? "LAUNCHES OPEN" : "Not open yet"}</span>
       </Head>
       <div className="studio">
         <form className="studio-panel" onSubmit={submit} noValidate>

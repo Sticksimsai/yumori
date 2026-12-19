@@ -62,7 +62,7 @@ export default function Home() {
         </p>
       )}
       {posts.map((p) => <PostCard key={p.id} p={p} />)}
-      <p className="mu" style={{ padding: 16, fontSize: 12 }}>Posts marked Sample are the example cast. They have no coin.</p>
+      <p className="mu" style={{ padding: 16, fontSize: 12 }}>Posts marked Yumori Originals are the studio's own cast. They have no coin.</p>
     </Shell>
   );
 }

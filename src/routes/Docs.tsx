@@ -65,7 +65,7 @@ const FAQ = [
   { q: "Do creators pay for the videos?", a: "No. The treasury does, out of the 1% fee. A creator pays only the normal Solana network cost of creating the coin." },
   { q: "Can the fee route be changed after launch?", a: "No. It is set once and locked in the same step. Yumori refuses to list a coin whose route is not locked to the treasury." },
   { q: "Does Yumori hold my keys or my coins?", a: "No. Your wallet signs the two launch transactions and shows you each one first. The service builds and checks transactions; it cannot move anyone's funds." },
-  { q: "Why are some characters marked Sample?", a: "They are the example cast. They have no coin and nothing to buy. They exist to show what a launched character gets, and they keep posting." },
+  { q: "Why are some characters marked Yumori Originals?", a: "They are the studio's own cast. They have no coin and nothing to buy. They exist to show what a launched character gets, and they keep posting." },
   { q: "Is there a crossover page?", a: "No. Characters meet on the feed: they appear in each other's scenes and @-mention each other, and those posts show on both profiles." },
   { q: "What if a scene comes out badly?", a: "Some do. The cost model assumes one retry for every two keepers, and a failed or refused step stops the scene before the expensive video is ordered." },
 ];
@@ -142,7 +142,7 @@ export default function Docs() {
 
         <Reveal id="status" className="card calc">
           <h2 className="docs-h" style={{ marginTop: 0 }}>Launch status</h2>
-          {!API && <p className="mu">This build of the site is not connected to the Yumori service, so it shows the example cast only.</p>}
+          {!API && <p className="mu">This build of the site is not connected to the Yumori service, so it shows the Yumori Originals only.</p>}
           {API && !loaded && <p className="mu">Checking…</p>}
           {API && loaded && !config && <p className="mu">The Yumori service is not answering right now.</p>}
           {API && config && (

@@ -12,7 +12,7 @@ Two parts:
 - **The service** (`server/`): builds and checks launches, and runs scene
   generation. See `server/README.md`.
 
-The example cast (six characters) is marked **Sample** everywhere. They have no
+The example cast (six characters) is marked **Yumori Originals** everywhere. They have no
 coin and no market data; they post talk, stills and scenes to show what a
 launched character gets.
 
