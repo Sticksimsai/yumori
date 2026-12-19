@@ -258,8 +258,8 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
     // A beat written for two becomes a solo action piece if there is nobody to share it with.
     const solo = beat.partner && !partner ? { ...ARC[0], kind: beat.kind } : beat;
     // Video is rationed: only launched (tradeable) characters get anime scenes, at most one every
-    // VIDEO_EVERY_MIN (180) minutes each. Every other scene beat is drawn as a manga page instead.
-    const videoGap = Math.max(0, Number(env.VIDEO_EVERY_MIN ?? 180)) * 60_000;
+    // VIDEO_EVERY_MIN (360) minutes each. Every other scene beat is drawn as a manga page instead.
+    const videoGap = Math.max(0, Number(env.VIDEO_EVERY_MIN ?? 360)) * 60_000;
     const videoOk = !c.sample && now().getTime() - (c.story.videoAt ? Date.parse(c.story.videoAt) : 0) >= videoGap;
     const shape = solo.type === "scene" && !videoOk ? { ...solo, type: "page", viaPage: true, seconds: undefined } : solo;
     const unused = TRAITS.filter((t) => !c.story.traits.includes(t));
@@ -309,15 +309,16 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
 
   /**
    * The posting schedule, checked every 30 seconds. Times are saved on each character, so a restart
-   * never resets it. Launched characters: the next story episode every LAUNCHED_SCENE_MIN (15) minutes
+   * never resets it. Launched characters: the next story episode every LAUNCHED_SCENE_MIN (60) minutes
    * (an anime scene at most every VIDEO_EVERY_MIN, otherwise a manga page)
-   * and a side image every LAUNCHED_STILL_MIN (5) minutes in between. Originals: an episode every
-   * ORIGINAL_EVERY_MIN (20) minutes each. At most MAX_STARTS_PER_CHECK (3) pieces start per check.
+   * and a side image every LAUNCHED_STILL_MIN (30) minutes in between. Originals (the example cast) do
+   * not post on their own unless ORIGINAL_EVERY_MIN is set above 0; they still appear in launched
+   * characters' crossovers. At most MAX_STARTS_PER_CHECK (3) pieces start per check.
    */
   async function schedule() {
     const t = now().getTime();
     const min = (k, d) => Math.max(0, Number(env[k] ?? d)) * 60_000;
-    const sceneGap = min("LAUNCHED_SCENE_MIN", 15), stillGap = min("LAUNCHED_STILL_MIN", 5), originalGap = min("ORIGINAL_EVERY_MIN", 20);
+    const sceneGap = min("LAUNCHED_SCENE_MIN", 60), stillGap = min("LAUNCHED_STILL_MIN", 30), originalGap = min("ORIGINAL_EVERY_MIN", 0);
     const cap = Math.max(1, Number(env.MAX_STARTS_PER_CHECK ?? 3));
     const at = (v) => (v ? Date.parse(v) : 0);
     const open = pipeline.list().filter((p) => p.state !== "done" && p.state !== "failed");
@@ -332,7 +333,7 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
       if (started.length >= cap) break;
       try {
         if (c.sample) {
-          if (t - at(c.story.at) >= originalGap && !working(c.id, false)) started.push(await run(c, all));
+          if (originalGap > 0 && t - at(c.story.at) >= originalGap && !working(c.id, false)) started.push(await run(c, all));
         } else if (t - at(c.story.at) >= sceneGap && !working(c.id, false)) {
           started.push(await run(c, all));
         } else if (t - Math.max(at(c.story.at), at(c.story.momentAt)) >= stillGap && !working(c.id, true)) {

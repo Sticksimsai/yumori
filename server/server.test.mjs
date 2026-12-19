@@ -459,7 +459,7 @@ test("launched characters go before the example cast once their gap has passed",
   assert.equal((await story.tick()).meta.subject, "mika");
 });
 
-test("schedule: launched get an episode every 15 min and a side image every 5; originals every 20", async () => {
+test("schedule: launched get an episode every hour and a side image every 30 min; originals stay quiet", async () => {
   const off = async () => ({ ok: false });
   let t = Date.parse("2026-01-01T12:00:00Z");
   const hf = fakeHiggsfield();
@@ -470,37 +470,45 @@ test("schedule: launched get an episode every 15 min and a side image every 5; o
   const finish = async () => { for (let i = 0; i < 4; i++) { hf.finishAll(); await pipeline.advanceAll(); } };
   const subjects = (list) => list.map((p) => `${p.meta.subject}:${p.meta.side ? "side" : p.meta.beat}`);
 
-  // First check: Mika's episode 1 and every original's episode 1.
-  let s = subjects(await story.schedule());
-  assert.equal(s[0], "mika:origin");
-  assert.equal(s.length, 7);
+  // First check: only Mika's episode 1. The example cast does not post on its own by default.
+  assert.deepEqual(subjects(await story.schedule()), ["mika:origin"]);
   await finish();
-  // 5 minutes later: Mika is not due an episode yet, so she gets a side image; originals wait.
-  t += 5 * 60_000;
+  // 10 minutes later: nothing is due.
+  t += 10 * 60_000;
+  assert.deepEqual(subjects(await story.schedule()), []);
+  // 30 minutes after episode 1: a side image; the arc does not move.
+  t += 20 * 60_000;
   assert.deepEqual(subjects(await story.schedule()), ["mika:side"]);
   await finish();
   assert.equal(store.posts[0].charId, "mika");
   assert.ok(store.posts[0].image);
-  assert.equal(story.arcs().mika.beat, 1); // the side post did not move the arc
-  // 15 minutes after episode 1: episode 2.
-  t += 10 * 60_000;
+  assert.equal(story.arcs().mika.beat, 1);
+  // An hour after episode 1: episode 2.
+  t += 30 * 60_000;
   assert.deepEqual(subjects(await story.schedule()), ["mika:quiet"]);
-  await finish();
-  // 20 minutes after their episode 1, every original is due again.
-  t += 5 * 60_000;
-  const next = subjects(await story.schedule());
-  assert.equal(next.filter((x) => !x.startsWith("mika")).length, 6);
+});
+
+test("schedule: originals post again only when ORIGINAL_EVERY_MIN is set", async () => {
+  const off = async () => ({ ok: false });
+  const t = Date.parse("2026-01-01T12:00:00Z");
+  const hf = fakeHiggsfield();
+  const store = { characters: new Map([["mika", { ...mika }]]), posts: [], meta: {}, save: async () => {} };
+  const pipeline = createPipeline({ env: { ...env, DAILY_SCENE_CAP: "999" }, fetcher: hf.fetcher, onChange: () => {} });
+  const story = createStory({ store, pipeline, env: { MAX_STARTS_PER_CHECK: "99", ORIGINAL_EVERY_MIN: "20" }, fetcher: off, now: () => new Date(t) });
+  const s = (await story.schedule()).map((p) => p.meta.subject);
+  assert.equal(s[0], "mika");
+  assert.equal(s.length, 7);
 });
 
 
-test("video is rationed: launched characters get a scene at most every 3 hours, originals never", async () => {
+test("video is rationed: launched characters get a scene at most every 6 hours, originals never", async () => {
   const off = async () => ({ ok: false });
   let t = Date.parse("2026-01-01T12:00:00Z");
   const hf = fakeHiggsfield();
   const store = { characters: new Map([["mika", { ...mika }]]), posts: [], meta: {}, save: async () => {} };
   let story;
   const pipeline = createPipeline({ env: { ...env, DAILY_SCENE_CAP: "999" }, fetcher: hf.fetcher, onChange: (p) => store.posts.unshift(...story.settle(p)) });
-  story = createStory({ store, pipeline, env: { MAX_STARTS_PER_CHECK: "99" }, fetcher: off, now: () => new Date(t) });
+  story = createStory({ store, pipeline, env: { MAX_STARTS_PER_CHECK: "99", ORIGINAL_EVERY_MIN: "20" }, fetcher: off, now: () => new Date(t) });
   const finish = async () => { for (let i = 0; i < 4; i++) { hf.finishAll(); await pipeline.advanceAll(); } };
   const kinds = (list) => Object.fromEntries(list.filter((p) => !p.meta.side).map((p) => [p.meta.subject, p.kind]));
   // Episode 1: Mika (launched) gets her anime scene; originals get manga pages instead.
@@ -508,15 +516,15 @@ test("video is rationed: launched characters get a scene at most every 3 hours, 
   assert.equal(k.mika, "scene");
   assert.ok(Object.entries(k).filter(([id]) => id !== "mika").every(([, v]) => v !== "scene"));
   await finish();
-  // Mika's next scene-type beats inside 3 hours are drawn as pages.
+  // Mika's next scene-type beats inside 6 hours are drawn as pages.
   story.arcs().mika; store.characters.get("mika").story.beat = 2; // encounter (a scene beat)
-  t += 15 * 60_000;
+  t += 60 * 60_000;
   k = kinds(await story.schedule());
   assert.equal(k.mika, "page");
   await finish();
-  // Three hours after her last scene, she gets another one.
+  // Six hours after her last scene, she gets another one.
   store.characters.get("mika").story.beat = 3; // flashback (a scene beat)
-  t += 3 * 60 * 60_000;
+  t += 5 * 60 * 60_000;
   k = kinds(await story.schedule());
   assert.equal(k.mika, "scene");
 });
