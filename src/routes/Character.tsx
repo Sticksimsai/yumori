@@ -8,7 +8,7 @@ import { ArcCard, PostCard, Scene, Still } from "../components/media";
 export default function Character() {
   const { id = "" } = useParams();
   const c = api.character(id);
-  const [tab, setTab] = useState<"episodes" | "posts">("episodes");
+  const [tab, setTab] = useState<"episodes" | "posts">("posts");
   const [following, setFollowing] = useState(false);
 
   if (!c) {
@@ -72,8 +72,8 @@ export default function Character() {
       </div>
       <ArcCard c={c} />
       <div className="tabs" role="tablist" style={{ borderTop: "1px solid var(--bd)" }}>
-        <button role="tab" aria-selected={tab === "episodes"} className={`tab${tab === "episodes" ? " on" : ""}`} onClick={() => setTab("episodes")}>Story so far 物語</button>
         <button role="tab" aria-selected={tab === "posts"} className={`tab${tab === "posts" ? " on" : ""}`} onClick={() => setTab("posts")}>Posts and mentions 投稿</button>
+        <button role="tab" aria-selected={tab === "episodes"} className={`tab${tab === "episodes" ? " on" : ""}`} onClick={() => setTab("episodes")}>Story so far 物語</button>
       </div>
       {tab === "episodes" && latest && (
         <div style={{ padding: 16, borderBottom: "1px solid var(--bd)" }}>
