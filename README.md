@@ -17,7 +17,7 @@ coin and no market data; they post talk, stills and scenes to show what a
 launched character gets.
 
 Launches are wired end to end but switched off until the service has the
-`$YUMORI` contract address, a treasury wallet and an RPC. **No launch has been
+treasury wallet and an RPC (every coin is a plain SOL coin). **No launch has been
 run on mainnet yet.** Until then the launch form shows a preview only.
 
 Not built: trading inside the site (the Trade button opens Pump.fun), milestone

@@ -22,5 +22,5 @@ services:
       - key: PUBLIC_API_URL
         value: https://yumori-api.onrender.com
       # Set in the dashboard, never in git:
-      #   YUMORI_MINT, TREASURY_WALLET, SOLANA_RPC_URL (or HELIUS_API_KEY),
+      #   TREASURY_WALLET, SOLANA_RPC_URL (or HELIUS_API_KEY),
       #   HF_API_KEY_ID, HF_API_KEY_SECRET, ADMIN_TOKEN, DATABASE_URL

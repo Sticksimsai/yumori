@@ -7,7 +7,7 @@
 //   GET  /v1/preview/:id
 //   POST /v1/launch/prepare            { owner, name, ticker, previewId, direction, kanji?, world?, bio? } | { owner, launchId }
 //   POST /v1/launch/confirm            { launchId }
-//   GET  /v1/token-metadata/:id.json
+//   GET  /m/:id.json  (token metadata; /v1/token-metadata/:id.json also works)
 //   GET  /v1/scenes, /v1/scenes/:id
 //   POST /v1/scenes                    admin
 //   POST /v1/story/tick  { id? }             admin
@@ -63,7 +63,7 @@ function state() {
   return {
     config: {
       launch: launch.config
-        ? { live: true, mint: launch.config.quoteMint, treasury: launch.config.treasury, creatorFeePct: PRESET.creatorFeeBps / 100, treasurySharePct: PRESET.treasuryShareBps / 100 }
+        ? { live: true, quote: "SOL", treasury: launch.config.treasury, treasurySharePct: PRESET.treasuryShareBps / 100, maxDevBuySol: PRESET.maxDevBuySol }
         : { live: false, missing: launch.missing },
       scenes: pipeline.configured,
       durable: store.durable,
@@ -128,7 +128,7 @@ createServer(async (req, res) => {
         const p = await previews.get(draft[1]);
         return p ? send(res, 200, p) : send(res, 404, { error: "not_found" });
       }
-      const meta = path.match(/^\/v1\/token-metadata\/([0-9a-f-]{36})\.json$/);
+      const meta = path.match(/^\/(?:m|v1\/token-metadata)\/([A-Za-z0-9_-]{8,36})\.json$/);
       if (meta) {
         const json = tokenMetadata(store, meta[1], site);
         return json ? send(res, 200, json, { "cache-control": "public, max-age=300" }) : send(res, 404, { error: "not_found" });

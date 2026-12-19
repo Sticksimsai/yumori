@@ -3,7 +3,8 @@
 One small Node service that does the two things the browser must not:
 
 1. **Launches.** Builds the Pump.fun transactions for a new character coin
-   (paired with `$YUMORI`, 1% creator fee, all of it routed to the treasury
+   (a plain SOL coin with an optional dev buy of up to 10 SOL in the create
+   transaction; all of its pump.fun creator fees routed to the treasury
    wallet and locked), and checks the result on chain before listing the
    character. The creator's wallet signs; this service holds no key that can
    move anyone's funds.
@@ -27,13 +28,12 @@ One small Node service that does the two things the browser must not:
 
 | Name | What it is |
 |---|---|
-| `YUMORI_MINT` | The `$YUMORI` contract address. Every character coin is paired with it. |
-| `TREASURY_WALLET` | Public address that receives the 1% fee. It pays for Higgsfield. |
+| `TREASURY_WALLET` | Public address that receives every coin's creator fees. It pays for Higgsfield. |
 | `SOLANA_RPC_URL` or `HELIUS_API_KEY` | A mainnet RPC. |
 | `PUBLIC_API_URL` | This service's own https URL (used in token metadata). |
 
-Until all four are set, `/v1/state` reports `launch.live: false` with what is
-missing, and the site shows "Launches open when $YUMORI is live".
+Until all three are set, `/v1/state` reports `launch.live: false` with what is
+missing, and the site shows "Launches open soon".
 
 ## Scenes run when these are set
 
@@ -74,8 +74,8 @@ missing, and the site shows "Launches open when $YUMORI is live".
 
 - The create transaction is simulated before it is handed out.
 - The mint's secret key signs once in memory and is never stored.
-- A character is listed only if the chain shows: paired with `$YUMORI`, fee
-  exactly 1%, fee route = treasury 100%, route locked.
+- A character is listed only if the chain shows: a SOL coin, fee route =
+  treasury 100%, route locked. The creator fee rate is pump.fun's own.
 - If the coin was created but the fee route was not sent, the only path
   offered is to finish that route, never to create a second coin.
 - Three launch attempts per wallet per ten minutes.
@@ -95,4 +95,4 @@ missing, and the site shows "Launches open when $YUMORI is live".
 - No milestone trigger yet: beats come from the timer or the admin endpoint, not from trading.
 - Without `ANTHROPIC_API_KEY`, two characters at the same beat get similar episodes with their own names and worlds filled in.
 - A piece that has not finished after an hour is marked failed. A beat that fails twice is skipped.
-- The treasury is an ordinary wallet. Converting its `$YUMORI` into Higgsfield API balance is manual.
+- The treasury is an ordinary wallet. Converting its SOL into Higgsfield API balance is manual.

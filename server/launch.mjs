@@ -1,27 +1,28 @@
 // Character coin launch on pump.fun, preset by Yumori:
-//   - paired with $YUMORI (pump.fun custom pair),
-//   - creator fee 1%,
+//   - a plain SOL coin (no custom pair),
+//   - an optional dev buy by the creator in the same transaction as the create,
 //   - every creator fee routed to the Yumori treasury wallet and locked there.
-//     The treasury pays Higgsfield for the scenes.
+//     The treasury pays Higgsfield for the scenes. On SOL coins pump.fun sets
+//     the creator fee rate itself; the route sends all of it to the treasury.
 //
 // The creator only describes the character and signs. The server builds the
 // transactions (the new mint co-signs the create), simulates the create before
 // handing it out, and after the creator sends them reads the coin back from the
-// chain. Nothing goes live unless pairing, fee and the locked split are exactly
-// the preset. The server holds no keys that can move anyone's funds.
-//
-// The on-chain steps follow the launch flow already running in CLOUT.
+// chain. Nothing goes live unless the coin is SOL-quoted and the locked split
+// sends 100% of creator fees to the treasury. The server holds no keys that can
+// move anyone's funds.
 
 import { createRequire } from "node:module";
-import { randomUUID } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { ComputeBudgetProgram, Connection, Keypair, PublicKey, TransactionMessage, VersionedTransaction } from "@solana/web3.js";
 import BN from "bn.js";
-import { createAssociatedTokenAccountIdempotentInstruction, getAssociatedTokenAddressSync } from "@solana/spl-token";
+import { NATIVE_MINT } from "@solana/spl-token";
 
 // The SDK's ESM build trips over a CommonJS dependency under Node ESM; its CJS build is fine.
 const pump = createRequire(import.meta.url)("@pump-fun/pump-sdk");
 
-export const PRESET = { creatorFeeBps: 100, treasuryShareBps: 10_000 };
+export const PRESET = { treasuryShareBps: 10_000, maxDevBuySol: 10 };
+const LAMPORTS = 1_000_000_000;
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const TINTS = ["#6fb6e6", "#f2b84b", "#f0625a", "#c2f433", "#efeeea", "#b79cff"];
 
@@ -38,20 +39,18 @@ export class LaunchError extends Error {
 export function loadLaunchConfig(env = process.env) {
   const rpcUrl = env.SOLANA_RPC_URL || (env.HELIUS_API_KEY ? `https://mainnet.helius-rpc.com/?api-key=${env.HELIUS_API_KEY}` : "");
   const missing = [];
-  if (!BASE58.test(env.YUMORI_MINT ?? "")) missing.push("YUMORI_MINT");
   if (!BASE58.test(env.TREASURY_WALLET ?? "")) missing.push("TREASURY_WALLET");
   if (!rpcUrl) missing.push("SOLANA_RPC_URL");
   if (!/^https:\/\//.test(env.PUBLIC_API_URL ?? "")) missing.push("PUBLIC_API_URL");
   if (missing.length) return { missing };
-  return { config: { rpcUrl, quoteMint: env.YUMORI_MINT, treasury: env.TREASURY_WALLET, apiOrigin: env.PUBLIC_API_URL.replace(/\/$/, ""), siteOrigin: (env.PUBLIC_SITE_URL || "https://yumori.studio").replace(/\/$/, "") } };
+  return { config: { rpcUrl, treasury: env.TREASURY_WALLET, apiOrigin: env.PUBLIC_API_URL.replace(/\/$/, ""), siteOrigin: (env.PUBLIC_SITE_URL || "https://yumori.studio").replace(/\/$/, "") } };
 }
 
 /** Everything the chain must show for a launch to count. Pure, so it is easy to test. */
-export function checkLaunchState({ curve, sharing, mint, quoteMint, treasury, editable }) {
+export function checkLaunchState({ curve, sharing, mint, treasury, editable }) {
   if (!curve) return { ok: false, problems: ["coin_not_found"], stage: "missing" };
   const problems = [];
-  if (curve.quoteMint.toBase58() !== quoteMint) problems.push("not_paired_with_yumori");
-  if (!curve.creatorFeeBps.eq(new BN(PRESET.creatorFeeBps))) problems.push("creator_fee_not_1pct");
+  if (curve.quoteMint && !pump.isSolLikeQuoteMint(curve.quoteMint)) problems.push("not_a_sol_coin");
   if (curve.isHolderReward) problems.push("holder_reward_coin");
   if (!sharing) return { ok: false, problems: [...problems, "fee_route_not_set"], stage: "created" };
   if (!pump.feeSharingConfigPda(mint).equals(curve.creator)) problems.push("fees_not_routed_to_split");
@@ -65,9 +64,9 @@ export function checkLaunchState({ curve, sharing, mint, quoteMint, treasury, ed
 export function chainReader(cfg) {
   const conn = new Connection(cfg.rpcUrl, "confirmed");
   const online = new pump.OnlinePumpSdk(conn);
-  const quote = new PublicKey(cfg.quoteMint);
   return {
-    quoteTokenProgram: () => online.fetchQuoteTokenProgram(quote),
+    global: () => online.fetchGlobal(),
+    feeConfig: () => online.fetchFeeConfig().catch(() => null),
     curve: async (mint) => {
       const info = await conn.getAccountInfo(pump.bondingCurvePda(mint));
       return info ? pump.PUMP_SDK.decodeBondingCurve(info) : null;
@@ -90,25 +89,27 @@ const b64 = (tx) => Buffer.from(tx.serialize()).toString("base64");
 const budget = (units) => [ComputeBudgetProgram.setComputeUnitLimit({ units }), ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 150_000 })];
 
 /** Route all of the coin's creator fees to the treasury and lock it. One configuration only. */
-export async function routeFeesIxs(owner, mint, treasury, quote, quoteTokenProgram) {
-  const vault = pump.creatorVaultPda(pump.feeSharingConfigPda(mint));
+export async function routeFeesIxs(owner, mint, treasury) {
   return [
     // pump.fun refuses the fee route until any creator fees already on the curve are swept.
-    await pump.PUMP_SDK.sweepCreatorFeeInstruction({ payer: owner, mint, creator: owner, quoteMint: quote, quoteTokenProgram }),
+    await pump.PUMP_SDK.sweepCreatorFeeInstruction({ payer: owner, mint, creator: owner, quoteMint: NATIVE_MINT }),
     await pump.PUMP_SDK.createFeeSharingConfig({ creator: owner, mint, pool: null }),
-    // updateFeeSharesV2 first pays pending fees to the current shareholder (the creator): both $YUMORI accounts must exist.
-    createAssociatedTokenAccountIdempotentInstruction(owner, getAssociatedTokenAddressSync(quote, vault, true, quoteTokenProgram), vault, quote, quoteTokenProgram),
-    createAssociatedTokenAccountIdempotentInstruction(owner, getAssociatedTokenAddressSync(quote, owner, true, quoteTokenProgram), owner, quote, quoteTokenProgram),
-    await pump.PUMP_SDK.updateFeeSharesV2({
+    await pump.PUMP_SDK.updateFeeShares({
       authority: owner,
       mint,
       currentShareholders: [owner],
       bondingCurveComplete: false,
       newShareholders: [{ address: treasury, shareBps: PRESET.treasuryShareBps }],
-      quoteMint: quote,
-      quoteTokenProgram,
     }),
   ];
+}
+
+/** Optional dev buy in SOL: 0 (none) up to PRESET.maxDevBuySol. Returns lamports as a BN. */
+export function parseDevBuy(v) {
+  if (v === undefined || v === null || v === "" || Number(v) === 0) return new BN(0);
+  const sol = Number(v);
+  if (!Number.isFinite(sol) || sol < 0.001 || sol > PRESET.maxDevBuySol) throw new LaunchError("invalid_dev_buy", 400, `dev buy must be between 0.001 and ${PRESET.maxDevBuySol} SOL`);
+  return new BN(Math.round(sol * LAMPORTS));
 }
 
 const clean = (s, max) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, max);
@@ -148,9 +149,7 @@ function slug(name, taken) {
 export async function prepareLaunch({ store, cfg, chain, input, keyArt, reserved = [], now = () => new Date() }) {
   if (!BASE58.test(input?.owner ?? "")) throw new LaunchError("wallet_required", 400);
   const owner = new PublicKey(input.owner);
-  const quote = new PublicKey(cfg.quoteMint);
   const treasury = new PublicKey(cfg.treasury);
-  const quoteTokenProgram = await chain.quoteTokenProgram();
   const blockhash = await chain.blockhash();
 
   if (input.launchId) {
@@ -161,7 +160,7 @@ export async function prepareLaunch({ store, cfg, chain, input, keyArt, reserved
     if (!curve) throw new LaunchError("coin_not_found", 409, "the create transaction has not landed; start again");
     if (await chain.sharing(mint)) throw new LaunchError("launch_needs_confirm", 409, "the fee route is already set; confirm the launch");
     if (!curve.creator.equals(owner)) throw new LaunchError("launch_needs_review", 409, "coin creator is not this wallet");
-    const route = v0(owner, blockhash, [...budget(300_000), ...(await routeFeesIxs(owner, mint, treasury, quote, quoteTokenProgram))]);
+    const route = v0(owner, blockhash, [...budget(300_000), ...(await routeFeesIxs(owner, mint, treasury))]);
     const err = await chain.simulate(route);
     if (err) throw new LaunchError("fee_route_simulation_failed", 409, err);
     return { launchId: l.id, mint: l.mint, steps: ["route"], transactions: [b64(route)] };
@@ -175,35 +174,36 @@ export async function prepareLaunch({ store, cfg, chain, input, keyArt, reserved
   if (recent.length >= 3) throw new LaunchError("slow_down", 429, "too many launch attempts; wait a few minutes");
 
   const taken = (id) => reserved.includes(id) || store.characters.has(id) || [...store.launches.values()].some((l) => l.state === "pending" && l.character.id === id);
-  const id = randomUUID();
+  // Short id: it ends up inside the token URI, and the create + dev buy must fit in one transaction.
+  const id = randomBytes(8).toString("base64url");
   const mintKp = Keypair.generate();
   character.id = slug(character.name, taken);
   character.tint = TINTS[store.characters.size % TINTS.length];
   // The coin's website is fixed here, at creation: always this character's own page, never a link from the request.
   character.page = `${cfg.siteOrigin ?? "https://yumori.studio"}/c/${character.id}`;
 
-  const create = v0(owner, blockhash, [
-    ...budget(500_000),
-    await pump.PUMP_SDK.createV2Instruction({
-      mint: mintKp.publicKey,
-      name: character.name,
-      symbol: character.ticker,
-      uri: `${cfg.apiOrigin}/v1/token-metadata/${id}.json`,
-      creator: owner,
-      user: owner,
-      mayhemMode: false,
-      quoteMint: quote,
-      quoteTokenProgram,
-      creatorFeeBps: new BN(PRESET.creatorFeeBps),
-    }),
-  ]);
+  const devBuy = parseDevBuy(input.devBuySol);
+  const meta = { mint: mintKp.publicKey, name: character.name, symbol: character.ticker, uri: `${cfg.apiOrigin}/m/${id}.json`, creator: owner, user: owner, mayhemMode: false };
+  let createIxs;
+  if (devBuy.isZero()) {
+    createIxs = [await pump.PUMP_SDK.createV2Instruction(meta)];
+  } else {
+    const [global, feeConfig] = await Promise.all([chain.global(), chain.feeConfig()]);
+    const amount = pump.getBuyTokenAmountFromSolAmount({ global, feeConfig, mintSupply: null, bondingCurve: null, amount: devBuy, quoteMint: NATIVE_MINT });
+    // solAmount is the most the creator can be charged: the dev buy plus 1% headroom for rounding.
+    createIxs = await pump.PUMP_SDK.createV2AndBuyInstructions({ ...meta, global, amount, solAmount: devBuy.muln(101).divn(100) });
+  }
+  // A create with a dev buy carries no compute-budget instructions: the default limit (200k per instruction)
+  // covers it, and without them the transaction fits Solana's 1232-byte limit even with the longest name.
+  // Wallets add their own priority fee to a transaction that sets none.
+  const create = v0(owner, blockhash, [...(devBuy.isZero() ? budget(300_000) : []), ...createIxs]);
   // Never hand out a create that would fail on chain.
   const err = await chain.simulate(create);
   if (err) throw new LaunchError("launch_simulation_failed", 409, err);
   create.sign([mintKp]); // the mint's secret is used once here and never stored
 
-  const route = v0(owner, blockhash, [...budget(300_000), ...(await routeFeesIxs(owner, mintKp.publicKey, treasury, quote, quoteTokenProgram))]);
-  store.launches.set(id, { id, owner: input.owner, mint: mintKp.publicKey.toBase58(), state: "pending", character, createdAt: now().toISOString() });
+  const route = v0(owner, blockhash, [...budget(300_000), ...(await routeFeesIxs(owner, mintKp.publicKey, treasury))]);
+  store.launches.set(id, { id, owner: input.owner, mint: mintKp.publicKey.toBase58(), state: "pending", character, devBuyLamports: devBuy.toString(), createdAt: now().toISOString() });
   await store.save();
   return { launchId: id, mint: mintKp.publicKey.toBase58(), steps: ["create", "route"], transactions: [b64(create), b64(route)] };
 }
@@ -217,7 +217,7 @@ export async function confirmLaunch({ store, cfg, chain, launchId, now = () => n
   const curve = await chain.curve(mint);
   const sharing = curve ? await chain.sharing(mint) : null;
   const check = checkLaunchState({
-    curve, sharing, mint, quoteMint: cfg.quoteMint, treasury: cfg.treasury,
+    curve, sharing, mint, treasury: cfg.treasury,
     editable: sharing ? pump.isSharingConfigEditable({ sharingConfig: sharing }) : true,
   });
   if (!check.ok) return { launched: false, mint: l.mint, stage: check.stage, problems: check.problems };
