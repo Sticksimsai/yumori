@@ -14,7 +14,9 @@
 
 import { createServer } from "node:http";
 import { timingSafeEqual } from "node:crypto";
-import { HiggsfieldError } from "./higgsfield.mjs";
+import { checkKey, HiggsfieldError } from "./higgsfield.mjs";
+
+let hfKey = { ok: null, reason: "not_checked" };
 import { CAST, createPipeline } from "./pipeline.mjs";
 import { chainReader, confirmLaunch, LaunchError, loadLaunchConfig, prepareLaunch, PRESET, tokenMetadata } from "./launch.mjs";
 import { createStory } from "./story.mjs";
@@ -115,7 +117,7 @@ createServer(async (req, res) => {
       return res.end();
     }
     if (req.method === "GET") {
-      if (path === "/health") return send(res, 200, { ok: true, launch: Boolean(launch.config), scenes: pipeline.configured, durable: store.durable });
+      if (path === "/health") return send(res, 200, { ok: true, launch: Boolean(launch.config), scenes: pipeline.configured, higgsfieldKey: hfKey.ok === null ? "not_checked" : hfKey.ok ? "accepted" : hfKey.reason, durable: store.durable });
       if (path === "/v1/state") return send(res, 200, state(), { "cache-control": "public, max-age=15" });
       if (path === "/v1/scenes") return send(res, 200, { scenes: pipeline.list() });
       const one = path.match(/^\/v1\/scenes\/([0-9a-f-]{36})$/);
@@ -175,6 +177,8 @@ createServer(async (req, res) => {
     return send(res, 500, { error: "internal" });
   }
 }).listen(Number(env.PORT) || 8787, () => {
+  // Check the Higgsfield key once at boot (costs nothing) so a refused key shows in the log and /health.
+  checkKey().then((r) => { hfKey = r; console.log(JSON.stringify({ event: "higgsfield_key_check", ...r })); });
   console.log(JSON.stringify({ event: "yumori_service_up", launch: launch.config ? "live" : `waiting for ${launch.missing.join(", ")}`, scenes: pipeline.configured, durable: store.durable }));
 });
 
