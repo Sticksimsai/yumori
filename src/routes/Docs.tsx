@@ -4,6 +4,7 @@ import { BEATS, media } from "../lib/data";
 import { API, useRemote } from "../lib/remote";
 import { short } from "../lib/wallet";
 import { Head, RailCard, Shell } from "../components/ui";
+import { Crossovers, Multiverse, OnAir } from "../components/about";
 
 // Happy Wan list price on the Higgsfield API is $0.05 to $0.20 per second across
 // 480p to 1080p (checked Dec 2026). The 720p figure is our midpoint estimate.
@@ -125,6 +126,10 @@ export default function Docs() {
             treasury pays Higgsfield to draw the next scene. Creators pay nothing for the videos.
           </p>
         </section>
+
+        <Multiverse />
+        <Crossovers />
+        <OnAir />
 
         <Reveal id="loop">
           <h2 className="docs-h">The money loop</h2>
