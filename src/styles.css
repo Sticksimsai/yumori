@@ -940,3 +940,27 @@ button.wall-tile:disabled { opacity: 0.6; cursor: default; }
 @keyframes cardInk { 50% { opacity: 0.45; transform: scale(0.9); } }
 @keyframes cardReveal { from { clip-path: inset(0 100% 0 0); filter: brightness(2.2); } 60% { filter: brightness(1.3); } to { clip-path: inset(0 0 0 0); filter: none; } }
 @media (prefers-reduced-motion: reduce) { .cardload-scan, .cardload-ring::before, .cardload-ring .kj, .draw-bar i::after, .style-art img:not(.ex) { animation: none !important; } }
+
+/* Character profile: the coin */
+.tok { border: 1px solid var(--bd); border-radius: 16px; padding: 14px; background: linear-gradient(140deg, rgba(194, 244, 51, 0.07), transparent 55%), var(--card); display: grid; gap: 12px; }
+.tok-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.tok-tick { font-size: 20px; font-weight: 700; color: var(--p); letter-spacing: 0.02em; }
+.tok-live { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--mu); }
+.tok-live i { width: 7px; height: 7px; border-radius: 999px; background: var(--p); box-shadow: 0 0 8px var(--p); animation: wmPulse 2s ease-in-out infinite; }
+.tok-ca { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border-radius: 11px; border: 1px solid var(--bd); background: #0b0c0e; color: var(--fg); font: inherit; cursor: pointer; text-align: left; transition: border-color 0.15s; }
+.tok-ca:hover { border-color: var(--p); }
+.tok-ca.ok { border-color: var(--p); }
+.tok-ca-lbl { font: 700 10px var(--mono); letter-spacing: 0.1em; color: var(--pf); background: var(--p); border-radius: 6px; padding: 3px 6px; flex: none; }
+.tok-ca-full, .tok-ca-short { flex: 1; min-width: 0; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--mu); }
+.tok-ca-short { display: none; }
+.tok-ca-btn { flex: none; font-size: 12px; font-weight: 600; color: var(--p); }
+.tok-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.tok-stats > div { border: 1px solid var(--bd); border-radius: 12px; padding: 10px 12px; background: var(--el); display: grid; gap: 4px; }
+.tok-stats span { font-size: 11px; color: var(--mu); }
+.tok-stats b { font-size: 18px; color: var(--fg); min-height: 22px; }
+.tok-stats b.sk { border-radius: 6px; background: linear-gradient(100deg, #222327 30%, #2e2f34 50%, #222327 70%); background-size: 250% 100%; animation: stShim 1.3s linear infinite; }
+.tok-links { display: flex; gap: 8px; flex-wrap: wrap; }
+.tok-links .btn { flex: 1 1 auto; justify-content: center; }
+.tok-foot { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 10.5px; color: #6c6d74; letter-spacing: 0.04em; }
+.tok-foot span:last-child { margin-left: auto; }
+@media (max-width: 560px) { .tok-ca-full { display: none; } .tok-ca-short { display: block; } .tok-stats b { font-size: 15px; } .tok-foot span:last-child { margin-left: 0; } }

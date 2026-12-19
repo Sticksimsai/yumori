@@ -400,3 +400,29 @@ test("the coin image is a 500 x 500 square cut from the key art", async () => {
   assert.equal(tokenMetadata(store, "abcdefgh", "https://yumori.studio", "https://api.test").image, "https://api.test/m/abcdefgh.png");
 });
 
+test("coin stats: market cap in USD from the curve price and SOL price, holders from DAS, cached", async () => {
+  const { createCoinStats } = await import("./coin.mjs");
+  const mint = key().toBase58();
+  const BNn = (v) => new BN(v);
+  // Curve: 30 SOL against 1,073,000,000 tokens (6 decimals) at the start.
+  const curveAcct = { data: Buffer.alloc(0) };
+  const decode = pump.PUMP_SDK.decodeBondingCurve;
+  pump.PUMP_SDK.decodeBondingCurve = () => ({ complete: false, virtualSolReserves: BNn("30000000000"), virtualTokenReserves: BNn("1073000000000000"), tokenTotalSupply: BNn("1000000000000000") });
+  let rpc = 0;
+  const fetcher = async (url, init) => {
+    if (url.includes("jup.ag")) return { ok: true, json: async () => ({ So11111111111111111111111111111111111111112: { usdPrice: 200 } }) };
+    rpc++;
+    return { json: async () => ({ result: { token_accounts: [{ amount: 5 }, { amount: 0 }, { amount: 9 }] } }) };
+  };
+  try {
+    const stats = createCoinStats({ rpcUrl: "https://rpc.test", conn: { getAccountInfo: async () => curveAcct }, fetcher });
+    const a = await stats.get(mint);
+    assert.equal(Math.round(a.marketCapUsd), Math.round((30 / 1_073_000_000) * 1_000_000_000 * 200)); // ~$5,592
+    assert.equal(a.holders, 2);
+    await stats.get(mint);
+    assert.equal(rpc, 1); // cached
+  } finally {
+    pump.PUMP_SDK.decodeBondingCurve = decode;
+  }
+});
+

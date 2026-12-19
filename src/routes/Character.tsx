@@ -4,6 +4,7 @@ import { api, beatOf, media } from "../lib/data";
 import { short } from "../lib/wallet";
 import { Avatar, Head, RailCard, Sample, Shell, Tick, Tile } from "../components/ui";
 import { ArcCard, PostCard, Scene, Still } from "../components/media";
+import { TokenPanel } from "../components/token";
 
 export default function Character() {
   const { id = "" } = useParams();
@@ -62,13 +63,7 @@ export default function Character() {
           <span className="mu">@{c.id}{c.world ? ` · ${c.world} ${c.worldJp}` : ""}</span>
         </div>
         <p style={{ lineHeight: 1.75, maxWidth: "60ch" }}>{c.bio}</p>
-        {c.mint ? (
-          <dl className="facts">
-            <div><dt>Coin</dt><dd><span className="num lime">${c.ticker}</span> <span className="mu" style={{ fontSize: 12 }}>on pump.fun</span></dd></div>
-            <div><dt>Quote</dt><dd className="num">SOL</dd></div>
-            <div><dt>Creator fees</dt><dd className="num">→ treasury</dd></div>
-          </dl>
-        ) : <div><Sample /></div>}
+        {c.mint ? <TokenPanel id={c.id} ticker={c.ticker ?? ""} mint={c.mint} /> : <div><Sample /></div>}
       </div>
       <ArcCard c={c} />
       <div className="tabs" role="tablist" style={{ borderTop: "1px solid var(--bd)" }}>
