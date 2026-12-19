@@ -45,7 +45,7 @@ function useCount(target: number, ms = 1100) {
     const start = performance.now(), a = from.current;
     let raf = 0;
     const step = (t: number) => {
-      const k = Math.min(1, (t - start) / ms), e = 1 - (1 - k) ** 3;
+      const k = Math.min(1, Math.max(0, (t - start) / ms)), e = 1 - (1 - k) ** 3;
       setV(a + (target - a) * e);
       if (k < 1) raf = requestAnimationFrame(step); else from.current = target;
     };
@@ -235,7 +235,7 @@ export default function Stats() {
             <Cover earnedUsd={s.fees.earnedUsd} spendUsd={t.spendUsd} />
             {reel.length > 0 && (
               <div className="sx-reel" aria-hidden="true">
-                <div className="sx-reel-track">{[...reel, ...reel].map((src, i) => <img key={i} src={src} alt="" loading="lazy" />)}</div>
+                <div className="sx-reel-track">{[...reel, ...reel].map((src, i) => <img key={i} src={src} alt="" decoding="async" />)}</div>
               </div>
             )}
           </section>
