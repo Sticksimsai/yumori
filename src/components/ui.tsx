@@ -170,7 +170,7 @@ const nav = [
 const X_URL = "https://x.com/YumoriStudios";
 
 /**
- * The studio's X account. The mark is the official file at public/brand/x-logo.svg;
+ * The studio's X account. The mark is public/brand/x-logo.png (supplied by the studio);
  * until that file is added, a plain lettered tile stands in for it.
  */
 function XLink() {
@@ -178,7 +178,7 @@ function XLink() {
   return (
     <a href={X_URL} target="_blank" rel="noreferrer" className="side-x" aria-label="Follow @YumoriStudios on X (opens in a new tab)">
       <span className="x-tile" aria-hidden="true">
-        {mark ? <img src="/brand/x-logo.svg" alt="" onError={() => setMark(false)} /> : "X"}
+        {mark ? <img src="/brand/x-logo.png" alt="" onError={() => setMark(false)} /> : "X"}
       </span>
       <span className="x-txt"><small>Follow on X</small><b>@YumoriStudios</b></span>
       <span className="x-go" aria-hidden="true"><Icon name="plus" size={14} /></span>
