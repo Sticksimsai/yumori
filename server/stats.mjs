@@ -9,6 +9,7 @@
 // out, so the lifetime figure survives distributions.
 
 import { Connection, LAMPORTS_PER_SOL, PublicKey } from "@solana/web3.js";
+import { CAST } from "./pipeline.mjs";
 import { createRequire } from "node:module";
 const pump = createRequire(import.meta.url)("@pump-fun/pump-sdk");
 
@@ -120,7 +121,7 @@ export function createStats({ store, pipeline, characters, rpcUrl, conn = rpcUrl
     await store.save?.();
     return {
       updatedAt: new Date(now()).toISOString(),
-      totals: { ...totals, previewImages, posts: store.posts?.length ?? 0, characters: characters().length, launched: launched.length },
+      totals: { ...totals, previewImages, posts: store.posts?.length ?? 0, characters: characters().length + Object.keys(CAST).length, launched: launched.length },
       fees: { earnedSol, unclaimedSol, treasurySol: onChain.treasurySol, solUsd, earnedUsd: solUsd ? earnedSol * solUsd : null },
       coins: coinRows,
       days: [...byDay.values()].sort((a, b) => a.day.localeCompare(b.day)).slice(-30),
