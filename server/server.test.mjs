@@ -596,3 +596,39 @@ test("schedule: a launched character gets one long episode a week, after their o
   t += 24 * 60 * 60_000; // past the week
   assert.deepEqual(subjects(await story.schedule()), ["mika:episode"]);
 });
+
+test("stats: spend counts only finished paid steps, by model and resolution; fees survive a payout", async () => {
+  const { createStats, pieceCost, rates } = await import("./stats.mjs");
+  const r = rates({});
+  // A Happy Wan scene with a manga page and a 10s 1080p video; a failed still; a 30s Kling episode with its frame.
+  assert.equal(pieceCost({ kind: "scene", state: "done", mangaUrl: "m", videoUrl: "v", seconds: 10 }, r).usd.toFixed(2), (0.08 + 2).toFixed(2));
+  assert.equal(pieceCost({ kind: "still", state: "failed", seconds: 10 }, r).usd, 0);
+  assert.equal(pieceCost({ kind: "episode", state: "done", imageUrl: "f", videoUrl: "v", seconds: 30 }, r).usd.toFixed(2), (0.08 + 0.197 * 30).toFixed(2));
+  assert.equal(rates({ COST_IMAGE_USD: "0.02" }).image, 0.02);
+
+  // Fees: vault 0.5 SOL, then paid out to 0.1 SOL → earned 0.5, unclaimed 0.1.
+  let vaultLamports = 500_000_000;
+  const conn = {
+    getAccountInfo: async () => ({ lamports: vaultLamports + 1_000_000, data: { length: 0 } }),
+    getMinimumBalanceForRentExemption: async () => 1_000_000,
+    getBalance: async () => 2_000_000_000,
+  };
+  const store = { meta: {}, posts: [], previews: new Map(), save: async () => {} };
+  const pipeline = { list: () => [{ kind: "scene", state: "done", mangaUrl: "m", videoUrl: "v", seconds: 10, createdAt: "2026-12-19T10:00:00Z", meta: { subject: "kura" } }], settings: { resolution: "1080p", episodeResolution: "1080p" } };
+  const chars = () => [{ id: "kura", name: "Kurayami", ticker: "KURA", mint: "ACm8TNVBQ9E3hSExrjw6k8ncffkKgpDNYmVnZgHg3kBR" }];
+  const coins = { get: async () => ({ marketCapUsd: 2400, holders: 10, solUsd: 60 }) };
+  let t = 0;
+  const s = createStats({ store, pipeline, characters: chars, conn, coins, env: { TREASURY_WALLET: "FxtU3BwFyRC6qGtTd1nvfdBbUjJ94rDkT2iP25A3R6es" }, now: () => t });
+  let out = await s.get();
+  assert.equal(out.totals.videos, 1);
+  assert.equal(out.totals.images, 1);
+  assert.equal(out.fees.treasurySol, 2);
+  assert.equal(out.coins[0].unclaimedSol, 0.5);
+  assert.equal(out.coins[0].spendUsd.toFixed(2), "2.08");
+  vaultLamports = 100_000_000;
+  t += 120_000;
+  out = await s.get();
+  assert.equal(out.coins[0].paidSol, 0.4);
+  assert.equal(out.coins[0].earnedSol, 0.5);
+  assert.equal(out.fees.earnedUsd, 30);
+});

@@ -1,0 +1,141 @@
+// The numbers behind /stats: what Yumori has made, what it cost on the
+// Higgsfield API, and what the coins have earned for the treasury.
+//
+// Spend is an estimate from Higgsfield's published API rates, counted per
+// finished paid step (a failed step is not billed). Rates can be overridden in
+// the environment. Fees are read on chain: each coin's unclaimed creator fees
+// sit in the Pump creator vault of its fee-sharing config until they are
+// distributed to the treasury; we remember every drop in a vault as fees paid
+// out, so the lifetime figure survives distributions.
+
+import { Connection, LAMPORTS_PER_SOL, PublicKey } from "@solana/web3.js";
+import { createRequire } from "node:module";
+const pump = createRequire(import.meta.url)("@pump-fun/pump-sdk");
+
+/** USD per output second of video, by model and resolution; USD per image. */
+export function rates(env = process.env) {
+  const n = (k, d) => (Number.isFinite(Number(env[k])) && env[k] !== "" && env[k] != null ? Number(env[k]) : d);
+  return {
+    image: n("COST_IMAGE_USD", 0.08),
+    wan: { "480p": n("COST_WAN_480_USD", 0.05), "720p": n("COST_WAN_720_USD", 0.1), "1080p": n("COST_WAN_1080_USD", 0.2) },
+    kling: { "480p": n("COST_KLING_480_USD", 0.049), "1080p": n("COST_KLING_1080_USD", 0.197) },
+  };
+}
+
+const day = (iso) => String(iso).slice(0, 10);
+
+/**
+ * What one piece cost: every finished image step, plus its video if it finished.
+ * Pieces carry their own outputs, so a piece that failed half way is charged only
+ * for what it actually made.
+ */
+export function pieceCost(p, r, { resolution = "1080p", episodeResolution = "1080p" } = {}) {
+  const images = [p.keyArtUrl && p.state !== "keyart", p.mangaUrl, p.imageUrl].filter(Boolean).length;
+  const video = p.videoUrl ? (p.kind === "episode" ? (r.kling[episodeResolution] ?? r.kling["1080p"]) : (r.wan[resolution] ?? r.wan["1080p"])) * (p.seconds || 0) : 0;
+  return { images, videoSeconds: p.videoUrl ? p.seconds || 0 : 0, usd: images * r.image + video };
+}
+
+export function createStats({ store, pipeline, characters, rpcUrl, conn = rpcUrl ? new Connection(rpcUrl, "confirmed") : null, coins, env = process.env, now = () => Date.now(), ttlMs = 60_000 }) {
+  store.meta.fees ??= {}; // per mint: { lastLamports, paidLamports }
+  let cache = null;
+
+  /** Unclaimed creator fees (lamports above rent) for one coin, or null if it cannot be read. */
+  async function vault(mint) {
+    const sharing = pump.feeSharingConfigPda(new PublicKey(mint));
+    const info = await conn.getAccountInfo(pump.creatorVaultPda(sharing));
+    if (!info) return 0;
+    const rent = await conn.getMinimumBalanceForRentExemption(info.data.length);
+    return Math.max(0, info.lamports - rent);
+  }
+
+  async function chain(list) {
+    if (!conn) return { treasurySol: null, perCoin: {} };
+    const treasury = env.TREASURY_WALLET;
+    const [treasuryLamports, ...vaults] = await Promise.all([
+      treasury ? conn.getBalance(new PublicKey(treasury)).catch(() => null) : null,
+      ...list.map((c) => vault(c.mint).catch(() => null)),
+    ]);
+    const perCoin = {};
+    list.forEach((c, i) => {
+      const v = vaults[i];
+      const led = (store.meta.fees[c.mint] ??= { lastLamports: 0, paidLamports: 0 });
+      if (v != null) {
+        // A vault that went down was paid out to the treasury.
+        if (v < led.lastLamports) led.paidLamports += led.lastLamports - v;
+        led.lastLamports = v;
+      }
+      perCoin[c.id] = { unclaimedSol: v == null ? null : v / LAMPORTS_PER_SOL, paidSol: led.paidLamports / LAMPORTS_PER_SOL, earnedSol: v == null ? null : (led.paidLamports + v) / LAMPORTS_PER_SOL };
+    });
+    return { treasurySol: treasuryLamports == null ? null : treasuryLamports / LAMPORTS_PER_SOL, perCoin };
+  }
+
+  async function build() {
+    const r = rates(env);
+    const pieces = pipeline.list();
+    const opts = { resolution: pipeline.settings.resolution, episodeResolution: pipeline.settings.episodeResolution };
+    const totals = { pieces: 0, done: 0, failed: 0, images: 0, videos: 0, episodes: 0, mangaPages: 0, stills: 0, videoSeconds: 0, spendUsd: 0 };
+    const byDay = new Map();
+    const byChar = new Map();
+    for (const p of pieces) {
+      const c = pieceCost(p, r, opts);
+      totals.pieces += 1;
+      if (p.state === "done") totals.done += 1;
+      if (p.state === "failed") totals.failed += 1;
+      totals.images += c.images;
+      if (p.videoUrl) totals.videos += 1;
+      if (p.videoUrl && p.kind === "episode") totals.episodes += 1;
+      if (p.mangaUrl) totals.mangaPages += 1;
+      if (p.imageUrl && p.kind !== "episode") totals.stills += 1;
+      totals.videoSeconds += c.videoSeconds;
+      totals.spendUsd += c.usd;
+      const d = byDay.get(day(p.createdAt)) ?? { day: day(p.createdAt), spendUsd: 0, images: 0, videos: 0 };
+      d.spendUsd += c.usd; d.images += c.images; d.videos += p.videoUrl ? 1 : 0;
+      byDay.set(d.day, d);
+      const who = p.meta?.subject ?? p.cast?.[0];
+      if (who) {
+        const w = byChar.get(who) ?? { spendUsd: 0, pieces: 0, videos: 0 };
+        w.spendUsd += c.usd; w.pieces += 1; w.videos += p.videoUrl ? 1 : 0;
+        byChar.set(who, w);
+      }
+    }
+    // Launch-page previews: three style frames per round.
+    const previews = [...(store.previews?.values?.() ?? [])];
+    const previewImages = previews.reduce((n, pv) => n + (Array.isArray(pv.options) ? pv.options.filter((o) => o?.url).length : 0), 0);
+    totals.images += previewImages;
+    totals.spendUsd += previewImages * r.image;
+
+    const launched = characters().filter((c) => c.mint);
+    const [onChain, market] = await Promise.all([
+      chain(launched),
+      Promise.all(launched.map((c) => (coins ? coins.get(c.mint).catch(() => null) : null))),
+    ]);
+    const solUsd = market.find((m) => m?.solUsd)?.solUsd ?? null;
+    const coinRows = launched.map((c, i) => {
+      const fee = onChain.perCoin[c.id] ?? {};
+      const spent = byChar.get(c.id) ?? { spendUsd: 0, pieces: 0, videos: 0 };
+      return { id: c.id, name: c.name, ticker: c.ticker, mint: c.mint, launchedAt: c.launchedAt, marketCapUsd: market[i]?.marketCapUsd ?? null, holders: market[i]?.holders ?? null, ...fee, spendUsd: spent.spendUsd, pieces: spent.pieces, videos: spent.videos };
+    });
+    const earnedSol = coinRows.reduce((s, c) => (c.earnedSol == null ? s : s + c.earnedSol), 0);
+    const unclaimedSol = coinRows.reduce((s, c) => (c.unclaimedSol == null ? s : s + c.unclaimedSol), 0);
+    await store.save?.();
+    return {
+      updatedAt: new Date(now()).toISOString(),
+      totals: { ...totals, previewImages, posts: store.posts?.length ?? 0, characters: characters().length, launched: launched.length },
+      fees: { earnedSol, unclaimedSol, treasurySol: onChain.treasurySol, solUsd, earnedUsd: solUsd ? earnedSol * solUsd : null },
+      coins: coinRows,
+      days: [...byDay.values()].sort((a, b) => a.day.localeCompare(b.day)).slice(-30),
+      rates: r,
+      note: "API spend is estimated from Higgsfield's published API rates for each finished step. Fees are read on chain from each coin's creator-fee vault.",
+    };
+  }
+
+  /** Cached for a minute; concurrent callers share one build. */
+  function get() {
+    if (cache && now() - cache.at < ttlMs) return cache.p;
+    const p = build();
+    cache = { at: now(), p };
+    p.catch(() => (cache = null));
+    return p;
+  }
+  return { get };
+}
