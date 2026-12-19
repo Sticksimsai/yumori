@@ -85,7 +85,7 @@ button { cursor: pointer; }
 .side-x:hover { border-color: rgba(239, 238, 234, 0.45); transform: translateY(-1px); }
 .side-x:hover::after { transform: translateX(120%); }
 .x-tile { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: #000; border: 1px solid var(--input); color: var(--fg); font: 700 15px var(--mono); transition: transform 0.3s cubic-bezier(0.2, 1.6, 0.4, 1); }
-.x-tile img { width: 18px; height: 18px; object-fit: contain; filter: invert(1); }
+.x-tile img { width: 18px; height: 18px; object-fit: contain; }
 .side-x:hover .x-tile { transform: rotate(-8deg) scale(1.08); }
 .x-txt { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
 .x-txt small { font-size: 10.5px; color: var(--mu); white-space: nowrap; }
