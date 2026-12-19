@@ -56,6 +56,12 @@ export const FORMATS = {
     page: "manga page about a failure, uneven panels with sharp diagonal borders, lots of solid black, rain streaks, ending on one large silent panel",
     still: "aftermath of a defeat, rain or dusk, the character small and alone in a wide frame, muted colour",
   },
+  episode: {
+    shots: [6, 9],
+    cut: "A full TV anime episode that follows one whole day in order, from first light to deep night, the light and sky changing from shot to shot so time is clearly passing. Real scenes with acting, held reactions and quiet moments between the dialogue, cut like a broadcast anime: establishing shots, shot and reverse shot, close-ups on eyes and hands. Each shot flows into the next. End on a held night frame.",
+    page: "",
+    still: "opening frame of an anime episode, first light, wide cinematic composition with the character clearly on model, painterly detailed background, soft volumetric morning light",
+  },
   keyart: {
     shots: [1, 1],
     cut: "",
@@ -105,6 +111,23 @@ export function scenePrompt(cast, shots, sound, name = "action", refs = [], line
     b.map((shot, i) => `${b.length > 1 ? `Shot ${i + 1}, ` : ""}${shot}`).join(" ") +
     (lines.length ? ` ${voiceLines(cast, lines)}` : "") +
     ` ${LINE} Sound: ${(sound || "scene-appropriate effects and score").slice(0, 200)}${lines.length ? ", every spoken line clear and in Japanese" : ""}. ${lines.length ? NO_TEXT_SPOKEN : NO_TEXT}`
+  );
+}
+
+/**
+ * A long Kling episode, animated from its opening frame. Shots get time codes so the day keeps its pace,
+ * and every line is spoken aloud in Japanese.
+ */
+export function episodePrompt(cast, shots, sound, lines = [], seconds = 30) {
+  const b = checkShots(shots, "episode");
+  const step = seconds / b.length;
+  const t = (x) => `${Math.round(x)}s`;
+  return (
+    "A full-colour TV anime episode, starting exactly from the opening frame. Keep every character on model in every shot, exactly as in the opening frame. " +
+    `${everyone(cast)} ${FORMATS.episode.cut} ` +
+    b.map((shot, i) => `Shot ${i + 1} (${t(i * step)}-${t((i + 1) * step)}): ${shot}`).join(" ") +
+    (lines.length ? ` ${voiceLines(cast, lines)} All dialogue is spoken aloud in Japanese by Japanese anime voice actors, emotional and natural, lips in sync.` : "") +
+    ` ${LINE} Sound: ${(sound || "ambient sound that changes with the time of day and a gentle anime score").slice(0, 200)}${lines.length ? ", every spoken line clear and in Japanese" : ""}. ${lines.length ? NO_TEXT_SPOKEN : NO_TEXT}`
   );
 }
 

@@ -24,7 +24,7 @@ function fakeHiggsfield() {
     const json = (body) => ({ ok: true, status: 200, json: async () => body });
     if (init.method === "POST") {
       const id = `job${jobs.size + 1}`;
-      jobs.set(id, { status: "queued", video: url.includes("happy-wan") });
+      jobs.set(id, { status: "queued", video: /happy-wan|kling-video/.test(url) });
       return json({ request_id: id, status: "queued" });
     }
     const id = url.split("/").at(-2);
@@ -466,7 +466,7 @@ test("schedule: launched get an episode every hour and a side image every 30 min
   const store = { characters: new Map([["mika", { ...mika }]]), posts: [], meta: {}, save: async () => {} };
   let story;
   const pipeline = createPipeline({ env: { ...env, DAILY_SCENE_CAP: "999" }, fetcher: hf.fetcher, onChange: (p) => store.posts.unshift(...story.settle(p)) });
-  story = createStory({ store, pipeline, env: { MAX_STARTS_PER_CHECK: "99" }, fetcher: off, now: () => new Date(t) });
+  story = createStory({ store, pipeline, env: { MAX_STARTS_PER_CHECK: "99", EPISODE_EVERY_MIN: "0" }, fetcher: off, now: () => new Date(t) });
   const finish = async () => { for (let i = 0; i < 4; i++) { hf.finishAll(); await pipeline.advanceAll(); } };
   const subjects = (list) => list.map((p) => `${p.meta.subject}:${p.meta.side ? "side" : p.meta.beat}`);
 
@@ -494,7 +494,7 @@ test("schedule: originals post again only when ORIGINAL_EVERY_MIN is set", async
   const hf = fakeHiggsfield();
   const store = { characters: new Map([["mika", { ...mika }]]), posts: [], meta: {}, save: async () => {} };
   const pipeline = createPipeline({ env: { ...env, DAILY_SCENE_CAP: "999" }, fetcher: hf.fetcher, onChange: () => {} });
-  const story = createStory({ store, pipeline, env: { MAX_STARTS_PER_CHECK: "99", ORIGINAL_EVERY_MIN: "20" }, fetcher: off, now: () => new Date(t) });
+  const story = createStory({ store, pipeline, env: { MAX_STARTS_PER_CHECK: "99", ORIGINAL_EVERY_MIN: "20", EPISODE_EVERY_MIN: "0" }, fetcher: off, now: () => new Date(t) });
   const s = (await story.schedule()).map((p) => p.meta.subject);
   assert.equal(s[0], "mika");
   assert.equal(s.length, 7);
@@ -508,7 +508,7 @@ test("video is rationed: launched characters get a scene at most every 6 hours, 
   const store = { characters: new Map([["mika", { ...mika }]]), posts: [], meta: {}, save: async () => {} };
   let story;
   const pipeline = createPipeline({ env: { ...env, DAILY_SCENE_CAP: "999" }, fetcher: hf.fetcher, onChange: (p) => store.posts.unshift(...story.settle(p)) });
-  story = createStory({ store, pipeline, env: { MAX_STARTS_PER_CHECK: "99", ORIGINAL_EVERY_MIN: "20" }, fetcher: off, now: () => new Date(t) });
+  story = createStory({ store, pipeline, env: { MAX_STARTS_PER_CHECK: "99", ORIGINAL_EVERY_MIN: "20", EPISODE_EVERY_MIN: "0" }, fetcher: off, now: () => new Date(t) });
   const finish = async () => { for (let i = 0; i < 4; i++) { hf.finishAll(); await pipeline.advanceAll(); } };
   const kinds = (list) => Object.fromEntries(list.filter((p) => !p.meta.side).map((p) => [p.meta.subject, p.kind]));
   // Episode 1: Mika (launched) gets her anime scene; originals get manga pages instead.
@@ -527,4 +527,72 @@ test("video is rationed: launched characters get a scene at most every 6 hours, 
   t += 5 * 60 * 60_000;
   k = kinds(await story.schedule());
   assert.equal(k.mika, "scene");
+});
+
+
+test("a long episode: opening frame, then Kling animates the whole day from it with Japanese lines", async () => {
+  const hf = fakeHiggsfield();
+  const p = createPipeline({ env: { ...env, EPISODE_SECONDS: "40" }, fetcher: hf.fetcher });
+  const day = ["first light, she wakes", "morning walk", "late morning, she meets Kitsune", "noon, lunch", "afternoon, trouble", "dusk, she fixes it", "night, alone on a roof"];
+  const ep = await p.create({ kind: "episode", cast: ["arashi", "kitsune"], shots: day, lines: [{ shot: 3, speaker: "kitsune", jp: "また寝坊した？", en: "Overslept again?" }] });
+  assert.equal(ep.state, "frame");
+  assert.equal(ep.seconds, 40);
+  const frame = JSON.parse(hf.calls[0].init.body);
+  assert.deepEqual(frame.image_urls, ["https://example.test/cast/arashi.jpg", "https://example.test/cast/kitsune.jpg"]);
+  assert.match(frame.prompt, /first light, she wakes/);
+  hf.finish("job1");
+  assert.equal((await p.advance(ep.id)).state, "video");
+  const call = hf.calls.find((c) => c.url.endsWith("/kling-video/v4.5-preview/image-to-video"));
+  const body = JSON.parse(call.init.body);
+  assert.equal(body.image_url, "https://cdn.test/job1.png");
+  assert.equal(body.duration, 40);
+  assert.equal(body.resolution, "1080p");
+  assert.match(body.prompt, /Shot 1 \(0s-6s\): first light/);
+  assert.match(body.prompt, /Shot 7 \(34s-40s\): night/);
+  assert.match(body.prompt, /Kitsune speaks in Japanese.*また寝坊した？/);
+  assert.match(body.prompt, /spoken aloud in Japanese/);
+  hf.finish("job2");
+  const done = await p.advance(ep.id);
+  assert.equal(done.state, "done");
+  assert.equal(done.videoUrl, "https://cdn.test/job2.mp4");
+  assert.equal(done.imageUrl, "https://cdn.test/job1.png");
+  await assert.rejects(p.create({ kind: "episode", cast: ["arashi"], shots: day.slice(0, 3) }), /6 to 9/);
+});
+
+test("schedule: a launched character gets one long episode a week, after their origin, without moving the arc", async () => {
+  const off = async () => ({ ok: false });
+  let t = Date.parse("2026-01-01T12:00:00Z");
+  const hf = fakeHiggsfield();
+  const store = { characters: new Map([["mika", { ...mika }]]), posts: [], meta: {}, save: async () => {} };
+  let story;
+  const pipeline = createPipeline({ env: { ...env, DAILY_SCENE_CAP: "999" }, fetcher: hf.fetcher, onChange: (p) => store.posts.unshift(...story.settle(p)) });
+  story = createStory({ store, pipeline, env: { MAX_STARTS_PER_CHECK: "99" }, fetcher: off, now: () => new Date(t) });
+  const finish = async () => { for (let i = 0; i < 4; i++) { hf.finishAll(); await pipeline.advanceAll(); } };
+  const subjects = (list) => list.map((p) => `${p.meta.subject}:${p.meta.side ? "side" : p.meta.beat}`);
+  // The origin comes first: an episode needs a story to build on.
+  assert.deepEqual(subjects(await story.schedule()), ["mika:origin"]);
+  await finish();
+  // Next check: the weekly episode is due.
+  t += 60_000;
+  const [ep] = await story.schedule();
+  assert.equal(ep.kind, "episode");
+  assert.equal(ep.meta.beat, "episode");
+  await finish();
+  const post = store.posts[0];
+  assert.equal(post.beat, "episode");
+  assert.equal(post.episode, 1);
+  assert.ok(post.video.endsWith(".mp4"));
+  assert.equal(post.length, "0:30");
+  assert.ok(post.lines.some((l) => /[\u3040-\u30ff]/.test(l.jp)));
+  assert.equal(story.arcs().mika.beat, 1); // the arc did not move
+  assert.equal(story.arcs().mika.log.at(-1).kind, "episode");
+  // Not again for a week; the normal hourly beats carry on.
+  t += 60 * 60_000;
+  assert.deepEqual(subjects(await story.schedule()), ["mika:quiet"]);
+  await finish();
+  t += 6 * 24 * 60 * 60_000; // six days and an hour since the episode: still not due
+  assert.deepEqual(subjects(await story.schedule()), ["mika:encounter"]);
+  await finish();
+  t += 24 * 60 * 60_000; // past the week
+  assert.deepEqual(subjects(await story.schedule()), ["mika:episode"]);
 });
