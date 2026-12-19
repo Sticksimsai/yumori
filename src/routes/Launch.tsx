@@ -25,7 +25,7 @@ const STEP_TEXT: Record<string, string> = {
 };
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const errText = (e: unknown) => (e instanceof ApiError ? (e.detail ?? e.code) : e instanceof Error ? e.message : "Something went wrong.");
-const canHover = () => typeof window !== "undefined" && window.matchMedia("(hover: hover)").matches;
+const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /* ---------- Community wall: everything the cast has made ---------- */
 
@@ -65,14 +65,24 @@ function wall(): Item[] {
 
 function WallTile({ it, big }: { it: Item; big?: boolean }) {
   const ref = useRef<HTMLVideoElement>(null);
-  const play = () => { if (canHover()) ref.current?.play().catch(() => {}); };
-  const stop = () => { const v = ref.current; if (v) { v.pause(); v.currentTime = 0; } };
+  const [on, setOn] = useState(false);
+  // Scenes autoplay (muted, looping) while the tile is on screen, and pause when scrolled away.
+  useEffect(() => {
+    const v = ref.current;
+    if (!v || reducedMotion() || !("IntersectionObserver" in window)) return;
+    const io = new IntersectionObserver(([e]) => {
+      if (e?.isIntersecting) v.play().then(() => setOn(true)).catch(() => {});
+      else v.pause();
+    }, { threshold: 0.35 });
+    io.observe(v);
+    return () => io.disconnect();
+  }, []);
   const label = it.kind === "scene" ? "Scene" : it.kind === "manga" ? "原稿 Manga" : "Still";
   return (
-    <Link to={`/c/${it.c.id}`} className={`wall-tile ${it.kind}${big ? " big" : ""}`} onMouseEnter={play} onMouseLeave={stop} onFocus={play} onBlur={stop}
+    <Link to={`/c/${it.c.id}`} className={`wall-tile ${it.kind}${big ? " big" : ""}${on ? " playing" : ""}`}
       aria-label={`${label} by ${it.c.name}`}>
       <img src={it.img} alt="" loading="lazy" />
-      {it.video && <video ref={ref} src={it.video} muted loop playsInline preload="none" />}
+      {it.video && <video ref={ref} src={it.video} poster={it.img} muted loop playsInline preload="metadata" />}
       <span className="wall-kind">{it.kind === "scene" && <span aria-hidden="true">▶</span>}{label}</span>
       <span className="wall-who">
         <Avatar c={it.c} size={22} />
