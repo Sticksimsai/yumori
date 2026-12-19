@@ -1,0 +1,74 @@
+import { useEffect, useState } from "react";
+import { get } from "../lib/remote";
+import { short } from "../lib/wallet";
+
+type Stats = { mint: string; priceUsd: number | null; marketCapUsd: number | null; holders: number | null; holdersCapped?: boolean; graduated: boolean | null; updatedAt: string };
+
+const usd = (n: number | null) => {
+  if (n == null) return "—";
+  if (n >= 1e9) return `$${(n / 1e9).toFixed(2)}B`;
+  if (n >= 1e6) return `$${(n / 1e6).toFixed(2)}M`;
+  if (n >= 1e3) return `$${(n / 1e3).toFixed(1)}K`;
+  return `$${n.toFixed(0)}`;
+};
+const SUB = "₀₁₂₃₄₅₆₇₈₉";
+/** Small prices the way traders read them: $0.0₅56 means five zeros after the decimal point, then 56. */
+const price = (n: number | null) => {
+  if (n == null || !Number.isFinite(n)) return "—";
+  if (n >= 0.01) return `$${n.toFixed(4)}`;
+  const frac = n.toFixed(14).split(".")[1];
+  const zeros = frac.match(/^0*/)![0].length;
+  const sig = frac.slice(zeros, zeros + 3).replace(/0+$/, "") || "0";
+  return zeros >= 3 ? `$0.0${String(zeros).split("").map((d) => SUB[+d]).join("")}${sig}` : `$0.${"0".repeat(zeros)}${sig}`;
+};
+
+/** The coin behind a launched character: copyable CA, live market cap, holders, price, links. */
+export function TokenPanel({ id, ticker, mint }: { id: string; ticker: string; mint: string }) {
+  const [s, setS] = useState<Stats | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    const load = () => get<Stats>(`/v1/coin/${id}`).then((x) => { if (live) { setS(x); setFailed(false); } }, () => live && setFailed(true));
+    load();
+    const t = setInterval(load, 30_000);
+    return () => { live = false; clearInterval(t); };
+  }, [id]);
+
+  const copy = () => navigator.clipboard?.writeText(mint).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1600); }, () => {});
+  const loading = !s && !failed;
+
+  return (
+    <section className="tok" aria-label={`$${ticker} coin`}>
+      <header className="tok-head">
+        <span className="tok-tick num">${ticker}</span>
+        <span className="tok-live"><i />{s?.graduated ? "Graduated" : "Live on Pump.fun"}</span>
+      </header>
+
+      <button type="button" className={`tok-ca${copied ? " ok" : ""}`} onClick={copy} aria-label={`Copy contract address ${mint}`}>
+        <span className="tok-ca-lbl">CA</span>
+        <span className="num tok-ca-full">{mint}</span>
+        <span className="num tok-ca-short">{short(mint)}</span>
+        <span className="tok-ca-btn">{copied ? "Copied ✓" : "Copy"}</span>
+      </button>
+
+      <div className="tok-stats">
+        <div><span>Market cap</span><b className={`num${loading ? " sk" : ""}`}>{loading ? "" : usd(s?.marketCapUsd ?? null)}</b></div>
+        <div><span>Holders</span><b className={`num${loading ? " sk" : ""}`}>{loading ? "" : s?.holders == null ? "—" : `${s.holders.toLocaleString()}${s.holdersCapped ? "+" : ""}`}</b></div>
+        <div><span>Price</span><b className={`num${loading ? " sk" : ""}`}>{loading ? "" : price(s?.priceUsd ?? null)}</b></div>
+      </div>
+
+      <div className="tok-links">
+        <a className="btn" href={`https://pump.fun/coin/${mint}`} target="_blank" rel="noopener noreferrer">Trade ${ticker}</a>
+        <a className="btn ghost" href={`https://dexscreener.com/solana/${mint}`} target="_blank" rel="noopener noreferrer">Chart ↗</a>
+        <a className="btn ghost" href={`https://solscan.io/token/${mint}`} target="_blank" rel="noopener noreferrer">Solscan ↗</a>
+      </div>
+
+      <footer className="tok-foot num">
+        <span>Quote SOL</span><span>Creator fees → treasury</span>
+        <span>{failed ? "Live numbers unavailable" : s ? `Updated ${new Date(s.updatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "Loading…"}</span>
+      </footer>
+    </section>
+  );
+}

@@ -16,6 +16,7 @@ import { createServer } from "node:http";
 import { timingSafeEqual } from "node:crypto";
 import { checkKey, HiggsfieldError } from "./higgsfield.mjs";
 import { createPfp } from "./pfp.mjs";
+import { createCoinStats } from "./coin.mjs";
 
 let hfKey = { ok: null, reason: "not_checked" };
 import { CAST, createPipeline } from "./pipeline.mjs";
@@ -54,6 +55,7 @@ const previews = createPreviews({ env, previews: store.previews, onChange: () =>
 const site = pipeline.settings.site;
 const apiOrigin = (process.env.PUBLIC_API_URL || "").replace(/\/$/, "");
 const pfp = createPfp();
+const coins = createCoinStats({ rpcUrl: launch.config?.rpcUrl });
 const visitor = (req) => String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").split(",")[0].trim();
 // ALLOWED_ORIGIN may list several origins, comma separated (the custom domain and the onrender one).
 const origins = (env.ALLOWED_ORIGIN || site).split(",").map((o) => o.trim().replace(/\/$/, "")).filter(Boolean);
@@ -132,6 +134,17 @@ createServer(async (req, res) => {
       if (draft) {
         const p = await previews.get(draft[1]);
         return p ? send(res, 200, p) : send(res, 404, { error: "not_found" });
+      }
+      // Live coin numbers for a launched character: market cap in USD and holders (cached a minute).
+      const coin = path.match(/^\/v1\/coin\/([a-z0-9]{1,24})$/);
+      if (coin) {
+        const c = store.characters.get(coin[1]);
+        if (!c?.mint) return send(res, 404, { error: "not_found" });
+        try {
+          return send(res, 200, await coins.get(c.mint), { "cache-control": "public, max-age=30" });
+        } catch (e) {
+          return send(res, 502, { error: "coin_unavailable" });
+        }
       }
       // 500 x 500 profile picture: /m/<launchId>.png for the coin, /pfp/<characterId>.png for the site.
       const square = path.match(/^\/m\/([A-Za-z0-9_-]{8,36})\.png$/) ?? path.match(/^\/pfp\/([a-z0-9]{1,24})\.png$/);
