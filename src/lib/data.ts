@@ -221,7 +221,7 @@ export const media = (id: string): Media => {
 
 export type RemoteState = {
   config: { launch: { live: boolean; quote?: string; treasury?: string; maxDevBuySol?: number; missing?: string[] }; scenes: boolean };
-  characters: { id: string; name: string; kanji: string; tint: string; ticker: string; world: string; bio: string; mint: string; keyArtUrl?: string }[];
+  characters: { id: string; name: string; kanji: string; tint: string; ticker: string; world: string; bio: string; mint: string; keyArtUrl?: string; avatarUrl?: string }[];
   posts: { id: string; charId: string; at: string; text: string; feat?: string[]; length?: string; poster?: string; manga?: string; video?: string; image?: string; beat?: BeatKind; ep?: number; page?: boolean; lines?: Line[] }[];
   arcs?: Record<string, Omit<Arc, "look"> & { look?: string }>;
 };
@@ -235,7 +235,7 @@ const ago = (iso: string) => {
 export function mergeRemote(state: RemoteState) {
   for (const r of state.characters) {
     if (characters.some((c) => c.id === r.id)) continue;
-    remoteMedia.set(r.id, { poster: r.keyArtUrl, avatar: r.keyArtUrl });
+    remoteMedia.set(r.id, { poster: r.keyArtUrl, avatar: r.avatarUrl ?? r.keyArtUrl });
     characters.unshift({ id: r.id, name: r.name, kanji: r.kanji, tint: r.tint, ticker: r.ticker, mint: r.mint, world: r.world, worldJp: "", bio: r.bio, line: r.bio, isNew: true, episodes: [] });
   }
   for (const p of [...state.posts].reverse()) {
