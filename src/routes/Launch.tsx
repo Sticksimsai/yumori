@@ -27,6 +27,46 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const errText = (e: unknown) => (e instanceof ApiError ? (e.detail ?? e.code) : e instanceof Error ? e.message : "Something went wrong.");
 const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+/* ---------- Drawing progress: three images take Higgsfield roughly half a minute ---------- */
+const EXPECT = 35; // seconds, typical; the bar eases toward 95% and finishes when the images land
+const STAGES = [
+  { at: 0, jp: "構想", en: "Reading your description" },
+  { at: 4, jp: "下書き", en: "Sketching the silhouette" },
+  { at: 12, jp: "線画", en: "Inking the line art" },
+  { at: 22, jp: "彩色", en: "Laying down colour" },
+  { at: 32, jp: "仕上げ", en: "Lighting and final polish" },
+];
+const eased = (t: number) => Math.min(0.95, 1 - Math.exp(-t / (EXPECT * 0.55)));
+
+function DrawProgress({ elapsed, done }: { elapsed: number; done: number }) {
+  const stage = [...STAGES].reverse().find((s) => elapsed >= s.at) ?? STAGES[0];
+  const pct = Math.round(Math.max(eased(elapsed), done / 3) * 100);
+  return (
+    <div className="draw" role="status" aria-live="polite">
+      <div className="draw-top">
+        <span className="draw-stage"><b className="kj">{stage.jp}</b>{stage.en}…</span>
+        <span className="num draw-pct">{pct}%</span>
+      </div>
+      <div className="draw-bar" aria-hidden="true"><i style={{ width: `${pct}%` }} /></div>
+      <div className="draw-foot num">
+        <span>{done}/3 styles ready</span>
+        <span>{Math.floor(elapsed)}s · usually ~{EXPECT}s</span>
+      </div>
+    </div>
+  );
+}
+
+function CardLoader({ elapsed, seed }: { elapsed: number; seed: number }) {
+  const pct = Math.round(eased(Math.max(0, elapsed - seed * 0.4)) * 100);
+  return (
+    <span className="cardload" aria-hidden="true">
+      <span className="cardload-scan" />
+      <span className="cardload-ring"><span className="kj">描</span></span>
+      <span className="cardload-pct num">{pct}%</span>
+    </span>
+  );
+}
+
 /* ---------- Community wall: everything the cast has made ---------- */
 
 type Item = { key: string; kind: "scene" | "still" | "manga"; c: Character; img: string; video?: string; feat?: Character[] };
@@ -136,6 +176,14 @@ export default function Launch() {
   const [tab, setTab] = useState<"community" | "drafts" | "how">("community");
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
+  // Drawing clock: drives the progress bar, the stage line and each card's counter.
+  const [startedAt, setStartedAt] = useState(0);
+  const [nowMs, setNowMs] = useState(0);
+  useEffect(() => {
+    if (!drawing) return;
+    const t = setInterval(() => setNowMs(Date.now()), 200);
+    return () => clearInterval(t);
+  }, [drawing]);
 
   const round = rounds[0];
   const busy = stage.kind === "busy";
@@ -149,12 +197,14 @@ export default function Launch() {
     if (drawing || busy) return;
     setArtError("");
     setDrawing(true);
+    setStartedAt(Date.now());
+    setNowMs(Date.now());
     setPick(null);
     try {
       let r = await post<Round>("/v1/preview", { look, world: v.world });
       setRounds((all) => [r, ...all]);
-      for (let i = 0; i < 90 && alive.current && r.options.some((o) => o.state === "pending"); i++) {
-        await wait(4000);
+      for (let i = 0; i < 180 && alive.current && r.options.some((o) => o.state === "pending"); i++) {
+        await wait(i === 0 ? 1500 : 2000);
         r = await get<Round>(`/v1/preview/${r.id}`);
         const next = r;
         setRounds((all) => all.map((x) => (x.id === next.id ? next : x)));
@@ -236,9 +286,13 @@ export default function Launch() {
             <div className="studio-row">
               <span className="mu">{look.length}/400 · original characters only</span>
             </div>
-            <button type="button" className="btn ghost block" onClick={generate} disabled={!artOn || tooShort || drawing || busy}>
-              {drawing ? "Drawing three styles…" : round ? "Regenerate" : "Generate 3 styles"}
-            </button>
+            {drawing ? (
+              <DrawProgress elapsed={(nowMs - startedAt) / 1000} done={round?.options.filter((o) => o.state !== "pending").length ?? 0} />
+            ) : (
+              <button type="button" className="btn ghost block" onClick={generate} disabled={!artOn || tooShort || busy}>
+                {round ? "Regenerate" : "Generate 3 styles"}
+              </button>
+            )}
             {loaded && !artOn && <p className="studio-note">Art switches on when launches open. The three below are examples of each style.</p>}
             {artError && <p className="studio-note warn" role="alert">{artError}</p>}
           </section>
@@ -255,7 +309,7 @@ export default function Launch() {
                     <span className="style-art">
                       <img src={ready ? o.url : s.example} alt={ready ? `${s.label} version of your character` : `Example of the ${s.label} style`} className={ready ? "" : "ex"} />
                       {!o && <em>Example</em>}
-                      {o?.state === "pending" && <em>Drawing…</em>}
+                      {o?.state === "pending" && <CardLoader elapsed={(nowMs - startedAt) / 1000} seed={s.id.length} />}
                       {o?.state === "failed" && <em>Didn't come out</em>}
                       {pick === s.id && <span className="style-check" aria-hidden="true">✓</span>}
                     </span>

@@ -915,3 +915,28 @@ button.wall-tile:disabled { opacity: 0.6; cursor: default; }
 @media (max-width: 520px) { .wm-backdrop { place-items: end center; padding: 0; } .wm { width: 100%; border-radius: 22px 22px 0 0; animation-name: wmUp; } }
 @keyframes wmUp { from { transform: translateY(100%); } }
 @media (prefers-reduced-motion: reduce) { .wm, .wm-backdrop, .wm-list li, .wm-mark, .wm::before, .wallet-dot, .wm-live i { animation: none !important; } }
+
+/* Launch studio: drawing progress */
+.draw { border: 1px solid rgba(194, 244, 51, 0.35); border-radius: 12px; padding: 12px 14px; background: linear-gradient(135deg, rgba(194, 244, 51, 0.07), transparent 60%), var(--el); display: grid; gap: 8px; }
+.draw-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.draw-stage { font-size: 13.5px; display: flex; align-items: baseline; gap: 8px; animation: drawIn 0.35s ease-out both; }
+.draw-stage b { color: var(--p); font-weight: 400; font-size: 14px; }
+.draw-pct { font-size: 15px; font-weight: 700; color: var(--p); }
+.draw-bar { position: relative; height: 6px; border-radius: 999px; background: #0b0c0e; overflow: hidden; }
+.draw-bar i { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: linear-gradient(90deg, #8fbf1f, var(--p)); box-shadow: 0 0 12px rgba(194, 244, 51, 0.7); transition: width 0.4s ease-out; }
+.draw-bar i::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent); background-size: 60px 100%; animation: drawSheen 1.1s linear infinite; }
+.draw-foot { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--mu); letter-spacing: 0.04em; }
+.cardload { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(9, 10, 12, 0.45); overflow: hidden; }
+.cardload-scan { position: absolute; left: 0; right: 0; height: 30%; top: -30%; background: linear-gradient(180deg, transparent, rgba(194, 244, 51, 0.28), transparent); animation: cardScan 1.8s ease-in-out infinite; }
+.cardload-ring { position: relative; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 999px; background: rgba(9, 10, 12, 0.75); }
+.cardload-ring::before { content: ""; position: absolute; inset: -3px; border-radius: inherit; border: 3px solid transparent; border-top-color: var(--p); border-right-color: rgba(194, 244, 51, 0.4); animation: wmSpinRing 0.9s linear infinite; }
+.cardload-ring .kj { font-size: 20px; color: var(--p); animation: cardInk 1.6s ease-in-out infinite; }
+.cardload-pct { position: absolute; bottom: 8px; right: 8px; font-size: 10.5px; color: var(--p); background: rgba(9, 10, 12, 0.8); padding: 2px 6px; border-radius: 999px; }
+.style-art img:not(.ex) { animation: cardReveal 0.7s cubic-bezier(0.2, 1, 0.3, 1) both; }
+.style.loading .style-art::after { display: none; }
+@keyframes drawSheen { from { background-position: -60px 0; } to { background-position: 300px 0; } }
+@keyframes drawIn { from { opacity: 0; transform: translateY(4px); } }
+@keyframes cardScan { to { top: 100%; } }
+@keyframes cardInk { 50% { opacity: 0.45; transform: scale(0.9); } }
+@keyframes cardReveal { from { clip-path: inset(0 100% 0 0); filter: brightness(2.2); } 60% { filter: brightness(1.3); } to { clip-path: inset(0 0 0 0); filter: none; } }
+@media (prefers-reduced-motion: reduce) { .cardload-scan, .cardload-ring::before, .cardload-ring .kj, .draw-bar i::after, .style-art img:not(.ex) { animation: none !important; } }

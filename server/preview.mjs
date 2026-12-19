@@ -16,6 +16,8 @@ export function createPreviews({ env = process.env, fetcher = fetch, now = () =>
   const dailyCap = Math.max(0, Number(env.DAILY_PREVIEW_CAP ?? 40));
   const hourlyPerVisitor = Math.max(1, Number(env.PREVIEWS_PER_HOUR ?? 3));
   const configured = Boolean(env.HF_API_KEY_ID && env.HF_API_KEY_SECRET);
+  // Preview resolution: lower is quicker to draw. The picked image becomes the character's key art.
+  const previewRes = ["1k", "2k", "4k"].includes(env.PREVIEW_RESOLUTION) ? env.PREVIEW_RESOLUTION : "2k";
   const opts = { fetcher, env };
 
   const view = (p) => ({ id: p.id, look: p.look, options: p.options.map(({ style, state, url }) => ({ style, state, url })) });
@@ -38,15 +40,13 @@ export function createPreviews({ env = process.env, fetcher = fetch, now = () =>
     const id = randomUUID();
     const person = { name: "The character", look: text };
     const preview = { id, look: text, world: clean(world, 40), visitor, createdAt: t.toISOString(), options: [] };
-    for (const style of STYLES) {
-      const body = { prompt: keyArtPrompt(person, preview.world, style), quality: "high", resolution: "2k", aspect_ratio: "16:9", enhance_prompt: false, moderation: "auto" };
-      try {
-        preview.options.push({ style, state: "pending", job: await submit(imageModel, body, `${id}-${style}`, opts) });
-      } catch (e) {
-        if (e instanceof HiggsfieldError && e.code === "not_configured") throw e;
-        preview.options.push({ style, state: "failed" });
-      }
-    }
+    // All three styles are submitted at once, so the round takes as long as the slowest image, not the sum.
+    const sent = await Promise.allSettled(STYLES.map((style) =>
+      submit(imageModel, { prompt: keyArtPrompt(person, preview.world, style), quality: "high", resolution: previewRes, aspect_ratio: "16:9", enhance_prompt: false, moderation: "auto" }, `${id}-${style}`, opts)));
+    sent.forEach((r, i) => {
+      if (r.status === "rejected" && r.reason instanceof HiggsfieldError && r.reason.code === "not_configured") throw r.reason;
+      preview.options.push(r.status === "fulfilled" ? { style: STYLES[i], state: "pending", job: r.value } : { style: STYLES[i], state: "failed" });
+    });
     if (preview.options.every((o) => o.state === "failed")) throw new HiggsfieldError("submit_rejected", "the art service turned the request down");
     previews.set(id, preview);
     await onChange();
@@ -58,14 +58,16 @@ export function createPreviews({ env = process.env, fetcher = fetch, now = () =>
     const p = previews.get(id);
     if (!p) return undefined;
     let changed = false;
-    for (const o of p.options) {
-      if (o.state !== "pending") continue;
-      const r = await status(o.job, opts).catch(() => null);
-      if (!r || waiting(r.status)) continue;
+    // Check every unfinished option at the same time.
+    const open = p.options.filter((o) => o.state === "pending");
+    const results = await Promise.all(open.map((o) => status(o.job, opts).catch(() => null)));
+    open.forEach((o, i) => {
+      const r = results[i];
+      if (!r || waiting(r.status)) return;
       if (r.status === "completed" && r.url) Object.assign(o, { state: "done", url: r.url });
       else o.state = "failed";
       changed = true;
-    }
+    });
     if (changed) await onChange();
     return view(p);
   }
