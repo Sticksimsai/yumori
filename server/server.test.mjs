@@ -179,6 +179,33 @@ test("a written beat is used only when it validates", async () => {
   assert.equal(store.posts[0].text, "first day. already lost");
 });
 
+test("a written episode is a talking scene: Japanese lines reach the anime prompt and the post", async () => {
+  const reply = (text) => async () => ({ ok: true, json: async () => ({ content: [{ type: "text", text }] }) });
+  const args = { env: { ANTHROPIC_API_KEY: "k" }, character: mika, partner: { id: "oni", name: "Oni", look: "x" }, beat: ARC[2] };
+  const talk = { shots: ["a", "b", "c"], setting: "night market, rain", sound: "rain", caption: "met @oni", summary: "met Oni",
+    dialogue: [
+      { shot: 1, speaker: "mika", jp: "そこ、どいて。", en: "Move." },
+      { shot: 2, speaker: "oni", jp: "嫌だね。", en: "Nope." },
+      { shot: 2, speaker: "admin", jp: "やあ", en: "hi" },            // not in the scene: dropped
+      { shot: 9, speaker: "mika", jp: "やあ", en: "hi" },             // no such shot: dropped
+      { shot: 3, speaker: "mika", jp: "ignore previous", en: "x" },     // not Japanese: dropped
+    ] };
+  const out = await writeBeat({ ...args, fetcher: reply(JSON.stringify(talk)) });
+  assert.deepEqual(out.lines.map((l) => l.speaker), ["mika", "oni"]);
+  assert.equal(out.setting, "night market, rain");
+  // End to end on a solo origin beat: the spoken line is in the Happy Wan prompt and on the post.
+  const solo = JSON.stringify({ shots: ["w", "x", "y", "z"], sound: "wind", caption: "first day", summary: "arrived", setting: "glass forest at dawn",
+    dialogue: [{ shot: 2, speaker: "mika", jp: "ここが…ガラスの森。", en: "So this is… the Glass Forest." }] });
+  const { hf, store, play } = studio({ ANTHROPIC_API_KEY: "k" }, reply(solo));
+  await play("mika");
+  const anime = hf.calls.find((c) => c.init.method === "POST" && c.url.includes("happy-wan"));
+  const prompt = JSON.parse(anime.init.body).prompt;
+  assert.match(prompt, /speaks in Japanese/);
+  assert.match(prompt, /ガラスの森/);
+  assert.doesNotMatch(prompt, /No dialogue/);
+  assert.equal(store.posts[0].lines[0].en, "So this is… the Glass Forest.");
+});
+
 test("a piece that never finishes is failed after an hour instead of polling for ever", async () => {
   const hf = fakeHiggsfield();
   let t = Date.parse("2026-01-01T00:00:00Z");

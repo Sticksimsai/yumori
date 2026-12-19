@@ -4,6 +4,13 @@
 
 const LINE = "Sharp clean line art, detailed cel shading with hard-edged shadows, high-budget TV anime, never soft watercolour or storybook.";
 const NO_TEXT = "No dialogue, no subtitles, no text, no logos, no watermark.";
+const NO_TEXT_SPOKEN = "No subtitles, no on-screen text, no logos, no watermark.";
+
+/** Spoken lines for a talking scene: Japanese voice acting, lips in sync. Names come from the cast list. */
+function voiceLines(cast, lines = []) {
+  const name = (id) => cast.find((c) => c.id === id)?.name ?? id;
+  return lines.map((l) => `In shot ${l.shot}, ${name(l.speaker)} speaks in Japanese, mouth moving in sync, natural anime voice acting: \u300c${l.jp}\u300d`).join(" ");
+}
 
 /** Film grammar per format: how a scene is cut and graded, how its manga page and stills are drawn. */
 export const FORMATS = {
@@ -85,7 +92,7 @@ export function mangaPrompt(cast, shots, name = "action") {
  * `refs` is the list of reference images in the order they are sent, each
  * { url, for }: "page" for the manga page, or a character's name.
  */
-export function scenePrompt(cast, shots, sound, name = "action", refs = []) {
+export function scenePrompt(cast, shots, sound, name = "action", refs = [], lines = []) {
   const b = checkShots(shots, name);
   const page = refs.findIndex((r) => r.for === "page");
   const designs = refs.map((r, i) => (r.for === "page" ? null : `@Image${i + 1} for ${r.for}'s exact design and palette`)).filter(Boolean).join("; ");
@@ -96,7 +103,8 @@ export function scenePrompt(cast, shots, sound, name = "action", refs = []) {
     `Use ${designs}. Keep every character on model in every shot. ${everyone(cast)} ` +
     `${format(name).cut} ` +
     b.map((shot, i) => `${b.length > 1 ? `Shot ${i + 1}, ` : ""}${shot}`).join(" ") +
-    ` ${LINE} Sound: ${(sound || "scene-appropriate effects and score").slice(0, 200)}. ${NO_TEXT}`
+    (lines.length ? ` ${voiceLines(cast, lines)}` : "") +
+    ` ${LINE} Sound: ${(sound || "scene-appropriate effects and score").slice(0, 200)}${lines.length ? ", every spoken line clear and in Japanese" : ""}. ${lines.length ? NO_TEXT_SPOKEN : NO_TEXT}`
   );
 }
 
