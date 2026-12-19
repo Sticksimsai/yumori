@@ -964,3 +964,11 @@ button.wall-tile:disabled { opacity: 0.6; cursor: default; }
 .tok-foot { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 10.5px; color: #6c6d74; letter-spacing: 0.04em; }
 .tok-foot span:last-child { margin-left: auto; }
 @media (max-width: 560px) { .tok-ca-full { display: none; } .tok-ca-short { display: block; } .tok-stats b { font-size: 15px; } .tok-foot span:last-child { margin-left: 0; } }
+
+/* Character page while the studio answers */
+.char-wait { display: grid; justify-items: center; gap: 10px; padding: 72px 24px; text-align: center; }
+.char-wait-ring { position: relative; display: grid; place-items: center; width: 64px; height: 64px; border-radius: 999px; background: var(--el); margin-bottom: 6px; }
+.char-wait-ring::before { content: ""; position: absolute; inset: -4px; border-radius: inherit; border: 3px solid transparent; border-top-color: var(--p); border-right-color: rgba(194, 244, 51, 0.35); animation: wmSpinRing 0.9s linear infinite; }
+.char-wait-ring .kj { font-size: 26px; color: var(--p); animation: cardInk 1.6s ease-in-out infinite; }
+.char-wait b { font-size: 16px; }
+.char-wait .mu { font-size: 13px; max-width: 36ch; }
