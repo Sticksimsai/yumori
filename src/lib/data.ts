@@ -1,5 +1,5 @@
 // Sample data. Every figure here is invented for layout and must stay labelled
-// "Sample" in the UI. The UI reads only through `api` below, so a real backend
+// "Yumori Originals" in the UI. The UI reads only through `api` below, so a real backend
 // (Pump.fun launches, Happy Wan scene jobs, on-chain prices) can replace it later
 // without touching the screens.
 

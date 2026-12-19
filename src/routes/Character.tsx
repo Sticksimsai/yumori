@@ -37,8 +37,8 @@ export default function Character() {
           <p className="num" style={{ fontSize: 11 }}>CA {short(c.mint)}</p>
         </RailCard>
       ) : (
-        <RailCard title="Sample character" right={<Sample />}>
-          <p>{c.name} is part of the example cast. There is no coin to buy; the scenes show what a launched character gets.</p>
+        <RailCard title="Yumori Original" right={<Sample />}>
+          <p>{c.name} is a Yumori Original, part of the studio's own cast. There is no coin to buy; the scenes show what a launched character gets.</p>
           <Link to="/launch" className="btn">Create your own</Link>
         </RailCard>
       )}

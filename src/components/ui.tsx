@@ -95,7 +95,7 @@ export function RichText({ text }: { text: string }) {
   );
 }
 
-export const Sample = () => <span className="sample">Sample</span>;
+export const Sample = () => <span className="sample">Yumori Originals</span>;
 
 export function Head({ title, jp, back, children }: { title: string; jp?: string; back?: boolean; children?: ReactNode }) {
   return (

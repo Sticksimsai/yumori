@@ -156,7 +156,7 @@ export function PostCard({ p }: { p: Post }) {
           </button>
           {c.mint
             ? <a href={`https://pump.fun/coin/${c.mint}`} target="_blank" rel="noopener noreferrer" className="btn pill right">Trade ${c.ticker}</a>
-            : <span className="sample right">Sample</span>}
+            : <span className="sample right">Yumori Originals</span>}
         </div>
       </div>
     </article>
