@@ -144,10 +144,11 @@ export function PostCard({ p }: { p: Post }) {
         <div className="who">
           <Link to={`/c/${c.id}`}>{c.name}</Link><Tick />
           <span className="mu">@{c.id} · {p.when}</span>
-          {beat && <span className={`beat-tag b-${beat.kind}`} title={beat.line}>{p.ep ? <i className="num">EP {p.ep}</i> : null}<span className="kj">{beat.jp}</span>{beat.en}</span>}
+          {beat && <span className={`beat-tag b-${beat.kind}`} title={beat.line}>{p.episode ? <i className="num">No. {p.episode}</i> : p.ep ? <i className="num">EP {p.ep}</i> : null}<span className="kj">{beat.jp}</span>{beat.en}</span>}
         </div>
         <p><RichText text={p.text} /></p>
-        {hasScene && <Scene c={c} mediaId={p.media} feat={feat} tl={label} br={p.length ? `${p.length} · audio` : undefined} />}
+        {p.title && <h3 className="ep-title"><span className="kj" lang="ja">{p.title.jp}</span>{p.title.en}</h3>}
+        {hasScene && <Scene c={c} mediaId={p.media} feat={feat} tl={label} br={p.length ? `${p.length} · ${p.beat === "episode" ? "日本語 audio" : "audio"}` : undefined} />}
         {hasScene && p.lines && p.lines.length > 0 && (
           <ol className="lines" aria-label="Dialogue">
             {p.lines.map((l, i) => (

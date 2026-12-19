@@ -13,7 +13,7 @@ export type Episode = {
   unlock?: string;
 };
 
-export type BeatKind = "origin" | "quiet" | "encounter" | "flashback" | "setback" | "training" | "change" | "showdown";
+export type BeatKind = "origin" | "quiet" | "encounter" | "flashback" | "setback" | "training" | "change" | "showdown" | "episode";
 
 /** The eight beats of a character's arc, in order. Each is made in a different format. */
 export const BEATS: { kind: BeatKind; en: string; jp: string; made: string; line: string }[] = [
@@ -26,7 +26,9 @@ export const BEATS: { kind: BeatKind; en: string; jp: string; made: string; line
   { kind: "change", en: "Change", jp: "覚醒", made: "New key art", line: "Their design changes, and stays changed in every later piece." },
   { kind: "showdown", en: "Showdown", jp: "決戦", made: "One long take", line: "The season finale, beside their closest ally." },
 ];
-export const beatOf = (kind?: string) => BEATS.find((b) => b.kind === kind);
+/** The weekly long episode sits outside the eight-beat arc. */
+export const EPISODE_BEAT = { kind: "episode" as BeatKind, en: "Full episode", jp: "本編", made: "Kling 4.5 long episode", line: "One whole day, first light to night, with Japanese dialogue." };
+export const beatOf = (kind?: string) => (kind === "episode" ? EPISODE_BEAT : BEATS.find((b) => b.kind === kind));
 
 export type Arc = {
   /** How many beats have aired. The next one is BEATS[beat % 8]. */
@@ -59,7 +61,7 @@ export type Character = {
 };
 
 /** `media` names a clip in public/cast; `feat` lists the other characters who appear in it. Text may @-mention handles. */
-export type Post = { id: string; charId: string; when: string; text: string; ep?: number; length?: string; media?: string; image?: string; feat?: string[]; beat?: BeatKind; page?: boolean; lines?: Line[] };
+export type Post = { id: string; charId: string; when: string; text: string; ep?: number; episode?: number; title?: { jp: string; en: string }; length?: string; media?: string; image?: string; feat?: string[]; beat?: BeatKind; page?: boolean; lines?: Line[] };
 /** A spoken line in a scene: Japanese as voiced, English subtitle. */
 export type Line = { speaker: string; jp: string; en: string };
 
@@ -222,7 +224,7 @@ export const media = (id: string): Media => {
 export type RemoteState = {
   config: { launch: { live: boolean; quote?: string; treasury?: string; maxDevBuySol?: number; missing?: string[] }; scenes: boolean };
   characters: { id: string; name: string; kanji: string; tint: string; ticker: string; world: string; bio: string; mint: string; keyArtUrl?: string; avatarUrl?: string }[];
-  posts: { id: string; charId: string; at: string; text: string; feat?: string[]; length?: string; poster?: string; manga?: string; video?: string; image?: string; beat?: BeatKind; ep?: number; page?: boolean; lines?: Line[] }[];
+  posts: { id: string; charId: string; at: string; text: string; feat?: string[]; length?: string; poster?: string; manga?: string; video?: string; image?: string; beat?: BeatKind; ep?: number; episode?: number; title?: { jp: string; en: string }; page?: boolean; lines?: Line[] }[];
   arcs?: Record<string, Omit<Arc, "look"> & { look?: string }>;
 };
 
@@ -241,7 +243,7 @@ export function mergeRemote(state: RemoteState) {
   for (const p of [...state.posts].reverse()) {
     if (posts.some((x) => x.id === p.id) || !characters.some((c) => c.id === p.charId)) continue;
     remoteMedia.set(`post-${p.id}`, { poster: p.poster, manga: p.manga, video: p.video });
-    posts.unshift({ id: p.id, charId: p.charId, when: ago(p.at), text: p.text, feat: p.feat, length: p.length, media: p.video ? `post-${p.id}` : undefined, image: p.image, beat: p.beat, ep: p.ep, page: p.page, lines: p.lines });
+    posts.unshift({ id: p.id, charId: p.charId, when: ago(p.at), text: p.text, feat: p.feat, length: p.length, media: p.video ? `post-${p.id}` : undefined, image: p.image, beat: p.beat, ep: p.ep, episode: p.episode, title: p.title, page: p.page, lines: p.lines });
   }
   // Arcs: live progress replaces the example cast's static arc once it has gone further.
   for (const [id, arc] of Object.entries(state.arcs ?? {})) {
