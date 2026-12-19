@@ -52,16 +52,19 @@ export class StudioError extends Error {
 // ── The director's vocabulary ───────────────────────────────────────────────
 // Every option the UI offers, and the film language it becomes in the prompt.
 export const OPTIONS = {
+  // Preset 3D sets: each is a hosted Blender scene rendered from every camera angle, day and night.
+  // The render for the chosen set, angle and light is the layout reference for the shot's storyboard frame.
   locations: [
-    ["frozen_lake", "Frozen lake", "凍湖", "a vast frozen lake ringed by dark mountains"],
-    ["festival", "Summer festival", "祭", "a summer festival street of food stalls and paper lanterns"],
-    ["forest", "Dream forest", "森", "an ancient glowing forest of giant mossy trees"],
-    ["cathedral", "Ruined cathedral", "聖堂", "a ruined gothic cathedral full of black candles"],
-    ["neon_city", "Neon city", "都市", "a towering neon megacity of skyscrapers and monorails"],
-    ["rooftop", "Rooftop", "屋上", "a city rooftop with water tanks, railings and a glowing vending machine"],
-    ["shrine", "Mountain shrine", "神社", "a mountain shrine with red torii gates and stone steps"],
-    ["classroom", "Classroom", "教室", "an empty school classroom with tall windows"],
-    ["sky_ship", "Sky ship", "空船", "the deck of an airship sailing above a sea of clouds"],
+    ["neon-street", "Neon street", "ネオン", "a narrow neon-lit city street of signs, lanterns and vending machines"],
+    ["shrine", "Shrine steps", "神社", "mountain shrine steps climbing through red torii gates and stone lanterns to a shrine"],
+    ["rooftop", "Rooftop", "屋上", "a school rooftop with a chain-link fence, water tower and a city skyline"],
+    ["classroom", "Classroom", "教室", "a Japanese school classroom with rows of desks, a chalkboard and tall windows"],
+    ["forest", "Forest clearing", "森", "a clearing in an ancient forest with a mossy boulder, a fallen log and glowing mushrooms"],
+    ["throne-hall", "Throne hall", "玉座", "a vast pillared throne hall with banners, braziers and a golden throne on a dais"],
+    ["frozen-lake", "Frozen lake", "凍湖", "a vast frozen lake ringed by snowy pines and far mountains"],
+    ["festival", "Festival street", "祭", "a summer festival street of food stalls under strings of paper lanterns"],
+    ["train-platform", "Train platform", "駅", "a rural train station platform under a canopy, a train pulling in"],
+    ["sky-ship", "Sky-ship deck", "空船", "the deck of a wooden airship under a balloon envelope, above a sea of clouds"],
     ["custom", "Prompt only", "自由", ""],
   ],
   times: [["dawn", "Dawn", "at dawn, soft pink and gold light"], ["day", "Day", "in bright daylight"], ["dusk", "Dusk", "at dusk, warm orange backlight"], ["night", "Night", "at night, deep blue shadows and practical lights"]],
@@ -102,6 +105,28 @@ export const OPTIONS = {
     ["manga", "Ink manga", "black and white manga ink style brought to life, screentone shading, bold inks"],
     ["watercolour", "Watercolour", "soft watercolour anime look, washed colours, paper texture"],
   ],
+  // Atmosphere and finish, layered over the set.
+  fog: [["none", "None", ""], ["haze", "Haze", "light atmospheric haze"], ["fog", "Fog", "fog rolling through the scene, layered depth"], ["dense", "Dense", "dense fog, shapes fading into silhouette"]],
+  haze: [["neutral", "Neutral", ""], ["warm", "Warm", "warm amber haze"], ["cool", "Cool", "cool blue haze"], ["violet", "Violet", "violet haze"], ["toxic", "Toxic", "sickly green haze"]],
+  volumetrics: [["off", "Off", ""], ["rays", "God rays", "volumetric god rays cutting through the air"], ["beams", "Light beams", "hard light beams with dust in the air"], ["glow", "Bloom", "soft bloom and glow around every light"]],
+  lighting: [
+    ["natural", "Natural", ""],
+    ["rim", "Rim light", "strong rim light outlining the characters"],
+    ["neon", "Neon", "pink and cyan neon light spilling across faces"],
+    ["candle", "Candlelight", "flickering warm candlelight, deep shadows"],
+    ["moon", "Moonlight", "cold moonlight, silver highlights"],
+    ["golden", "Golden hour", "low golden-hour sun, long shadows"],
+    ["silhouette", "Silhouette", "backlit silhouette against a bright sky"],
+  ],
+  textures: [
+    ["clean", "Clean", ""],
+    ["grain", "Film grain", "fine film grain"],
+    ["paper", "Paper", "visible paper texture, hand-painted feel"],
+    ["halftone", "Halftone", "halftone dots and screentone shading"],
+    ["vhs", "VHS", "VHS tape look, chromatic fringing and scanlines"],
+    ["ink", "Ink wash", "sumi ink wash textures in the shadows"],
+  ],
+  particles: [["none", "None", ""], ["dust", "Dust", "floating dust motes"], ["embers", "Embers", "drifting embers"], ["petals", "Petals", "drifting petals"], ["sparks", "Sparks", "flying sparks"], ["snow", "Snow", "falling snow"]],
   emotions: [["calm", "Calm"], ["tender", "Tender"], ["cold", "Cold"], ["angry", "Angry"], ["sad", "Sad"], ["playful", "Playful"], ["whisper", "Whisper"]],
   durations: [4, 5, 8, 10],
   resolutions: ["480p", "720p", "1080p"],
@@ -141,6 +166,12 @@ export function normaliseShot(input = {}) {
     intensity: one(OPTIONS.intensity, s.intensity, "dynamic"),
     speed: one(OPTIONS.speeds, s.speed, "normal"),
     style: one(OPTIONS.styles, s.style, "cel"),
+    fog: one(OPTIONS.fog, s.fog, "none"),
+    haze: one(OPTIONS.haze, s.haze, "neutral"),
+    volumetrics: one(OPTIONS.volumetrics, s.volumetrics, "off"),
+    lighting: one(OPTIONS.lighting, s.lighting, "natural"),
+    texture: one(OPTIONS.textures, s.texture, "clean"),
+    particles: one(OPTIONS.particles, s.particles, "none"),
     duration: OPTIONS.durations.includes(Number(s.duration)) ? Number(s.duration) : 5,
     resolution: OPTIONS.resolutions.includes(s.resolution) ? s.resolution : "720p",
     aspect: OPTIONS.aspects.includes(s.aspect) ? s.aspect : "16:9",
@@ -165,15 +196,33 @@ export function quote(shot, price = pricing()) {
 /** Who is in the shot: the example cast and launched characters, resolved to name, look and key art. */
 const castLine = (people) => people.map((p, i) => `${p.name} (@Image${i + 2}): ${p.look}`).join(" ");
 
+/** Set renders exist for these angles; the others borrow the closest one. */
+const RENDER_ANGLE = { low: "low", eye: "eye", high: "high", bird: "bird", dutch: "dutch", wide: "wide", ots: "eye", closeup: "eye" };
+/** The preset set's previz render for this shot, or null for prompt-only shots. Night and dusk use the night lighting. */
+export function setRender(shot, siteUrl) {
+  if (!siteUrl || shot.location === "custom") return null;
+  const light = shot.time === "night" || shot.time === "dusk" ? "night" : "day";
+  return `${siteUrl.replace(/\/$/, "")}/studio/sets/${shot.location}-${light}-${RENDER_ANGLE[shot.angle] ?? "eye"}.jpg`;
+}
+/** Fog, haze, volumetrics, lighting rig, particles and surface texture, as one phrase. */
+export function atmosphere(shot) {
+  const fog = pick(OPTIONS.fog, shot.fog)[2];
+  const haze = pick(OPTIONS.haze, shot.haze)[2];
+  return [fog && haze ? `${fog}, ${haze}` : fog || haze, pick(OPTIONS.volumetrics, shot.volumetrics)[2], pick(OPTIONS.lighting, shot.lighting)[2], pick(OPTIONS.particles, shot.particles)[2], pick(OPTIONS.textures, shot.texture)[2]].filter(Boolean).join(", ");
+}
+
 /** The storyboard frame: composition, angle, lens and world, as one still. */
-export function framePrompt(shot, people) {
+export function framePrompt(shot, people, layout = false) {
   const loc = pick(OPTIONS.locations, shot.location)[3];
+  const air = atmosphere(shot);
   return [
     `${pick(OPTIONS.styles, shot.style)[2]}, single film frame, the opening frame of a shot.`,
+    layout ? "The first reference image is a grey 3D previz render of the set from this exact camera: keep its layout, perspective, horizon and the placement of every structure, and repaint it fully as finished anime background art. Do not copy its flat grey look." : "",
     people.length ? `Characters exactly on model from the reference images: ${people.map((p) => `${p.name}: ${p.look}`).join(" ")}` : "Original characters only.",
     shot.prompt,
     loc && `Setting: ${loc}, ${pick(OPTIONS.times, shot.time)[2]}${pick(OPTIONS.weather, shot.weather)[2] ? `, ${pick(OPTIONS.weather, shot.weather)[2]}` : ""}.`,
     `Camera: ${pick(OPTIONS.angles, shot.angle)[2]}, ${pick(OPTIONS.lenses, shot.lens)[2]}. Mood: ${pick(OPTIONS.moods, shot.mood)[2]}.`,
+    air && `Atmosphere: ${air}.`,
     "An original design that does not resemble any existing character. No text, no logos, no watermark, no subtitles.",
   ].filter(Boolean).join(" ");
 }
@@ -193,6 +242,7 @@ export function shotPrompt(shot, people) {
     loc && `Setting: ${loc}, ${pick(OPTIONS.times, shot.time)[2]}${pick(OPTIONS.weather, shot.weather)[2] ? `, ${pick(OPTIONS.weather, shot.weather)[2]}` : ""}.`,
     `Camera: ${pick(OPTIONS.angles, shot.angle)[2]}, ${pick(OPTIONS.lenses, shot.lens)[2]}; ${pick(OPTIONS.moves, shot.move)[2]}${speed ? `, ${speed}` : ""}.`,
     `Animation: ${pick(OPTIONS.intensity, shot.intensity)[2]}. Mood: ${pick(OPTIONS.moods, shot.mood)[2]}.`,
+    atmosphere(shot) && `Atmosphere, kept consistent through the shot: ${atmosphere(shot)}.`,
     lines.length ? `Dialogue: ${lines.join(" Then ")}${shot.lipSync ? " Lip sync must match every line." : ""}` : "",
     `Sound: scene-appropriate effects and score${lines.length ? ", every spoken line clear and in Japanese" : ""}.`,
     "No on-screen text, no subtitles, no logos, no watermark. Original characters only.",
@@ -324,6 +374,7 @@ export function createStudio({ env = process.env, db, fetcher = fetch, now = () 
   const d = db.data;
   const price = () => pricing(env);
   const imageModel = env.HF_IMAGE_MODEL || "marketing-studio/image";
+  const siteUrl = env.PUBLIC_SITE_URL || "";
   const opts = { fetcher, env };
   const treasury = env.STUDIO_TREASURY || env.TREASURY_WALLET || "";
   const configured = Boolean(env.HF_API_KEY_ID && env.HF_API_KEY_SECRET);
@@ -391,8 +442,9 @@ export function createStudio({ env = process.env, db, fetcher = fetch, now = () 
     const s = { id, wallet, settings: shot, state: "frame", micro, createdAt: now().toISOString() };
     d.shots[id] = s;
     try {
-      const refs = cast.map((p) => p.keyArtUrl).filter(Boolean);
-      s.job = await hfSubmit(imageModel, { prompt: framePrompt(shot, cast), quality: "high", resolution: "2k", aspect_ratio: shot.aspect, enhance_prompt: false, moderation: "auto", ...(refs.length ? { image_urls: refs } : {}) }, `${id}-frame`, opts);
+      const layout = setRender(shot, siteUrl);
+      const refs = [layout, ...cast.map((p) => p.keyArtUrl)].filter(Boolean);
+      s.job = await hfSubmit(imageModel, { prompt: framePrompt(shot, cast, Boolean(layout)), quality: "high", resolution: "2k", aspect_ratio: shot.aspect, enhance_prompt: false, moderation: "auto", ...(refs.length ? { image_urls: refs } : {}) }, `${id}-frame`, opts);
     } catch (e) {
       fail(s, e instanceof Error ? e.message : String(e));
     }

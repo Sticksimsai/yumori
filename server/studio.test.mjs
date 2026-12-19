@@ -8,13 +8,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import bs58 from "bs58";
 import { Keypair, Transaction } from "@solana/web3.js";
-import { buildDeposit, createStudio, createStudioStore, depositAmount, exportScene, framePrompt, normaliseShot, pricing, quote, shotPrompt, USDC_MINT, verifySignature } from "./studio.mjs";
+import { buildDeposit, createStudio, createStudioStore, depositAmount, exportScene, framePrompt, normaliseShot, setRender, pricing, quote, shotPrompt, USDC_MINT, verifySignature } from "./studio.mjs";
 
 const env = { HF_API_KEY_ID: "id", HF_API_KEY_SECRET: "secret", TREASURY_WALLET: "FxtU3BwFyRC6qGtTd1nvfdBbUjJ94rDkT2iP25A3R6es" };
 const oni = { id: "oni", name: "Oni", look: "a brawler with red horns", keyArtUrl: "https://example.test/cast/oni.jpg" };
 const kura = { id: "kurayami", name: "Kurayami", look: "a demon noblewoman", keyArtUrl: "https://cdn.test/kura.png" };
 const castLookup = (id) => ({ oni, kurayami: kura })[id];
-const base = { prompt: "Oni bows before Kurayami on her candlelit throne", cast: ["oni", "kurayami"], location: "cathedral", time: "night", angle: "low", move: "dolly_zoom", lens: "85", duration: 5, resolution: "720p" };
+const base = { prompt: "Oni bows before Kurayami on her candlelit throne", cast: ["oni", "kurayami"], location: "throne-hall", time: "night", angle: "low", move: "dolly_zoom", lens: "85", duration: 5, resolution: "720p" };
 
 function fakeHf() {
   const calls = [], jobs = new Map();
@@ -50,7 +50,17 @@ test("a shot is validated, priced and compiled into film language", () => {
   assert.equal(quote(normaliseShot({ ...base, resolution: "1080p", lines: [{ speaker: "oni", jp: "借りは返す。" }] }), pricing({})), 2_150_000);
   assert.equal(quote(s, pricing({ STUDIO_USD_PER_SECOND: "0.3" })), 1_550_000); // configurable
   const fp = framePrompt(s, [oni, kura]);
-  assert.match(fp, /low angle/); assert.match(fp, /85mm/); assert.match(fp, /gothic cathedral/);
+  assert.match(fp, /low angle/); assert.match(fp, /85mm/); assert.match(fp, /throne hall/);
+  assert.doesNotMatch(fp, /previz render/); // no layout reference without a site URL
+  // Preset sets: the render for set, light and angle is the frame's layout reference.
+  assert.equal(setRender(s, "https://yumori.studio/"), "https://yumori.studio/studio/sets/throne-hall-night-low.jpg");
+  assert.equal(setRender(normaliseShot({ ...base, time: "dawn", angle: "closeup" }), "https://y.s"), "https://y.s/studio/sets/throne-hall-day-eye.jpg");
+  assert.equal(setRender(normaliseShot({ ...base, location: "custom" }), "https://y.s"), null);
+  assert.match(framePrompt(s, [oni, kura], true), /previz render of the set/);
+  const air = normaliseShot({ ...base, fog: "dense", haze: "violet", volumetrics: "rays", lighting: "candle", texture: "grain", particles: "embers" });
+  assert.match(framePrompt(air, []), /dense fog.*violet haze.*god rays.*candlelight.*embers.*film grain/);
+  assert.match(shotPrompt(air, []), /Atmosphere, kept consistent/);
+  assert.equal(normaliseShot({ ...base, fog: "lots" }).fog, "none");
   const sp = shotPrompt(normaliseShot({ ...base, lines: [{ speaker: "kurayami", jp: "立ちなさい。", emotion: "cold" }] }), [oni, kura]);
   assert.match(sp, /@Image1 as the first frame/); assert.match(sp, /Kurayami \(@Image3\)/); assert.match(sp, /dolly zoom vertigo/);
   assert.match(sp, /in a cold voice.*「立ちなさい。」/); assert.match(sp, /Lip sync/);

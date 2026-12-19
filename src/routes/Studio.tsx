@@ -1,32 +1,484 @@
 // Yumori Studio: a director's tool for anime. Hidden route (/studio), not in the nav yet.
+// Layout follows the generator pattern people already know: settings on the left, results on the right.
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import "../studio.css";
-import { DEFAULT_SHOT, priceOf, studioApi, type Line, type Me, type Opt, type Scene, type SceneShot, type Shot, type ShotSettings, type StudioConfig } from "../lib/studio";
+import { DEFAULT_SHOT, priceOf, SET_ANGLES, setImage, studioApi, type Line, type Me, type Opt, type Scene, type SceneShot, type Shot, type ShotSettings, type StudioConfig } from "../lib/studio";
 import { short, useWallet } from "../lib/wallet";
 import { WalletModal } from "../components/wallet-modal";
 
 const reduced = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 /** Seconds since mount, ticking with animation frames (paused when the tab is hidden). */
-function useTick() {
+function useTick(on = true) {
   const [t, setT] = useState(0);
   useEffect(() => {
-    if (reduced()) return;
+    if (reduced() || !on) return;
     let raf = 0, last = 0;
     const start = performance.now();
     const loop = (now: number) => { if (now - last > 33) { last = now; setT((now - start) / 1000); } raf = requestAnimationFrame(loop); };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, []);
+  }, [on]);
   return t;
 }
 const label = (list: Opt[], id: string) => list.find((o) => o[0] === id)?.[1] ?? id;
+const fmt = (n: number) => `$${n.toFixed(2)}`;
 
-const LOC_COL: Record<string, [string, string]> = {
-  frozen_lake: ["#7aa4c7", "#e6a4b4"], festival: ["#ff8a3d", "#3a1450"], forest: ["#1f6f5a", "#0d1530"], cathedral: ["#8c1c2c", "#12060a"], neon_city: ["#5a2ea6", "#0d1a3a"],
-  rooftop: ["#3a4a5a", "#121820"], shrine: ["#c2412d", "#2a1a12"], classroom: ["#c9a46a", "#3a3020"], sky_ship: ["#6fb6e6", "#2a3a6a"], custom: ["#24252b", "#0c0d10"],
+// ── Live look: the set render with the atmosphere layered on top, before anything is paid for ──
+const HAZE: Record<string, string> = { neutral: "220,224,232", warm: "255,176,92", cool: "120,170,255", violet: "176,120,255", toxic: "150,230,90" };
+const LIGHT: Record<string, string> = {
+  natural: "",
+  rim: "radial-gradient(120% 90% at 50% 40%, transparent 55%, rgba(255,255,255,.28) 78%, transparent 92%)",
+  neon: "linear-gradient(100deg, rgba(255,40,160,.35), transparent 40%, transparent 60%, rgba(40,220,255,.35))",
+  candle: "radial-gradient(70% 70% at 50% 70%, rgba(255,150,60,.35), rgba(20,6,0,.55) 75%)",
+  moon: "linear-gradient(180deg, rgba(150,180,255,.25), rgba(10,16,40,.35))",
+  golden: "linear-gradient(200deg, rgba(255,190,90,.45), rgba(255,120,40,.12) 50%, rgba(40,10,0,.3))",
+  silhouette: "radial-gradient(60% 60% at 50% 35%, rgba(255,240,220,.65), rgba(0,0,0,.7) 70%)",
 };
-const TIME_TINT: Record<string, string> = { dawn: "#f3a6b8", day: "#ffffff", dusk: "#ff9a4a", night: "#1a2a6a" };
+const TIME: Record<string, string> = { dawn: "linear-gradient(180deg, rgba(255,160,190,.28), rgba(255,210,150,.1))", day: "", dusk: "linear-gradient(180deg, rgba(255,140,60,.35), rgba(120,40,90,.25))", night: "" };
+const GRAIN = `url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='160' height='160' filter='url(%23n)' opacity='.55'/></svg>")`;
+const TEXTURE: Record<string, CSSProperties> = {
+  clean: {},
+  grain: { backgroundImage: GRAIN, mixBlendMode: "overlay", opacity: 0.55 },
+  paper: { backgroundImage: GRAIN, backgroundColor: "rgba(240,225,190,.22)", mixBlendMode: "multiply", opacity: 0.9 },
+  halftone: { backgroundImage: "radial-gradient(rgba(0,0,0,.55) 30%, transparent 32%)", backgroundSize: "6px 6px", mixBlendMode: "multiply", opacity: 0.45 },
+  vhs: { backgroundImage: "repeating-linear-gradient(0deg, rgba(0,0,0,.28) 0 1px, transparent 1px 3px)", boxShadow: "inset 3px 0 0 rgba(255,0,80,.25), inset -3px 0 0 rgba(0,200,255,.25)" },
+  ink: { backgroundImage: "radial-gradient(120% 80% at 50% 120%, rgba(0,0,0,.6), transparent 60%)", filter: "contrast(1.4)", mixBlendMode: "multiply" },
+};
+
+function Look({ s, t, big = false }: { s: ShotSettings; t: number; big?: boolean }) {
+  const src = setImage(s.location, s.time, s.angle);
+  const fog = ({ none: 0, haze: 0.18, fog: 0.42, dense: 0.7 } as Record<string, number>)[s.fog] ?? 0;
+  const hz = HAZE[s.haze] ?? HAZE.neutral;
+  const rays = s.volumetrics === "rays" || s.volumetrics === "beams";
+  const n = big ? 36 : 14;
+  const p = (i: number, speed: number) => ((i * 0.618 + t * speed) % 1 + 1) % 1;
+  const drop = s.weather === "rain" || s.weather === "storm";
+  const flakes = s.weather === "snow" || s.particles === "snow";
+  const petals = s.weather === "sakura" || s.particles === "petals";
+  return (
+    <div className={`lk ${s.angle === "dutch" && !src ? "dutch" : ""}`}>
+      {src ? <img src={src} alt="" draggable={false} /> : <div className="lk-blank"><span>Prompt only</span><small>No preset set: the scene comes from your words</small></div>}
+      {TIME[s.time] && <i style={{ background: TIME[s.time], mixBlendMode: "soft-light" }} />}
+      {LIGHT[s.lighting] && <i style={{ background: LIGHT[s.lighting], mixBlendMode: s.lighting === "silhouette" || s.lighting === "candle" ? "multiply" : "screen" }} />}
+      {fog > 0 && <i style={{ background: `linear-gradient(0deg, rgba(${hz},${fog}) 0%, rgba(${hz},${fog * 0.75}) 45%, rgba(${hz},${fog * 0.25}) 100%)` }} />}
+      {s.haze !== "neutral" && <i style={{ background: `rgba(${hz},.16)`, mixBlendMode: "color" }} />}
+      {rays && <i className="lk-rays" style={{ background: `repeating-conic-gradient(from ${200 + 4 * Math.sin(t * 0.4)}deg at 78% -10%, rgba(255,250,230,${s.volumetrics === "beams" ? 0.22 : 0.12}) 0 2.5deg, transparent 2.5deg 7deg)` }} />}
+      {s.volumetrics === "glow" && <i style={{ backdropFilter: "blur(6px) brightness(1.15)", WebkitMaskImage: "radial-gradient(circle, #000 0, transparent 70%)", opacity: 0.8 }} />}
+      {s.particles === "dust" && Array.from({ length: n }, (_, i) => <b key={i} className="lk-p" style={{ left: `${p(i, 0.01) * 100}%`, top: `${(i * 37) % 100}%`, width: 3, height: 3, background: "rgba(255,245,220,.7)" }} />)}
+      {(s.particles === "embers" || s.particles === "sparks") && Array.from({ length: n }, (_, i) => <b key={i} className="lk-p" style={{ left: `${(i * 53) % 100}%`, top: `${100 - p(i, s.particles === "sparks" ? 0.25 : 0.06) * 110}%`, width: s.particles === "sparks" ? 2 : 4, height: s.particles === "sparks" ? 7 : 4, background: "#ff9a3c", boxShadow: "0 0 8px #ff6a00" }} />)}
+      {(flakes || petals) && Array.from({ length: n }, (_, i) => <b key={i} className="lk-p" style={{ left: `${((i * 41) % 100) + 3 * Math.sin(t + i)}%`, top: `${p(i, 0.05) * 105 - 5}%`, width: petals ? 7 : 4, height: petals ? 5 : 4, background: petals ? "#ffb7c9" : "#fff", borderRadius: petals ? "70% 0" : 99 }} />)}
+      {drop && Array.from({ length: n * 2 }, (_, i) => <b key={i} className="lk-p" style={{ left: `${(i * 29) % 100}%`, top: `${p(i, 0.9) * 110 - 10}%`, width: 1, height: 18, background: "rgba(200,220,255,.55)", transform: "rotate(12deg)" }} />)}
+      {s.weather === "mist" && <i style={{ background: "linear-gradient(0deg, rgba(230,235,240,.4), transparent 60%)" }} />}
+      {s.weather === "storm" && Math.sin(t * 1.7) > 0.985 && <i style={{ background: "rgba(220,230,255,.5)" }} />}
+      {s.texture !== "clean" && <i style={TEXTURE[s.texture]} />}
+    </div>
+  );
+}
+
+const STAGES = ["Storyboard", "Linework", "Colour", "Motion", "Finish"];
+type Sheet = null | "sets" | "angle" | "move" | "atmos" | "style" | "cast" | "voice";
+
+// ── Page ──────────────────────────────────────────────────────────────────
+export default function Studio() {
+  const wallet = useWallet();
+  const [cfg, setCfg] = useState<StudioConfig | null>(null);
+  const [cfgErr, setCfgErr] = useState("");
+  const [me, setMe] = useState<Me | null>(null);
+  const [s, setS] = useState<ShotSettings>(DEFAULT_SHOT);
+  const [sheet, setSheet] = useState<Sheet>(null);
+  const t = useTick();
+  const [shots, setShots] = useState<Record<string, Shot>>({});
+  const [selected, setSelected] = useState<string | null>(null);
+  const [scene, setScene] = useState<{ id?: string; title: string; aspect: string; shots: SceneShot[] }>({ title: "Untitled scene", aspect: "16:9", shots: [] });
+  const [sceneState, setSceneState] = useState<Scene["export"]>({ state: "none" });
+  const [view, setView] = useState<"create" | "scene">("create");
+  const [busy, setBusy] = useState("");
+  const [err, setErr] = useState("");
+  const [funds, setFunds] = useState(false);
+  const [sound, setSound] = useState(false);
+  const set = <K extends keyof ShotSettings>(k: K, v: ShotSettings[K]) => setS((x) => ({ ...x, [k]: v }));
+
+  useEffect(() => { document.title = "Yumori Studio"; studioApi.config().then(setCfg).catch((e) => setCfgErr(e.message)); }, []);
+  const load = useCallback((m: Me) => {
+    setMe(m);
+    setShots(Object.fromEntries(m.shots.map((x) => [x.id, x])));
+    const latest = m.scenes[0];
+    if (latest) { setScene({ id: latest.id, title: latest.title, aspect: latest.aspect, shots: latest.shots }); setSceneState(latest.export); }
+  }, []);
+  useEffect(() => { if (wallet && !me) studioApi.me().then(load).catch(() => {}); }, [wallet, me, load]);
+
+  async function ensureSignedIn() {
+    if (me && me.wallet === wallet) return me;
+    setBusy("Signing in…");
+    try { const m = await studioApi.signIn(); load(m); return m; } finally { setBusy(""); }
+  }
+
+  // Poll shots that are still being made.
+  const active = Object.values(shots).filter((x) => x.state === "frame" || x.state === "video");
+  useEffect(() => {
+    if (!active.length) return;
+    const id = window.setInterval(async () => {
+      for (const a of active) {
+        try {
+          const n = await studioApi.shot(a.id);
+          setShots((cur) => ({ ...cur, [n.id]: n }));
+          if (n.state === "failed") studioApi.me().then((m) => setMe(m)).catch(() => {});
+        } catch { /* try again next round */ }
+      }
+    }, 4000);
+    return () => window.clearInterval(id);
+  }, [active.map((a) => a.id + a.state).join()]);
+
+  // Save the scene whenever its shots, order or transitions change.
+  const sceneKey = JSON.stringify([scene.title, scene.aspect, scene.shots]);
+  const saving = useRef<number>();
+  useEffect(() => {
+    if (!me || !scene.shots.length) return;
+    window.clearTimeout(saving.current);
+    saving.current = window.setTimeout(() => {
+      studioApi.saveScene(scene).then((sc) => { setScene((cur) => ({ ...cur, id: sc.id })); setSceneState(sc.export); }).catch((e) => setErr(e.message));
+    }, 700);
+  }, [sceneKey, me?.wallet]);
+
+  useEffect(() => {
+    if (sceneState.state !== "rendering") return;
+    const id = window.setInterval(() => studioApi.me().then((m) => { setMe(m); const sc = m.scenes.find((x) => x.id === scene.id); if (sc) setSceneState(sc.export); }).catch(() => {}), 4000);
+    return () => window.clearInterval(id);
+  }, [sceneState.state, scene.id]);
+
+  const price = cfg ? priceOf(s, cfg) : 0;
+  async function generate() {
+    setErr("");
+    if (s.prompt.trim().length < 8) { setErr("Describe the shot first: who, what, where."); return; }
+    try {
+      const m = await ensureSignedIn();
+      if (m.usd < price) { setFunds(true); return; }
+      setBusy("Ordering shot…");
+      const shot = await studioApi.order(s);
+      setShots((cur) => ({ ...cur, [shot.id]: shot }));
+      setScene((sc) => ({ ...sc, aspect: sc.shots.length ? sc.aspect : s.aspect, shots: [...sc.shots, { id: shot.id, transition: "cut" }] }));
+      setSelected(shot.id);
+      setMe(await studioApi.me());
+    } catch (e) {
+      const ex = e as Error & { code?: string };
+      if (ex.code === "insufficient_balance") setFunds(true);
+      else setErr(ex.message);
+    } finally { setBusy(""); }
+  }
+
+  const sel = selected ? shots[selected] : null;
+  const castById = useMemo(() => Object.fromEntries((cfg?.cast ?? []).map((c) => [c.id, c])), [cfg]);
+  const sceneShots = scene.shots.map((x) => ({ ...x, shot: shots[x.id] })).filter((x) => x.shot);
+  const total = sceneShots.reduce((n, x) => n + x.shot.settings.duration, 0);
+  const allDone = sceneShots.length > 0 && sceneShots.every((x) => x.shot.state === "done");
+  const feed = Object.values(shots).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+  if (!cfg) return <div className="st-loading">{cfgErr ? `Studio unavailable: ${cfgErr}` : "Opening the studio…"}</div>;
+  const O = cfg.options;
+  const atmosSummary = [label(O.fog, s.fog) !== "None" && label(O.fog, s.fog), s.haze !== "neutral" && `${label(O.haze, s.haze)} haze`, s.volumetrics !== "off" && label(O.volumetrics, s.volumetrics), s.lighting !== "natural" && label(O.lighting, s.lighting), s.particles !== "none" && label(O.particles, s.particles), s.texture !== "clean" && label(O.textures, s.texture)].filter(Boolean).join(", ") || "Clear";
+  const castNames = s.cast.map((id) => castById[id]?.name ?? id).join(", ");
+
+  return (
+    <div className="st">
+      <header className="st-top">
+        <Link to="/" className="st-logo"><b>Yumori</b><span>Studio</span></Link>
+        <nav className="st-nav">
+          <button className={view === "create" ? "on" : ""} onClick={() => setView("create")}>Create</button>
+          <button className={view === "scene" ? "on" : ""} onClick={() => setView("scene")}>Scene <span className="num">{sceneShots.length}</span></button>
+        </nav>
+        <span className="st-beta">Preview</span>
+        <div className="st-top-r">
+          {me ? (
+            <button className="st-credits" onClick={() => setFunds(true)}><span className="num">{fmt(me.usd)}</span><em>Add funds</em></button>
+          ) : (
+            <button className="st-credits" onClick={() => ensureSignedIn().catch((e) => setErr(e.message))}><em>{wallet ? "Sign in" : "Connect wallet"}</em></button>
+          )}
+          {wallet && <span className="st-wallet num">{short(wallet)}</span>}
+        </div>
+      </header>
+
+      {/* ── Left: the generator panel ── */}
+      <aside className="st-panel">
+        <div className="st-panel-scroll">
+          <button className="st-model" onClick={() => setSheet("style")}>
+            <span className="st-model-ic" />
+            <span><b>Yumori Anime</b><small>{label(O.styles, s.style)} · {s.resolution} · {s.duration}s</small></span>
+            <i className="st-chev" />
+          </button>
+
+          <div className="st-set">
+            <button className="st-set-hero" onClick={() => setSheet("sets")} aria-label="Change set">
+              <Look s={s} t={t} />
+              <span className="st-set-name"><b>{label(O.locations, s.location)}</b><small>Change set</small></span>
+            </button>
+            {s.location !== "custom" && (
+              <div className="st-set-angles" role="radiogroup" aria-label="Camera angle">
+                {SET_ANGLES.map((a) => (
+                  <button key={a} role="radio" aria-checked={s.angle === a} className={s.angle === a ? "on" : ""} onClick={() => set("angle", a)} title={label(O.angles, a)}>
+                    <img src={setImage(s.location, s.time, a)} alt="" loading="lazy" /><span>{label(O.angles, a)}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="st-prompt">
+            <textarea maxLength={600} value={s.prompt} onChange={(e) => set("prompt", e.target.value)} placeholder="Describe the shot. Who is in it, what happens, how it feels." />
+            <div className="st-prompt-bar">
+              <button className="st-cast-btn" onClick={() => setSheet("cast")}>
+                {s.cast.length ? s.cast.map((id) => <img key={id} src={castById[id]?.avatar} alt="" />) : <span className="st-plus">+</span>}
+                <span>{s.cast.length ? castNames : "Cast"}</span>
+              </button>
+              <button className="st-cast-btn" onClick={() => setSheet("voice")}><span>{s.lines.filter((l) => l.jp).length ? `${s.lines.filter((l) => l.jp).length} line${s.lines.length > 1 ? "s" : ""}` : "Dialogue"}</span></button>
+              <span className="num st-count">{s.prompt.length}/600</span>
+            </div>
+          </div>
+
+          <div className="st-rows">
+            <Row k="Camera move" v={label(O.moves, s.move)} onClick={() => setSheet("move")} thumb={<MoveIcon id={s.move} t={t} />} />
+            <Row k="Angle" v={label(O.angles, s.angle)} onClick={() => setSheet("angle")} thumb={<AngleIcon id={s.angle} />} />
+            <Row k="Atmosphere" v={atmosSummary} onClick={() => setSheet("atmos")} />
+            <Row k="Look" v={`${label(O.styles, s.style)} · ${label(O.moods, s.mood)}`} onClick={() => setSheet("style")} />
+          </div>
+
+          <Field k="Time">
+            <Seg list={O.times} v={s.time} on={(v) => set("time", v)} />
+          </Field>
+          <Field k="Weather"><Seg list={O.weather} v={s.weather} on={(v) => set("weather", v)} wrap /></Field>
+          <Field k={<>Lens <b className="num">{s.lens}mm</b></>}><Seg list={O.lenses} v={s.lens} on={(v) => set("lens", v)} /></Field>
+          <div className="st-trio">
+            <Field k="Duration"><Seg list={O.durations.map((d) => [String(d), `${d}s`] as Opt)} v={String(s.duration)} on={(v) => set("duration", Number(v))} /></Field>
+          </div>
+          <div className="st-duo">
+            <Field k="Quality"><Seg list={O.resolutions.map((r) => [r, r] as Opt)} v={s.resolution} on={(v) => set("resolution", v)} /></Field>
+            <Field k="Aspect"><Seg list={O.aspects.map((r) => [r, r] as Opt)} v={s.aspect} on={(v) => set("aspect", v)} /></Field>
+          </div>
+        </div>
+
+        <div className="st-gen-wrap">
+          {err && <p className="st-err" role="alert">{err}</p>}
+          <button className="st-gen" disabled={!!busy || !cfg.live} onClick={generate}>
+            <span>{busy || (cfg.live ? "Generate" : "Studio offline")}</span>
+            <small className="num">{fmt(price)}</small>
+          </button>
+        </div>
+
+        {sheet && (
+          <div className="st-sheet" role="dialog" aria-label="Options">
+            <div className="st-sheet-h">
+              <button className="st-back" onClick={() => setSheet(null)} aria-label="Back">‹</button>
+              <b>{{ sets: "Sets", angle: "Camera angle", move: "Camera move", atmos: "Atmosphere", style: "Look", cast: "Cast", voice: "Dialogue" }[sheet]}</b>
+              <button className="st-done" onClick={() => setSheet(null)}>Done</button>
+            </div>
+            <div className="st-sheet-b">
+              {sheet === "sets" && (
+                <div className="st-grid2">
+                  {O.locations.map(([id, name]) => (
+                    <button key={id} className={`st-card${s.location === id ? " on" : ""}`} onClick={() => { set("location", id); setSheet(null); }}>
+                      <span className="st-card-m">{id === "custom" ? <span className="st-card-blank">Aa</span> : <img src={setImage(id, s.time, "wide")} alt="" loading="lazy" />}</span>
+                      <b>{name}</b>
+                    </button>
+                  ))}
+                  <p className="st-note st-span">Each set is a real 3D scene, rendered from six camera positions by day and by night. The render you pick fixes the layout and perspective of your storyboard frame.</p>
+                </div>
+              )}
+              {sheet === "angle" && (
+                <div className="st-grid2">
+                  {O.angles.map(([id, name]) => (
+                    <button key={id} className={`st-card${s.angle === id ? " on" : ""}`} onClick={() => { set("angle", id); setSheet(null); }}>
+                      <span className="st-card-m">{s.location !== "custom" && (SET_ANGLES as readonly string[]).includes(id) ? <img src={setImage(s.location, s.time, id)} alt="" loading="lazy" /> : <span className="st-card-ic"><AngleIcon id={id} /></span>}</span>
+                      <b>{name}</b>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {sheet === "move" && (
+                <div className="st-grid2">
+                  {O.moves.map(([id, name]) => (
+                    <button key={id} className={`st-card${s.move === id ? " on" : ""}`} onClick={() => set("move", id)}>
+                      <span className="st-card-m st-card-move">{s.location !== "custom" && <img src={setImage(s.location, s.time, s.angle)} alt="" loading="lazy" />}<span className="st-card-ic"><MoveIcon id={id} t={t} /></span></span>
+                      <b>{name}</b>
+                    </button>
+                  ))}
+                  <div className="st-span">
+                    <Field k="Animation"><Seg list={O.intensity} v={s.intensity} on={(v) => set("intensity", v)} /></Field>
+                    <Field k="Speed"><Seg list={O.speeds} v={s.speed} on={(v) => set("speed", v)} /></Field>
+                  </div>
+                </div>
+              )}
+              {sheet === "atmos" && (<>
+                <div className="st-atmos-pv"><Look s={s} t={t} big /></div>
+                <Field k="Fog"><Seg list={O.fog} v={s.fog} on={(v) => set("fog", v)} /></Field>
+                <Field k="Haze colour">
+                  <div className="st-swatches">{O.haze.map(([id, name]) => <button key={id} className={s.haze === id ? "on" : ""} onClick={() => set("haze", id)} title={name}><i style={{ background: `rgb(${HAZE[id]})` }} />{name}</button>)}</div>
+                </Field>
+                <Field k="Volumetric light"><Seg list={O.volumetrics} v={s.volumetrics} on={(v) => set("volumetrics", v)} /></Field>
+                <Field k="Lighting"><Seg list={O.lighting} v={s.lighting} on={(v) => set("lighting", v)} wrap /></Field>
+                <Field k="Particles"><Seg list={O.particles} v={s.particles} on={(v) => set("particles", v)} wrap /></Field>
+                <Field k="Texture"><Seg list={O.textures} v={s.texture} on={(v) => set("texture", v)} wrap /></Field>
+              </>)}
+              {sheet === "style" && (<>
+                <div className="st-grid2">
+                  {O.styles.map(([id, name]) => (
+                    <button key={id} className={`st-card sty-${id}${s.style === id ? " on" : ""}`} onClick={() => set("style", id)}>
+                      <span className="st-card-m"><span className="st-sty" /></span><b>{name}</b>
+                    </button>
+                  ))}
+                </div>
+                <Field k="Mood"><Seg list={O.moods} v={s.mood} on={(v) => set("mood", v)} wrap /></Field>
+                <p className="st-note">${cfg.pricing.perSecond.toFixed(2)} a second at 720p ({cfg.pricing.resolution["480p"]}× at 480p, {cfg.pricing.resolution["1080p"]}× at 1080p), plus {fmt(cfg.pricing.frame)} for the storyboard frame{cfg.pricing.voice ? ` and ${fmt(cfg.pricing.voice)} when there is dialogue` : ""}. A failed shot is refunded automatically.</p>
+              </>)}
+              {sheet === "cast" && (<>
+                <p className="st-note">Up to three. Characters stay on model from their key art. Name them in the prompt.</p>
+                <div className="st-castgrid">{cfg.cast.map((c) => {
+                  const on = s.cast.includes(c.id);
+                  return (
+                    <button key={c.id} className={on ? "on" : ""} onClick={() => set("cast", on ? s.cast.filter((x) => x !== c.id) : s.cast.length < 3 ? [...s.cast, c.id] : s.cast)}>
+                      <img src={c.avatar} alt="" loading="lazy" /><b>{c.name}</b>{c.ticker && <small className="num">${c.ticker}</small>}
+                    </button>
+                  );
+                })}</div>
+              </>)}
+              {sheet === "voice" && (<>
+                {!s.cast.length && <p className="st-note">Add characters in <button className="st-link" onClick={() => setSheet("cast")}>Cast</button> to give them lines.</p>}
+                {s.lines.map((l, i) => (
+                  <div key={i} className="st-line">
+                    <div className="st-line-top">
+                      <select value={l.speaker} onChange={(e) => set("lines", s.lines.map((x, j) => (j === i ? { ...x, speaker: e.target.value } : x)))}>
+                        {s.cast.map((id) => <option key={id} value={id}>{castById[id]?.name ?? id}</option>)}
+                      </select>
+                      <select value={l.emotion} onChange={(e) => set("lines", s.lines.map((x, j) => (j === i ? { ...x, emotion: e.target.value } : x)))}>
+                        {O.emotions.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+                      </select>
+                      <button className="st-x" aria-label="Remove line" onClick={() => set("lines", s.lines.filter((_, j) => j !== i))}>✕</button>
+                    </div>
+                    <input maxLength={60} placeholder="Japanese line, e.g. 「……消えないで。」" value={l.jp} onChange={(e) => set("lines", s.lines.map((x, j) => (j === i ? { ...x, jp: e.target.value } : x)))} />
+                    <input maxLength={100} placeholder="English subtitle (for you)" value={l.en} onChange={(e) => set("lines", s.lines.map((x, j) => (j === i ? { ...x, en: e.target.value } : x)))} />
+                  </div>
+                ))}
+                {s.cast.length > 0 && s.lines.length < 4 && <button className="st-add" onClick={() => set("lines", [...s.lines, { speaker: s.cast[0], jp: "", en: "", emotion: "calm" } as Line])}>+ Add line</button>}
+                <label className="st-toggle"><span>Lip sync</span><input type="checkbox" checked={s.lipSync} onChange={(e) => set("lipSync", e.target.checked)} /><i /></label>
+              </>)}
+            </div>
+          </div>
+        )}
+      </aside>
+
+      {/* ── Right: preview and generations ── */}
+      <main className="st-main">
+        {view === "create" ? (<>
+          <section className="st-stage" aria-label="Preview">
+            {sel?.state === "done" && sel.videoUrl ? (
+              <video key={sel.videoUrl} src={sel.videoUrl} poster={sel.frameUrl} autoPlay loop playsInline muted={!sound} />
+            ) : sel?.frameUrl ? (
+              <img className="st-stage-img" src={sel.frameUrl} alt="Storyboard frame" />
+            ) : (
+              <Look s={sel?.settings ?? s} t={t} big />
+            )}
+            <div className="st-stage-tl">
+              <span className="st-pill">{sel ? (sel.state === "done" ? "Shot" : sel.state === "failed" ? "Failed" : "Rendering") : "Set preview"}</span>
+              {!sel && <span className="st-pill ghost">{label(O.locations, s.location)} · {label(O.angles, s.angle)} · {label(O.moves, s.move)} · {s.lens}mm</span>}
+            </div>
+            {sel && (sel.state === "frame" || sel.state === "video") && (
+              <div className="st-genov">
+                <div className="st-stages">{STAGES.map((x, i) => <span key={x} className={(sel.state === "frame" ? i < 1 : i < 4) ? "on" : ""}>{x}</span>)}</div>
+                <p>{sel.state === "frame" ? "Drawing the storyboard frame" : "Animating the shot"}. A few minutes; keep directing.</p>
+              </div>
+            )}
+            {sel?.state === "failed" && <div className="st-genov"><p>This shot failed: {sel.error}</p><p className="lime">{fmt(sel.usd)} refunded</p></div>}
+            {sel?.state === "done" && sel.settings.lines.length > 0 && <div className="st-subs"><div>{sel.settings.lines[0].jp}</div>{sel.settings.lines[0].en && <div className="mu">{sel.settings.lines[0].en}</div>}</div>}
+            <div className="st-stage-bar">
+              {sel && <button onClick={() => setSelected(null)}>New shot</button>}
+              {sel && <button onClick={() => { setS(sel.settings); setSelected(null); }}>Reuse settings</button>}
+              {sel?.state === "done" && <button onClick={() => setSound(!sound)}>{sound ? "Mute" : "Sound"}</button>}
+              {sel?.videoUrl && <a href={sel.videoUrl} target="_blank" rel="noreferrer">Download</a>}
+            </div>
+          </section>
+
+          <section className="st-feed" aria-label="Your generations">
+            <div className="st-feed-h"><b>Generations</b><span className="mu num">{feed.length}</span></div>
+            {feed.length === 0 ? (
+              <p className="st-empty">Nothing yet. Pick a set and an angle, write the shot, then Generate. Every shot you make lands here.</p>
+            ) : (
+              <div className="st-feed-grid">
+                {feed.map((x) => (
+                  <GenCard key={x.id} shot={x} on={selected === x.id} label={`${label(O.locations, x.settings.location)} · ${label(O.moves, x.settings.move)}`} onClick={() => setSelected(x.id)}>
+                    {!scene.shots.some((y) => y.id === x.id) && x.state !== "failed" && <button onClick={(e) => { e.stopPropagation(); setScene((sc) => ({ ...sc, shots: [...sc.shots, { id: x.id, transition: "cut" }] })); }}>+ Scene</button>}
+                  </GenCard>
+                ))}
+              </div>
+            )}
+          </section>
+        </>) : (
+          <section className="st-scene" aria-label="Scene">
+            <div className="st-scene-h">
+              <input className="st-title" value={scene.title} onChange={(e) => setScene((sc) => ({ ...sc, title: e.target.value }))} aria-label="Scene title" />
+              <span className="num mu">{sceneShots.length} shots · {total}s</span>
+              {sceneState.state === "done" && scene.id ? (
+                <a className="st-rend" href={studioApi.exportUrl(scene.id)}>Download scene</a>
+              ) : (
+                <button className="st-rend" disabled={!allDone || !cfg.exports || sceneState.state === "rendering" || !scene.id}
+                  onClick={() => scene.id && studioApi.exportScene(scene.id).then((sc) => setSceneState(sc.export)).catch((e) => setErr(e.message))}>
+                  {sceneState.state === "rendering" ? "Rendering…" : sceneState.state === "failed" ? "Retry render" : "Render scene"}
+                </button>
+              )}
+            </div>
+            {sceneShots.length === 0 && <p className="st-empty">Add shots from Generations with “+ Scene”, then order them and pick transitions. Render joins them into one film.</p>}
+            <div className="st-scene-grid">
+              {sceneShots.map((x, i) => (
+                <div key={x.id} className="st-scene-item">
+                  {i > 0 && (
+                    <button className="st-tr" title="Transition" onClick={() => setScene((sc) => ({ ...sc, shots: sc.shots.map((y) => (y.id === x.id ? { ...y, transition: O.transitions[(O.transitions.findIndex((o) => o[0] === y.transition) + 1) % O.transitions.length][0] } : y)) }))}>
+                      {label(O.transitions, x.transition)}
+                    </button>
+                  )}
+                  <GenCard shot={x.shot} on={selected === x.id} label={`Shot ${i + 1} · ${x.shot.settings.duration}s`} onClick={() => { setSelected(x.id); setView("create"); }}>
+                    <button aria-label="Move earlier" disabled={i === 0} onClick={(e) => { e.stopPropagation(); setScene((sc) => { const a = [...sc.shots]; [a[i - 1], a[i]] = [a[i], a[i - 1]]; return { ...sc, shots: a }; }); }}>←</button>
+                    <button aria-label="Move later" disabled={i === sceneShots.length - 1} onClick={(e) => { e.stopPropagation(); setScene((sc) => { const a = [...sc.shots]; [a[i + 1], a[i]] = [a[i], a[i + 1]]; return { ...sc, shots: a }; }); }}>→</button>
+                    <button aria-label="Remove from scene" onClick={(e) => { e.stopPropagation(); setScene((sc) => ({ ...sc, shots: sc.shots.filter((y) => y.id !== x.id) })); }}>✕</button>
+                  </GenCard>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+      </main>
+
+      {funds && me && <Funds cfg={cfg} me={me} onClose={() => setFunds(false)} onDone={(usd) => setMe({ ...me, usd })} />}
+      <WalletModal />
+    </div>
+  );
+}
+
+function Row({ k, v, onClick, thumb }: { k: string; v: string; onClick: () => void; thumb?: ReactNode }) {
+  return (
+    <button className="st-row" onClick={onClick}>
+      {thumb ? <span className="st-row-th">{thumb}</span> : null}
+      <span className="st-row-t"><small>{k}</small><b>{v}</b></span>
+      <i className="st-chev" />
+    </button>
+  );
+}
+function Field({ k, children }: { k: ReactNode; children: ReactNode }) { return <div className="st-field"><div className="st-k">{k}</div>{children}</div>; }
+function Seg({ list, v, on, wrap = false }: { list: Opt[]; v: string; on: (v: string) => void; wrap?: boolean }) {
+  return <div className={`st-seg${wrap ? " wrap" : ""}`}>{list.map(([id, name]) => <button key={id} className={v === id ? "on" : ""} onClick={() => on(id)}>{name}</button>)}</div>;
+}
+function GenCard({ shot, on, label: text, onClick, children }: { shot: Shot; on: boolean; label: string; onClick: () => void; children?: ReactNode }) {
+  const st = { frame: "Storyboard…", video: "Animating…", done: `${shot.settings.duration}s`, failed: "Refunded" }[shot.state];
+  return (
+    <div className={`st-gc${on ? " on" : ""} s-${shot.state}`} onClick={onClick} role="button" tabIndex={0} onKeyDown={(e) => e.key === "Enter" && onClick()}>
+      <div className="st-gc-m">
+        {shot.state === "done" && shot.videoUrl ? <video src={shot.videoUrl} poster={shot.frameUrl} muted loop playsInline onMouseEnter={(e) => e.currentTarget.play().catch(() => {})} onMouseLeave={(e) => e.currentTarget.pause()} />
+          : shot.frameUrl ? <img src={shot.frameUrl} alt="" /> : setImage(shot.settings.location, shot.settings.time, shot.settings.angle) ? <img src={setImage(shot.settings.location, shot.settings.time, shot.settings.angle)} alt="" className="dim" /> : <span className="st-gc-blank" />}
+        <span className="st-gc-st num">{st}</span>
+      </div>
+      <div className="st-gc-b"><span>{text}</span><div className="st-gc-ctl">{children}</div></div>
+      <p className="st-gc-p">{shot.settings.prompt}</p>
+    </div>
+  );
+}
+
 
 // ── Little drawings ───────────────────────────────────────────────────────
 function AngleIcon({ id }: { id: string }) {
@@ -65,349 +517,6 @@ function MoveIcon({ id, t }: { id: string; t: number }) {
   return <svg viewBox="0 0 96 62" aria-hidden="true">{body[id]}</svg>;
 }
 
-/** Pre-visualisation: a stage that reacts to the shot settings before anything is paid for. */
-function Previz({ s, t }: { s: ShotSettings; t: number }) {
-  const [c0, c1] = LOC_COL[s.location] ?? LOC_COL.custom;
-  const hz = ({ low: 470, eye: 330, high: 170, bird: 120, dutch: 330, ots: 330, closeup: 300, wide: 360 } as Record<string, number>)[s.angle] ?? 330;
-  const sc = ({ low: 1.5, eye: 1, high: 0.7, bird: 0.6, closeup: 2.4, wide: 0.45 } as Record<string, number>)[s.angle] ?? 1;
-  const rot = s.angle === "dutch" ? -10 : 0;
-  const n = Math.max(1, s.cast.length), base = hz + 230 * sc, cy0 = base - 90 * sc;
-  const lp = (t * 0.6) % 1;
-  const camG = (x: number, y: number) => (<g transform={`translate(${x} ${y})`}><circle r="22" fill="#c2f433" /><rect x="-12" y="-8" width="24" height="16" rx="3" fill="#1a2306" /></g>);
-  const path = (d: string) => <path d={d} fill="none" stroke="#c2f433" strokeWidth="4" strokeDasharray="14 10" />;
-  let move: ReactNode = null;
-  switch (s.move) {
-    case "dolly_in": case "dolly_out": { const q = s.move === "dolly_in" ? lp : 1 - lp; move = <>{path(`M660 720 L660 ${cy0 + 160}`)}{camG(660, 720 - (720 - cy0 - 160) * q)}</>; break; }
-    case "crane_up": move = <>{path(`M200 ${base} L200 120`)}{camG(200, base - (base - 120) * lp)}</>; break;
-    case "orbit": { const a = lp * Math.PI * 2; move = <><ellipse cx="660" cy={cy0} rx="360" ry="120" fill="none" stroke="#c2f433" strokeWidth="4" strokeDasharray="14 10" />{camG(660 + 360 * Math.cos(a), cy0 + 120 * Math.sin(a))}</>; break; }
-    case "tracking": move = <>{path(`M120 ${base + 60} L1200 ${base + 60}`)}{camG(120 + 1080 * lp, base + 60)}</>; break;
-    case "crash_zoom": { const q = 1 - 0.75 * ((t * 1.2) % 1); move = <rect x={660 - 560 * q} y={cy0 - 300 * q} width={1120 * q} height={600 * q} fill="none" stroke="#c2f433" strokeWidth="4" />; break; }
-    case "dolly_zoom": move = <>{[0, 1, 2, 3].map((i) => <line key={i} x1="660" y1={cy0} x2={i < 2 ? 0 : 1320} y2={i % 2 ? 40 + 120 * lp : 700 - 120 * lp} stroke="#c2f433" strokeWidth="3" opacity=".7" />)}</>; break;
-    case "bullet_time": { const a = Math.PI + lp * Math.PI; move = <>{path(`M300 ${cy0} A360 120 0 0 1 1020 ${cy0}`)}{camG(660 + 360 * Math.cos(a), cy0 + 120 * Math.sin(a))}{Array.from({ length: 16 }, (_, i) => <rect key={i} x={200 + ((i * 97) % 920)} y={120 + ((i * 53) % 300)} width="10" height="10" fill="#dff3ff" opacity=".7" transform={`rotate(${i * 25} ${200 + ((i * 97) % 920)} ${120 + ((i * 53) % 300)})`} />)}</>; break; }
-    case "fpv": move = <>{path("M40 60 Q500 60 660 300 T1280 700")}{camG(40 + 1240 * lp, 60 + 640 * lp * lp)}</>; break;
-    case "whip_pan": move = <>{path(`M200 ${cy0} Q660 ${cy0 - 260} 1120 ${cy0}`)}{camG(200 + 920 * lp, cy0 - 260 * Math.sin(lp * Math.PI) * 0.9)}</>; break;
-    case "handheld": move = camG(660 + 14 * Math.sin(t * 9), 690 + 10 * Math.cos(t * 11)); break;
-  }
-  return (
-    <svg className="st-previz" viewBox="0 0 1320 742" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-      <defs><linearGradient id="pz" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor={c0} stopOpacity=".6" /><stop offset="1" stopColor={c1} stopOpacity=".95" /></linearGradient></defs>
-      <rect width="1320" height="742" fill="#0c0d10" /><rect width="1320" height="742" fill="url(#pz)" />
-      <rect width="1320" height="742" fill={TIME_TINT[s.time] ?? "#fff"} opacity=".08" />
-      <g transform={`rotate(${rot} 660 371)`}>
-        {Array.from({ length: 21 }, (_, i) => <line key={`v${i}`} x1={660 + (i - 10) * 40} y1={hz} x2={660 + (i - 10) * 260} y2={hz + 900} stroke="#fff" strokeOpacity=".12" />)}
-        {Array.from({ length: 9 }, (_, j) => { const y = hz + Math.pow(j / 8, 1.9) * 500; return <line key={`h${j}`} x1="-200" y1={y} x2="1520" y2={y} stroke="#fff" strokeOpacity=".12" />; })}
-        <line x1="-200" y1={hz} x2="1520" y2={hz} stroke="#fff" strokeOpacity=".35" strokeWidth="2" />
-        {Array.from({ length: n }, (_, i) => (
-          <g key={i} transform={`translate(${660 + (i - (n - 1) / 2) * 160 * Math.min(sc, 1.4)} ${base}) scale(${sc})`} opacity=".9">
-            <circle cx="0" cy="-150" r="28" fill="#efeeea" /><rect x="-34" y="-118" width="68" height="118" rx="26" fill="#efeeea" /><ellipse cx="0" cy="4" rx="50" ry="10" fill="#000" opacity=".35" />
-          </g>
-        ))}
-        {s.weather === "rain" && Array.from({ length: 40 }, (_, i) => { const x = (i * 71 + t * 600) % 1400 - 40, y = (i * 137 + t * 900) % 800 - 40; return <line key={i} x1={x} y1={y} x2={x - 8} y2={y + 30} stroke="#cde" strokeOpacity=".5" />; })}
-        {(s.weather === "snow" || s.weather === "sakura") && Array.from({ length: 36 }, (_, i) => <circle key={i} cx={(i * 97 + 40 * Math.sin(t + i)) % 1320} cy={(i * 59 + t * 60) % 742} r="4" fill={s.weather === "sakura" ? "#ffb7c9" : "#fff"} opacity=".7" />)}
-        {move}
-      </g>
-    </svg>
-  );
-}
-
-const fmt = (n: number) => `$${n.toFixed(2)}`;
-const STAGES = ["構想", "下書き", "線画", "彩色", "仕上げ"];
-
-// ── Page ──────────────────────────────────────────────────────────────────
-export default function Studio() {
-  const t = useTick();
-  const wallet = useWallet();
-  const [cfg, setCfg] = useState<StudioConfig | null>(null);
-  const [cfgErr, setCfgErr] = useState("");
-  const [me, setMe] = useState<Me | null>(null);
-  const [s, setS] = useState<ShotSettings>(DEFAULT_SHOT);
-  const [tab, setTab] = useState<"prompt" | "cast" | "camera" | "voice" | "output">("prompt");
-  const [shots, setShots] = useState<Record<string, Shot>>({});
-  const [selected, setSelected] = useState<string | null>(null);
-  const [scene, setScene] = useState<{ id?: string; title: string; aspect: string; shots: SceneShot[] }>({ title: "Untitled scene", aspect: "16:9", shots: [] });
-  const [sceneState, setSceneState] = useState<Scene["export"]>({ state: "none" });
-  const [bottom, setBottom] = useState<"timeline" | "library">("timeline");
-  const [busy, setBusy] = useState("");
-  const [err, setErr] = useState("");
-  const [funds, setFunds] = useState(false);
-  const [sound, setSound] = useState(false);
-  const set = <K extends keyof ShotSettings>(k: K, v: ShotSettings[K]) => setS((x) => ({ ...x, [k]: v }));
-
-  useEffect(() => { document.title = "Yumori Studio 夢森"; studioApi.config().then(setCfg).catch((e) => setCfgErr(e.message)); }, []);
-  const load = useCallback((m: Me) => {
-    setMe(m);
-    setShots(Object.fromEntries(m.shots.map((x) => [x.id, x])));
-    const latest = m.scenes[0];
-    if (latest) { setScene({ id: latest.id, title: latest.title, aspect: latest.aspect, shots: latest.shots }); setSceneState(latest.export); }
-  }, []);
-  // Resume a session silently when the wallet is already connected and signed in before.
-  useEffect(() => { if (wallet && !me) studioApi.me().then(load).catch(() => {}); }, [wallet, me, load]);
-
-  async function ensureSignedIn() {
-    if (me && me.wallet === wallet) return me;
-    setBusy("Signing in…");
-    try { const m = await studioApi.signIn(); load(m); return m; } finally { setBusy(""); }
-  }
-
-  // Poll shots that are still being made.
-  const active = Object.values(shots).filter((x) => x.state === "frame" || x.state === "video");
-  useEffect(() => {
-    if (!active.length) return;
-    const id = window.setInterval(async () => {
-      for (const a of active) {
-        try {
-          const n = await studioApi.shot(a.id);
-          setShots((cur) => ({ ...cur, [n.id]: n }));
-          if (n.state === "failed") studioApi.me().then((m) => setMe(m)).catch(() => {});
-        } catch { /* try again next round */ }
-      }
-    }, 4000);
-    return () => window.clearInterval(id);
-  }, [active.map((a) => a.id + a.state).join()]);
-
-  // Save the scene whenever its shots, order or transitions change.
-  const sceneKey = JSON.stringify([scene.title, scene.aspect, scene.shots]);
-  const saving = useRef<number>();
-  useEffect(() => {
-    if (!me || !scene.shots.length) return;
-    window.clearTimeout(saving.current);
-    saving.current = window.setTimeout(() => {
-      studioApi.saveScene(scene).then((sc) => { setScene((cur) => ({ ...cur, id: sc.id })); setSceneState(sc.export); }).catch((e) => setErr(e.message));
-    }, 700);
-  }, [sceneKey, me?.wallet]);
-
-  // Poll the export while it renders.
-  useEffect(() => {
-    if (sceneState.state !== "rendering") return;
-    const id = window.setInterval(() => studioApi.me().then((m) => { setMe(m); const sc = m.scenes.find((x) => x.id === scene.id); if (sc) setSceneState(sc.export); }).catch(() => {}), 4000);
-    return () => window.clearInterval(id);
-  }, [sceneState.state, scene.id]);
-
-  const price = cfg ? priceOf(s, cfg) : 0;
-  async function generate() {
-    setErr("");
-    if (s.prompt.trim().length < 8) { setTab("prompt"); setErr("Describe the shot first: who, what, where."); return; }
-    try {
-      const m = await ensureSignedIn();
-      if (m.usd < price) { setFunds(true); return; }
-      setBusy("Ordering shot…");
-      const shot = await studioApi.order(s);
-      setShots((cur) => ({ ...cur, [shot.id]: shot }));
-      setScene((sc) => ({ ...sc, aspect: sc.shots.length ? sc.aspect : s.aspect, shots: [...sc.shots, { id: shot.id, transition: "cut" }] }));
-      setSelected(shot.id);
-      setMe(await studioApi.me());
-    } catch (e) {
-      const ex = e as Error & { code?: string };
-      if (ex.code === "insufficient_balance") setFunds(true);
-      else setErr(ex.message);
-    } finally { setBusy(""); }
-  }
-
-  const sel = selected ? shots[selected] : null;
-  const view = sel?.settings ?? s;
-  const castById = useMemo(() => Object.fromEntries((cfg?.cast ?? []).map((c) => [c.id, c])), [cfg]);
-  const sceneShots = scene.shots.map((x) => ({ ...x, shot: shots[x.id] })).filter((x) => x.shot);
-  const total = sceneShots.reduce((n, x) => n + x.shot.settings.duration, 0);
-  const allDone = sceneShots.length > 0 && sceneShots.every((x) => x.shot.state === "done");
-
-  if (!cfg) return <div className="st-loading">{cfgErr ? `Studio unavailable: ${cfgErr}` : <><span className="kj">夢森</span>Opening the studio…</>}</div>;
-  const O = cfg.options;
-  const tags = [label(O.locations, view.location) !== "Prompt only" && label(O.locations, view.location), label(O.angles, view.angle), label(O.moves, view.move), `${view.lens}mm`, label(O.styles, view.style)].filter(Boolean).join(" · ");
-
-  return (
-    <div className="st">
-      <header className="st-top">
-        <Link to="/" className="st-logo"><span className="kj">夢森</span><b>Yumori Studio</b></Link>
-        <span className="st-beta">PREVIEW</span>
-        <input className="st-title" value={scene.title} onChange={(e) => setScene((sc) => ({ ...sc, title: e.target.value }))} aria-label="Scene title" />
-        <div className="st-top-r">
-          {me ? (
-            <button className="st-credits" onClick={() => setFunds(true)}><i>$</i><b className="num">{fmt(me.usd)}</b><span>USDC · Add funds</span></button>
-          ) : (
-            <button className="st-credits" onClick={() => ensureSignedIn().catch((e) => setErr(e.message))}><i>$</i><span>{wallet ? "Sign in" : "Connect wallet"}</span></button>
-          )}
-          {wallet && <span className="st-wallet num">{short(wallet)}</span>}
-        </div>
-      </header>
-
-      <aside className="st-insp">
-        <div className="st-tabs" role="tablist">
-          {(["prompt", "cast", "camera", "voice", "output"] as const).map((k) => (
-            <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{{ prompt: "Prompt", cast: "Cast", camera: "Camera", voice: "Voice", output: "Look" }[k]}</button>
-          ))}
-        </div>
-        <div className="st-pane">
-          {tab === "prompt" && (<>
-            <Lab>Prompt · 台本</Lab>
-            <textarea className="st-ta" maxLength={600} value={s.prompt} onChange={(e) => set("prompt", e.target.value)} placeholder="What happens in this shot? A swordswoman leaps over a frozen lake as the ice shatters beneath her…" />
-            <Lab>Location · 場所</Lab>
-            <div className="st-tiles">{O.locations.map(([id, name, kj]) => (
-              <button key={id} className={`st-tile${s.location === id ? " on" : ""}`} style={{ background: `linear-gradient(135deg, ${LOC_COL[id]?.[0]}, ${LOC_COL[id]?.[1]})` } as CSSProperties} onClick={() => set("location", id)}><small className="kj">{kj}</small><b>{name}</b></button>
-            ))}</div>
-            <Lab>Time of day</Lab><Chips list={O.times} v={s.time} on={(v) => set("time", v)} />
-            <Lab>Weather</Lab><Chips list={O.weather} v={s.weather} on={(v) => set("weather", v)} />
-            <Lab>Mood</Lab><Chips list={O.moods} v={s.mood} on={(v) => set("mood", v)} />
-          </>)}
-          {tab === "cast" && (<>
-            <Lab>Cast · 出演 <em>up to 3</em></Lab>
-            <div className="st-cast">{cfg.cast.map((c) => {
-              const on = s.cast.includes(c.id);
-              return (
-                <button key={c.id} className={on ? "on" : ""} onClick={() => set("cast", on ? s.cast.filter((x) => x !== c.id) : s.cast.length < 3 ? [...s.cast, c.id] : s.cast)}>
-                  <img src={c.avatar} alt="" loading="lazy" /><span>{c.name}</span>{c.ticker && <i className="num">${c.ticker}</i>}
-                </button>
-              );
-            })}</div>
-            <p className="st-note">Characters stay on model from their key art in every shot. Mention them in the prompt by name.</p>
-          </>)}
-          {tab === "camera" && (<>
-            <Lab>Angle · 角度</Lab>
-            <div className="st-angles">{O.angles.map(([id, name]) => <button key={id} className={s.angle === id ? "on" : ""} onClick={() => set("angle", id)}><AngleIcon id={id} />{name}</button>)}</div>
-            <Lab>Camera move · カメラ <em>templates</em></Lab>
-            <div className="st-moves">{O.moves.map(([id, name]) => <button key={id} className={s.move === id ? "on" : ""} onClick={() => set("move", id)}><MoveIcon id={id} t={t} />{name}</button>)}</div>
-            <Lab>Lens <b className="num lime">{s.lens}mm</b></Lab>
-            <div className="st-seg">{O.lenses.map(([id, name]) => <button key={id} className={s.lens === id ? "on" : ""} onClick={() => set("lens", id)}>{name}</button>)}</div>
-            <Lab>Intensity</Lab><Chips list={O.intensity} v={s.intensity} on={(v) => set("intensity", v)} />
-            <Lab>Speed</Lab><Chips list={O.speeds} v={s.speed} on={(v) => set("speed", v)} />
-          </>)}
-          {tab === "voice" && (<>
-            <Lab>Lines · 台詞 <em>Japanese, lip-synced</em></Lab>
-            {!s.cast.length && <p className="st-note">Add characters in <button className="st-link" onClick={() => setTab("cast")}>Cast</button> to give them lines.</p>}
-            {s.lines.map((l, i) => (
-              <div key={i} className="st-line">
-                <div className="st-line-top">
-                  <select value={l.speaker} onChange={(e) => set("lines", s.lines.map((x, j) => (j === i ? { ...x, speaker: e.target.value } : x)))}>
-                    {s.cast.map((id) => <option key={id} value={id}>{castById[id]?.name ?? id}</option>)}
-                  </select>
-                  <select value={l.emotion} onChange={(e) => set("lines", s.lines.map((x, j) => (j === i ? { ...x, emotion: e.target.value } : x)))}>
-                    {O.emotions.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-                  </select>
-                  <button className="st-x" aria-label="Remove line" onClick={() => set("lines", s.lines.filter((_, j) => j !== i))}>✕</button>
-                </div>
-                <input className="kj" maxLength={60} placeholder="「……消えないで。」" value={l.jp} onChange={(e) => set("lines", s.lines.map((x, j) => (j === i ? { ...x, jp: e.target.value } : x)))} />
-                <input maxLength={100} placeholder="English subtitle (for you)" value={l.en} onChange={(e) => set("lines", s.lines.map((x, j) => (j === i ? { ...x, en: e.target.value } : x)))} />
-              </div>
-            ))}
-            {s.cast.length > 0 && s.lines.length < 4 && <button className="st-add" onClick={() => set("lines", [...s.lines, { speaker: s.cast[0], jp: "", en: "", emotion: "calm" } as Line])}>+ Add line</button>}
-            <div className="st-wave" aria-hidden="true">{Array.from({ length: 48 }, (_, i) => <i key={i} style={{ height: s.lines.some((l) => l.jp) ? 8 + 40 * Math.abs(Math.sin(i * 0.7 + t * 6) * Math.sin(i * 0.23 + t * 2)) : 4 }} />)}</div>
-            <label className="st-toggle"><span>Lip sync</span><input type="checkbox" checked={s.lipSync} onChange={(e) => set("lipSync", e.target.checked)} /><i /></label>
-          </>)}
-          {tab === "output" && (<>
-            <Lab>Style · 画風</Lab>
-            <div className="st-styles">{O.styles.map(([id, name]) => <button key={id} className={`sty-${id}${s.style === id ? " on" : ""}`} onClick={() => set("style", id)}>{name}</button>)}</div>
-            <Lab>Length</Lab><div className="st-seg">{O.durations.map((d) => <button key={d} className={s.duration === d ? "on" : ""} onClick={() => set("duration", d)}>{d}s</button>)}</div>
-            <Lab>Resolution</Lab><div className="st-seg">{O.resolutions.map((r) => <button key={r} className={s.resolution === r ? "on" : ""} onClick={() => set("resolution", r)}>{r}</button>)}</div>
-            <Lab>Aspect</Lab><div className="st-seg">{O.aspects.map((r) => <button key={r} className={s.aspect === r ? "on" : ""} onClick={() => set("aspect", r)}>{r}</button>)}</div>
-            <Lab>Pricing</Lab>
-            <p className="st-note">${cfg.pricing.perSecond.toFixed(2)} a second at 720p ({cfg.pricing.resolution["480p"]}× at 480p, {cfg.pricing.resolution["1080p"]}× at 1080p), plus {fmt(cfg.pricing.frame)} for the storyboard frame{cfg.pricing.voice ? ` and ${fmt(cfg.pricing.voice)} when there are lines` : ""}. You only pay for shots you make. A failed shot is refunded automatically.</p>
-          </>)}
-        </div>
-        <div className="st-gen-wrap">
-          {err && <p className="st-err" role="alert">{err}</p>}
-          <button className="st-gen" disabled={!!busy || !cfg.live} onClick={generate}>
-            <span>{busy || (cfg.live ? "✦ Generate shot" : "Studio offline")}</span><small className="num">{fmt(price)}</small>
-          </button>
-        </div>
-      </aside>
-
-      <section className="st-pv" aria-label="Preview">
-        {sel?.state === "done" && sel.videoUrl ? (
-          <video key={sel.videoUrl} src={sel.videoUrl} poster={sel.frameUrl} autoPlay loop playsInline muted={!sound} controls={false} />
-        ) : sel?.frameUrl ? (
-          <img src={sel.frameUrl} alt="Storyboard frame" />
-        ) : (
-          <Previz s={view} t={t} />
-        )}
-        <span className={`st-tag l`} style={{ left: 16, top: 16 }}>{sel ? (sel.state === "done" ? "SHOT" : sel.state === "failed" ? "FAILED" : "RENDERING") : "PREVIZ"}</span>
-        <span className="st-tag" style={{ right: 16, top: 16 }}>{tags}</span>
-        {sel && (sel.state === "frame" || sel.state === "video") && (
-          <div className="st-genov">
-            <div className="num st-genov-k">{sel.state === "frame" ? "DRAWING THE STORYBOARD FRAME" : "ANIMATING THE SHOT"}</div>
-            <div className="st-stages kj">{STAGES.map((x, i) => <span key={x} className={(sel.state === "frame" ? i < 2 : i < 4) ? "on" : ""}>{x}</span>)}</div>
-            <p className="mu">Takes a few minutes. You can keep directing the next shot.</p>
-          </div>
-        )}
-        {sel?.state === "failed" && <div className="st-genov"><div className="num st-genov-k">THIS SHOT FAILED</div><p className="mu">{sel.error}</p><p className="lime">{fmt(sel.usd)} refunded</p></div>}
-        {sel?.state === "done" && view.lines.length > 0 && <div className="st-subs"><div className="kj">{view.lines[0].jp}</div>{view.lines[0].en && <div>{view.lines[0].en}</div>}</div>}
-        <div className="st-pv-bar">
-          {sel && <button onClick={() => setSelected(null)}>← New shot</button>}
-          {sel && <button onClick={() => { setS(sel.settings); setSelected(null); }}>Remix settings</button>}
-          {sel?.state === "done" && <button onClick={() => setSound(!sound)}>{sound ? "Sound on" : "Sound off"}</button>}
-          {sel?.videoUrl && <a href={sel.videoUrl} target="_blank" rel="noreferrer">Download shot</a>}
-        </div>
-      </section>
-
-      <section className="st-tl" aria-label="Multishot timeline">
-        <div className="st-tl-h">
-          <div className="st-tl-tabs">
-            <button className={bottom === "timeline" ? "on" : ""} onClick={() => setBottom("timeline")}>Timeline · 絵コンテ</button>
-            <button className={bottom === "library" ? "on" : ""} onClick={() => setBottom("library")}>Library ({Object.keys(shots).length})</button>
-          </div>
-          <div className="st-tl-r">
-            <span className="num mu">{sceneShots.length} SHOTS · {total}s</span>
-            {sceneState.state === "done" && scene.id ? (
-              <a className="st-rend" href={studioApi.exportUrl(scene.id)}>↓ Download scene</a>
-            ) : (
-              <button className="st-rend" disabled={!allDone || !cfg.exports || sceneState.state === "rendering" || !scene.id}
-                onClick={() => scene.id && studioApi.exportScene(scene.id).then((sc) => setSceneState(sc.export)).catch((e) => setErr(e.message))}>
-                {sceneState.state === "rendering" ? "Rendering scene…" : sceneState.state === "failed" ? "Retry render" : "▶ Render scene"}
-              </button>
-            )}
-          </div>
-        </div>
-        {bottom === "timeline" ? (
-          <div className="st-lane">
-            {sceneShots.length === 0 && <p className="st-empty">Your shots land here in order. Generate a shot, then build the scene shot by shot.</p>}
-            {sceneShots.map((x, i) => (
-              <div key={x.id} className="st-slot-wrap">
-                {i > 0 && (
-                  <button className="st-tr num" title="Transition" onClick={() => setScene((sc) => ({ ...sc, shots: sc.shots.map((y) => (y.id === x.id ? { ...y, transition: O.transitions[(O.transitions.findIndex((o) => o[0] === y.transition) + 1) % O.transitions.length][0] } : y)) }))}>
-                    {label(O.transitions, x.transition).toUpperCase()}
-                  </button>
-                )}
-                <ShotCard shot={x.shot} n={i + 1} on={selected === x.id} moves={O.moves} onClick={() => setSelected(x.id)}>
-                  <button aria-label="Move earlier" disabled={i === 0} onClick={(e) => { e.stopPropagation(); setScene((sc) => { const a = [...sc.shots]; [a[i - 1], a[i]] = [a[i], a[i - 1]]; return { ...sc, shots: a }; }); }}>◀</button>
-                  <button aria-label="Move later" disabled={i === sceneShots.length - 1} onClick={(e) => { e.stopPropagation(); setScene((sc) => { const a = [...sc.shots]; [a[i + 1], a[i]] = [a[i], a[i + 1]]; return { ...sc, shots: a }; }); }}>▶</button>
-                  <button aria-label="Remove from scene" onClick={(e) => { e.stopPropagation(); setScene((sc) => ({ ...sc, shots: sc.shots.filter((y) => y.id !== x.id) })); }}>✕</button>
-                </ShotCard>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="st-lane">
-            {Object.values(shots).length === 0 && <p className="st-empty">Every shot you make is kept here.</p>}
-            {Object.values(shots).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((x) => (
-              <ShotCard key={x.id} shot={x} on={selected === x.id} moves={O.moves} onClick={() => setSelected(x.id)}>
-                {!scene.shots.some((y) => y.id === x.id) && x.state !== "failed" && <button onClick={(e) => { e.stopPropagation(); setScene((sc) => ({ ...sc, shots: [...sc.shots, { id: x.id, transition: "cut" }] })); }}>+ Scene</button>}
-              </ShotCard>
-            ))}
-          </div>
-        )}
-      </section>
-
-      {funds && me && <Funds cfg={cfg} me={me} onClose={() => setFunds(false)} onDone={(usd) => setMe({ ...me, usd })} />}
-      <WalletModal />
-    </div>
-  );
-}
-
-function Lab({ children }: { children: ReactNode }) { return <div className="st-lab">{children}</div>; }
-function Chips({ list, v, on }: { list: Opt[]; v: string; on: (v: string) => void }) {
-  return <div className="st-chips">{list.map(([id, name]) => <button key={id} className={v === id ? "on" : ""} onClick={() => on(id)}>{name}</button>)}</div>;
-}
-function ShotCard({ shot, n, on, moves, onClick, children }: { shot: Shot; n?: number; on: boolean; moves: Opt[]; onClick: () => void; children?: ReactNode }) {
-  const st = { frame: "FRAME", video: "ANIMATING", done: `${shot.settings.duration}s`, failed: "REFUNDED" }[shot.state];
-  return (
-    <div className={`st-slot${on ? " on" : ""} s-${shot.state}`} onClick={onClick} role="button" tabIndex={0} onKeyDown={(e) => e.key === "Enter" && onClick()}>
-      <div className="st-th" style={shot.frameUrl ? { backgroundImage: `url(${shot.frameUrl})` } : undefined} />
-      <b className="num">{n ? `SHOT ${String(n).padStart(2, "0")}` : new Date(shot.createdAt).toLocaleDateString()}</b>
-      <span className="num st-mv">{label(moves, shot.settings.move).toUpperCase()}</span>
-      <span className="num st-state">{st}</span>
-      <div className="st-slot-ctl">{children}</div>
-    </div>
-  );
-}
-
 function Funds({ cfg, me, onClose, onDone }: { cfg: StudioConfig; me: Me; onClose: () => void; onDone: (usd: number) => void }) {
   const [amt, setAmt] = useState(25);
   const [state, setState] = useState<"idle" | "signing" | "done" | "error">("idle");
@@ -422,7 +531,7 @@ function Funds({ cfg, me, onClose, onDone }: { cfg: StudioConfig; me: Me; onClos
   return (
     <div className="st-modal" role="dialog" aria-modal="true" aria-label="Add funds" onClick={onClose}>
       <div className="st-modal-in" onClick={(e) => e.stopPropagation()}>
-        <div className="st-lab">Add funds · USDC on Solana</div>
+        <div className="st-k">Add funds · USDC on Solana</div>
         <h2>Pay per shot. No subscription.</h2>
         <p className="mu">Balance <b className="num" style={{ color: "var(--fg)" }}>{fmt(me.usd)}</b>. Send USDC from your wallet to the Yumori treasury and it is added to your balance as soon as the transfer confirms.</p>
         <div className="st-seg st-amt">{[10, 25, 50, 100].map((a) => <button key={a} className={amt === a ? "on" : ""} onClick={() => setAmt(a)}>${a}</button>)}</div>

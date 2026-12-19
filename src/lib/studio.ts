@@ -10,6 +10,7 @@ export type StudioConfig = {
   options: {
     locations: Opt[]; times: Opt[]; weather: Opt[]; moods: Opt[]; angles: Opt[]; moves: Opt[]; lenses: Opt[]; intensity: Opt[]; speeds: Opt[]; styles: Opt[];
     emotions: Opt[]; durations: number[]; resolutions: string[]; aspects: string[]; transitions: Opt[];
+    fog: Opt[]; haze: Opt[]; volumetrics: Opt[]; lighting: Opt[]; textures: Opt[]; particles: Opt[];
   };
   cast: { id: string; name: string; avatar: string; kind: "original" | "launched"; ticker?: string }[];
 };
@@ -17,6 +18,7 @@ export type Line = { speaker: string; jp: string; en: string; emotion: string };
 export type ShotSettings = {
   prompt: string; location: string; time: string; weather: string; mood: string; angle: string; move: string; lens: string;
   intensity: string; speed: string; style: string; duration: number; resolution: string; aspect: string; cast: string[]; lines: Line[]; lipSync: boolean;
+  fog: string; haze: string; volumetrics: string; lighting: string; texture: string; particles: string;
 };
 export type Shot = { id: string; settings: ShotSettings; state: "frame" | "video" | "done" | "failed"; frameUrl?: string; videoUrl?: string; usd: number; error?: string; createdAt: string; refunded: boolean };
 export type SceneShot = { id: string; transition: string };
@@ -24,9 +26,17 @@ export type Scene = { id: string; title: string; aspect: string; updatedAt: stri
 export type Me = { wallet: string; usd: number; ledger: { at: string; usd: number; why: string; ref: string }[]; shots: Shot[]; scenes: Scene[] };
 
 export const DEFAULT_SHOT: ShotSettings = {
-  prompt: "", location: "custom", time: "night", weather: "clear", mood: "epic", angle: "eye", move: "dolly_in", lens: "35",
+  prompt: "", location: "neon-street", time: "night", weather: "clear", mood: "epic", angle: "eye", move: "dolly_in", lens: "35",
   intensity: "dynamic", speed: "normal", style: "cel", duration: 5, resolution: "720p", aspect: "16:9", cast: [], lines: [], lipSync: true,
+  fog: "haze", haze: "neutral", volumetrics: "off", lighting: "natural", texture: "clean", particles: "none",
 };
+
+/** Angles the preset sets were rendered from; the rest borrow the closest render. */
+export const SET_ANGLES = ["low", "eye", "high", "bird", "dutch", "wide"] as const;
+const RENDER_ANGLE: Record<string, string> = { ots: "eye", closeup: "eye" };
+/** The previz render of a preset set, served with the site. */
+export const setImage = (location: string, time: string, angle: string) =>
+  location === "custom" ? "" : `/studio/sets/${location}-${time === "night" || time === "dusk" ? "night" : "day"}-${RENDER_ANGLE[angle] ?? angle}.jpg`;
 
 const KEY = "yumori.studio.token.";
 export const token = () => { const w = connectedWallet()?.address; try { return w ? localStorage.getItem(KEY + w) : null; } catch { return null; } };
