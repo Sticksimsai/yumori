@@ -36,7 +36,7 @@
 
 .st-model { display: flex; align-items: center; gap: 12px; padding: 10px 12px !important; border-radius: var(--s-r); background: var(--s-el) !important; text-align: left; }
 .st-model:hover { background: var(--s-el2) !important; }
-.st-model-ic { width: 34px; height: 34px; border-radius: 10px; background: url(/studio/sets/festival-day-wide.jpg) center/cover; flex: none; }
+.st-model-ic { width: 34px; height: 34px; border-radius: 10px; background: url(/studio/presets/base.jpg) center/cover; flex: none; }
 .st-model > span:nth-child(2) { flex: 1; display: grid; }
 .st-model b { font-weight: 600; }
 .st-model small { color: var(--s-mu); font-size: 12px; }
@@ -150,7 +150,7 @@
 .st-toggle input:checked + i::after { transform: translateX(16px); }
 
 /* style swatches: a quick visual cue for each look */
-.st-sty { position: absolute; inset: 0; background: url(/studio/sets/classroom-day-eye.jpg) center/cover; }
+.st-sty { position: absolute; inset: 0; background: url(/studio/presets/base.jpg) center/cover; }
 .sty-cel .st-sty { filter: saturate(1.4) contrast(1.15); }
 .sty-film .st-sty { filter: saturate(1.2) sepia(.15) contrast(1.05) brightness(1.05); }
 .sty-retro .st-sty { filter: sepia(.45) saturate(.8) contrast(.9); }
@@ -239,3 +239,34 @@
 }
 @media (prefers-reduced-motion: reduce) { .st-sheet, .st-gc-m::after { animation: none !important; } }
 .st-credits-note a { color: var(--s-fg); }
+
+/* prompt inserts: presets added to the prompt */
+.st-inserts { display: flex; flex-wrap: wrap; gap: 5px; padding: 0 10px 4px; }
+.st-ins { display: inline-flex; align-items: center; height: 28px; border-radius: 8px; background: #24242a; overflow: hidden; }
+.st-ins-main { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px 0 3px !important; font-size: 12px !important; }
+.st-ins-main img { width: 30px; height: 22px; border-radius: 5px; object-fit: cover; }
+.st-ins-x { width: 24px; height: 28px; color: var(--s-mu) !important; font-size: 15px !important; }
+.st-ins-x:hover { color: var(--s-fg) !important; background: #2e2e34 !important; }
+.st-look-btn { color: var(--s-fg) !important; }
+.st-full { border-radius: 12px; background: var(--s-el); padding: 0 12px; }
+.st-full summary { cursor: pointer; padding: 10px 0; font-size: 12.5px; color: var(--s-mu); list-style: none; }
+.st-full summary::after { content: " ▾"; }
+.st-full[open] summary { color: var(--s-fg); }
+.st-full p { margin: 0 0 12px; font-size: 12.5px; line-height: 1.55; color: #c9c9ce; }
+.st-full .ins { color: var(--p); }
+.st-anyscene { border-radius: var(--s-r); background: var(--s-el); padding: 10px; display: grid; gap: 8px; }
+.st-anyscene-h { display: grid; }
+.st-anyscene-h b { font-weight: 600; }
+.st-anyscene-h small { color: var(--s-mu); font-size: 12px; }
+.st-setpick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+.st-setpick button { position: relative; aspect-ratio: 4 / 3; border-radius: 8px; overflow: hidden; }
+.st-setpick img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .25s; }
+.st-setpick button:hover img { transform: scale(1.06); }
+.st-setpick span { position: absolute; left: 0; right: 0; bottom: 0; padding: 10px 4px 3px; font-size: 10px; background: linear-gradient(transparent, rgba(0,0,0,.85)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-set-remove { height: 28px; border-radius: 8px; font-size: 12px !important; color: var(--s-mu) !important; }
+.st-set-remove:hover { color: var(--s-fg) !important; background: var(--s-el2) !important; }
+.st-libtabs { display: flex; gap: 2px; padding: 8px 10px; overflow-x: auto; border-bottom: 1px solid var(--s-bd); scrollbar-width: none; }
+.st-libtabs button { position: relative; flex: none; height: 30px; padding: 0 11px !important; border-radius: 8px; font-size: 12.5px !important; color: var(--s-mu) !important; }
+.st-libtabs button.on { background: var(--s-el2) !important; color: var(--s-fg) !important; }
+.st-libtabs i { position: absolute; top: 5px; right: 4px; width: 5px; height: 5px; border-radius: 99px; background: var(--p); }
+.st-card-tick { position: absolute; top: 6px; right: 6px; width: 20px; height: 20px; border-radius: 99px; display: grid; place-items: center; background: var(--p); color: #11160a; font-size: 12px; font-weight: 700; }

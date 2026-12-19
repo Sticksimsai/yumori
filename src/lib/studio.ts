@@ -26,9 +26,9 @@ export type Scene = { id: string; title: string; aspect: string; updatedAt: stri
 export type Me = { wallet: string; usd: number; ledger: { at: string; usd: number; why: string; ref: string }[]; shots: Shot[]; scenes: Scene[] };
 
 export const DEFAULT_SHOT: ShotSettings = {
-  prompt: "", location: "festival", time: "night", weather: "clear", mood: "epic", angle: "eye", move: "dolly_in", lens: "35",
+  prompt: "", location: "custom", time: "night", weather: "clear", mood: "epic", angle: "eye", move: "dolly_in", lens: "35",
   intensity: "dynamic", speed: "normal", style: "cel", duration: 5, resolution: "720p", aspect: "16:9", cast: [], lines: [], lipSync: true,
-  fog: "haze", haze: "neutral", volumetrics: "off", lighting: "natural", texture: "clean", particles: "none",
+  fog: "none", haze: "neutral", volumetrics: "off", lighting: "natural", texture: "clean", particles: "none",
 };
 
 /** Angles the preset sets were rendered from; the rest borrow the closest render. */

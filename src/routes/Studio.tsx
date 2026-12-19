@@ -77,7 +77,10 @@ function Look({ s, t, big = false }: { s: ShotSettings; t: number; big?: boolean
 }
 
 const STAGES = ["Storyboard", "Linework", "Colour", "Motion", "Finish"];
-type Sheet = null | "sets" | "angle" | "move" | "atmos" | "style" | "cast" | "voice";
+type Sheet = null | "sets" | "angle" | "move" | "lib" | "cast" | "voice";
+type SettingKey = "time" | "weather" | "fog" | "haze" | "lighting" | "volumetrics" | "particles" | "texture" | "style";
+/** Example of a look preset, pre-rendered on one reference frame so every card is comparable. */
+const presetImg = (group: string, id: string) => `/studio/presets/${group}-${id}.jpg`;
 
 // ── Page ──────────────────────────────────────────────────────────────────
 export default function Studio() {
@@ -87,6 +90,7 @@ export default function Studio() {
   const [me, setMe] = useState<Me | null>(null);
   const [s, setS] = useState<ShotSettings>(DEFAULT_SHOT);
   const [sheet, setSheet] = useState<Sheet>(null);
+  const [lib, setLib] = useState("times");
   const t = useTick();
   const [shots, setShots] = useState<Record<string, Shot>>({});
   const [selected, setSelected] = useState<string | null>(null);
@@ -176,7 +180,34 @@ export default function Studio() {
 
   if (!cfg) return <div className="st-loading">{cfgErr ? `Studio unavailable: ${cfgErr}` : "Opening the studio…"}</div>;
   const O = cfg.options;
-  const atmosSummary = [label(O.fog, s.fog) !== "None" && label(O.fog, s.fog), s.haze !== "neutral" && `${label(O.haze, s.haze)} haze`, s.volumetrics !== "off" && label(O.volumetrics, s.volumetrics), s.lighting !== "natural" && label(O.lighting, s.lighting), s.particles !== "none" && label(O.particles, s.particles), s.texture !== "clean" && label(O.textures, s.texture)].filter(Boolean).join(", ") || "Clear";
+  const groups: { key: string; field: SettingKey; title: string; hint: string; list: Opt[]; none: string | null; base: string }[] = [
+    { key: "times", field: "time", title: "Time", hint: "Time of day sets the light and the sky.", list: O.times, none: null, base: "day" },
+    { key: "weather", field: "weather", title: "Weather", hint: "Rain, snow, wind and storms, animated through the shot.", list: O.weather, none: "clear", base: "clear" },
+    { key: "fog", field: "fog", title: "Fog", hint: "Atmospheric depth, from a light haze to dense fog.", list: O.fog.filter(([id]) => id !== "none"), none: "none", base: "none" },
+    { key: "haze", field: "haze", title: "Haze", hint: "A colour cast in the air.", list: O.haze.filter(([id]) => id !== "neutral"), none: "neutral", base: "neutral" },
+    { key: "lighting", field: "lighting", title: "Light", hint: "Lighting setups that change the mood of the frame.", list: O.lighting.filter(([id]) => id !== "natural"), none: "natural", base: "natural" },
+    { key: "volumetrics", field: "volumetrics", title: "Rays", hint: "Light you can see in the air.", list: O.volumetrics.filter(([id]) => id !== "off"), none: "off", base: "off" },
+    { key: "particles", field: "particles", title: "Particles", hint: "Things drifting through the air.", list: O.particles.filter(([id]) => id !== "none"), none: "none", base: "none" },
+    { key: "textures", field: "texture", title: "Texture", hint: "A finish laid over the whole image.", list: O.textures.filter(([id]) => id !== "clean"), none: "clean", base: "clean" },
+    { key: "styles", field: "style", title: "Style", hint: "The drawing style of the whole shot.", list: O.styles, none: null, base: "cel" },
+  ];
+  const phrase = (list: Opt[], id: string) => list.find((o) => o[0] === id)?.[2] ?? "";
+  const inserts = groups.filter((g) => g.none === null || s[g.field] !== g.none).map((g) => ({
+    group: g.key, field: g.field, id: String(s[g.field]), name: label(g.list.length ? g.list : [], String(s[g.field])), phrase: phrase(g.key === "fog" ? O.fog : g.key === "haze" ? O.haze : g.key === "lighting" ? O.lighting : g.key === "volumetrics" ? O.volumetrics : g.key === "particles" ? O.particles : g.key === "textures" ? O.textures : g.list, String(s[g.field])),
+    none: g.none, clearable: g.none !== null,
+  }));
+  const loc = O.locations.find((o) => o[0] === s.location)?.[3];
+  const compiled: { text: string; ins?: boolean }[] = [
+    { text: s.prompt.trim() || "[your prompt]" },
+    ...(loc ? [{ text: `Setting: ${loc}.`, ins: true }] : []),
+    ...inserts.map((x) => ({ text: `${x.phrase}.`, ins: true })),
+    { text: `Camera: ${phrase(O.angles, s.angle)}, ${phrase(O.lenses, s.lens)}; ${phrase(O.moves, s.move)}.`, ins: true },
+    { text: `Mood: ${phrase(O.moods, s.mood)}.`, ins: true },
+  ].filter((c) => c.text.replace(/[.,;: ]/g, ""));
+  const pickOrder = ["weather", "lighting", "fog", "particles", "volumetrics", "haze", "textures", "styles", "times"];
+  const shown = pickOrder.map((k) => inserts.find((x) => x.group === k)).find((x) => x && !(x.group === "styles" && x.id === "cel") && !(x.group === "times" && x.id === "day"));
+  const exampleImg = shown ? presetImg(shown.group, shown.id) : "/studio/presets/base.jpg";
+  const openLib = (key: string) => { setLib(key); setSheet("lib"); };
   const castNames = s.cast.map((id) => castById[id]?.name ?? id).join(", ");
 
   return (
@@ -201,18 +232,54 @@ export default function Studio() {
       {/* ── Left: the generator panel ── */}
       <aside className="st-panel">
         <div className="st-panel-scroll">
-          <button className="st-model" onClick={() => setSheet("style")}>
+          <button className="st-model" onClick={() => openLib("styles")}>
             <span className="st-model-ic" />
             <span><b>Yumori Anime</b><small>{label(O.styles, s.style)} · {s.resolution} · {s.duration}s</small></span>
             <i className="st-chev" />
           </button>
 
-          <div className="st-set">
-            <button className="st-set-hero" onClick={() => setSheet("sets")} aria-label="Change set">
-              <Look s={s} t={t} />
-              <span className="st-set-name"><b>{label(O.locations, s.location)}</b><small>{SET_CREDITS[s.location] ? `by ${SET_CREDITS[s.location].author} · ` : ""}Change set</small></span>
-            </button>
-            {s.location !== "custom" && (
+          <div className="st-prompt">
+            <textarea maxLength={600} value={s.prompt} onChange={(e) => set("prompt", e.target.value)} placeholder="Describe any scene. Who is in it, where, what happens, how it feels." />
+            {inserts.length > 0 && (
+              <div className="st-inserts">
+                {inserts.map((x) => (
+                  <span key={x.group} className="st-ins" title={x.phrase}>
+                    <button className="st-ins-main" onClick={() => openLib(x.group)}><img src={presetImg(x.group, x.id)} alt="" /><span>{x.name}</span></button>
+                    {x.clearable && <button className="st-ins-x" aria-label={`Remove ${x.name}`} onClick={() => set(x.field, x.none as never)}>×</button>}
+                  </span>
+                ))}
+              </div>
+            )}
+            <div className="st-prompt-bar">
+              <button className="st-cast-btn" onClick={() => setSheet("cast")}>
+                {s.cast.length ? s.cast.map((id) => <img key={id} src={castById[id]?.avatar} alt="" />) : <span className="st-plus">+</span>}
+                <span>{s.cast.length ? castNames : "Cast"}</span>
+              </button>
+              <button className="st-cast-btn" onClick={() => setSheet("voice")}><span>{s.lines.filter((l) => l.jp).length ? `${s.lines.filter((l) => l.jp).length} line${s.lines.length > 1 ? "s" : ""}` : "Dialogue"}</span></button>
+              <button className="st-cast-btn st-look-btn" onClick={() => openLib(lib)}><span className="st-plus">+</span><span>Look</span></button>
+              <span className="num st-count">{s.prompt.length}/600</span>
+            </div>
+          </div>
+          <details className="st-full">
+            <summary>Full prompt</summary>
+            <p>{compiled.map((c, i) => <span key={i} className={c.ins ? "ins" : ""}>{c.text} </span>)}</p>
+          </details>
+
+          {s.location === "custom" ? (
+            <div className="st-anyscene">
+              <div className="st-anyscene-h"><b>Any scene</b><small>Built from your prompt. Or start from a cinematic 3D set:</small></div>
+              <div className="st-setpick">
+                {O.locations.filter(([id]) => id !== "custom").map(([id, name]) => (
+                  <button key={id} onClick={() => set("location", id)} title={name}><img src={setImage(id, s.time, "eye")} alt="" loading="lazy" /><span>{name}</span></button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="st-set">
+              <button className="st-set-hero" onClick={() => setSheet("sets")} aria-label="Change set">
+                <Look s={s} t={t} />
+                <span className="st-set-name"><b>{label(O.locations, s.location)}</b><small>{SET_CREDITS[s.location] ? `by ${SET_CREDITS[s.location].author} · ` : ""}Change set</small></span>
+              </button>
               <div className="st-set-angles" role="radiogroup" aria-label="Camera angle">
                 {SET_ANGLES.map((a) => (
                   <button key={a} role="radio" aria-checked={s.angle === a} className={s.angle === a ? "on" : ""} onClick={() => set("angle", a)} title={label(O.angles, a)}>
@@ -220,36 +287,16 @@ export default function Studio() {
                   </button>
                 ))}
               </div>
-            )}
-          </div>
-
-          <div className="st-prompt">
-            <textarea maxLength={600} value={s.prompt} onChange={(e) => set("prompt", e.target.value)} placeholder="Describe the shot. Who is in it, what happens, how it feels." />
-            <div className="st-prompt-bar">
-              <button className="st-cast-btn" onClick={() => setSheet("cast")}>
-                {s.cast.length ? s.cast.map((id) => <img key={id} src={castById[id]?.avatar} alt="" />) : <span className="st-plus">+</span>}
-                <span>{s.cast.length ? castNames : "Cast"}</span>
-              </button>
-              <button className="st-cast-btn" onClick={() => setSheet("voice")}><span>{s.lines.filter((l) => l.jp).length ? `${s.lines.filter((l) => l.jp).length} line${s.lines.length > 1 ? "s" : ""}` : "Dialogue"}</span></button>
-              <span className="num st-count">{s.prompt.length}/600</span>
+              <button className="st-set-remove" onClick={() => set("location", "custom")}>Remove set · any scene from prompt</button>
             </div>
-          </div>
+          )}
 
           <div className="st-rows">
             <Row k="Camera move" v={label(O.moves, s.move)} onClick={() => setSheet("move")} thumb={<MoveIcon id={s.move} t={t} />} />
             <Row k="Angle" v={label(O.angles, s.angle)} onClick={() => setSheet("angle")} thumb={<AngleIcon id={s.angle} />} />
-            <Row k="Atmosphere" v={atmosSummary} onClick={() => setSheet("atmos")} />
-            <Row k="Look" v={`${label(O.styles, s.style)} · ${label(O.moods, s.mood)}`} onClick={() => setSheet("style")} />
           </div>
-
-          <Field k="Time">
-            <Seg list={O.times} v={s.time} on={(v) => set("time", v)} />
-          </Field>
-          <Field k="Weather"><Seg list={O.weather} v={s.weather} on={(v) => set("weather", v)} wrap /></Field>
           <Field k={<>Lens <b className="num">{s.lens}mm</b></>}><Seg list={O.lenses} v={s.lens} on={(v) => set("lens", v)} /></Field>
-          <div className="st-trio">
-            <Field k="Duration"><Seg list={O.durations.map((d) => [String(d), `${d}s`] as Opt)} v={String(s.duration)} on={(v) => set("duration", Number(v))} /></Field>
-          </div>
+          <Field k="Duration"><Seg list={O.durations.map((d) => [String(d), `${d}s`] as Opt)} v={String(s.duration)} on={(v) => set("duration", Number(v))} /></Field>
           <div className="st-duo">
             <Field k="Quality"><Seg list={O.resolutions.map((r) => [r, r] as Opt)} v={s.resolution} on={(v) => set("resolution", v)} /></Field>
             <Field k="Aspect"><Seg list={O.aspects.map((r) => [r, r] as Opt)} v={s.aspect} on={(v) => set("aspect", v)} /></Field>
@@ -268,15 +315,38 @@ export default function Studio() {
           <div className="st-sheet" role="dialog" aria-label="Options">
             <div className="st-sheet-h">
               <button className="st-back" onClick={() => setSheet(null)} aria-label="Back">‹</button>
-              <b>{{ sets: "Sets", angle: "Camera angle", move: "Camera move", atmos: "Atmosphere", style: "Look", cast: "Cast", voice: "Dialogue" }[sheet]}</b>
+              <b>{{ sets: "Cinematic sets", angle: "Camera angle", move: "Camera move", lib: "Look presets", cast: "Cast", voice: "Dialogue" }[sheet]}</b>
               <button className="st-done" onClick={() => setSheet(null)}>Done</button>
             </div>
+            {sheet === "lib" && (
+              <div className="st-libtabs" role="tablist">
+                {groups.map((g) => (
+                  <button key={g.key} role="tab" aria-selected={lib === g.key} className={lib === g.key ? "on" : ""} onClick={() => setLib(g.key)}>
+                    {g.title}{g.none !== null && s[g.field] !== g.none ? <i /> : null}
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="st-sheet-b">
+              {sheet === "lib" && (() => {
+                const g = groups.find((x) => x.key === lib)!;
+                return (<>
+                  <p className="st-note">{g.hint} Picking one adds it to your prompt.</p>
+                  <div className="st-grid2">
+                    {g.list.map(([id, name, phrase]) => (
+                      <button key={id} className={`st-card${s[g.field] === id ? " on" : ""}`} onClick={() => set(g.field, (s[g.field] === id && g.none !== null ? g.none : id) as never)} title={phrase}>
+                        <span className="st-card-m"><img src={presetImg(g.key, id)} alt="" loading="lazy" />{s[g.field] === id && <span className="st-card-tick">✓</span>}</span>
+                        <b>{name}</b>
+                      </button>
+                    ))}
+                  </div>
+                </>);
+              })()}
               {sheet === "sets" && (
                 <div className="st-grid2">
                   {O.locations.map(([id, name]) => (
                     <button key={id} className={`st-card${s.location === id ? " on" : ""}`} onClick={() => { set("location", id); setSheet(null); }}>
-                      <span className="st-card-m">{id === "custom" ? <span className="st-card-blank">Aa</span> : <img src={setImage(id, s.time, "wide")} alt="" loading="lazy" />}</span>
+                      <span className="st-card-m">{id === "custom" ? <span className="st-card-blank">Any scene</span> : <img src={setImage(id, s.time, "wide")} alt="" loading="lazy" />}</span>
                       <b>{name}</b>
                     </button>
                   ))}
@@ -298,38 +368,17 @@ export default function Studio() {
                 <div className="st-grid2">
                   {O.moves.map(([id, name]) => (
                     <button key={id} className={`st-card${s.move === id ? " on" : ""}`} onClick={() => set("move", id)}>
-                      <span className="st-card-m st-card-move">{s.location !== "custom" && <img src={setImage(s.location, s.time, s.angle)} alt="" loading="lazy" />}<span className="st-card-ic"><MoveIcon id={id} t={t} /></span></span>
+                      <span className="st-card-m st-card-move">{s.location !== "custom" ? <img src={setImage(s.location, s.time, s.angle)} alt="" loading="lazy" /> : <img src={presetImg("times", s.time)} alt="" loading="lazy" />}<span className="st-card-ic"><MoveIcon id={id} t={t} /></span></span>
                       <b>{name}</b>
                     </button>
                   ))}
                   <div className="st-span">
                     <Field k="Animation"><Seg list={O.intensity} v={s.intensity} on={(v) => set("intensity", v)} /></Field>
                     <Field k="Speed"><Seg list={O.speeds} v={s.speed} on={(v) => set("speed", v)} /></Field>
+                    <Field k="Mood"><Seg list={O.moods} v={s.mood} on={(v) => set("mood", v)} wrap /></Field>
                   </div>
                 </div>
               )}
-              {sheet === "atmos" && (<>
-                <div className="st-atmos-pv"><Look s={s} t={t} big /></div>
-                <Field k="Fog"><Seg list={O.fog} v={s.fog} on={(v) => set("fog", v)} /></Field>
-                <Field k="Haze colour">
-                  <div className="st-swatches">{O.haze.map(([id, name]) => <button key={id} className={s.haze === id ? "on" : ""} onClick={() => set("haze", id)} title={name}><i style={{ background: `rgb(${HAZE[id]})` }} />{name}</button>)}</div>
-                </Field>
-                <Field k="Volumetric light"><Seg list={O.volumetrics} v={s.volumetrics} on={(v) => set("volumetrics", v)} /></Field>
-                <Field k="Lighting"><Seg list={O.lighting} v={s.lighting} on={(v) => set("lighting", v)} wrap /></Field>
-                <Field k="Particles"><Seg list={O.particles} v={s.particles} on={(v) => set("particles", v)} wrap /></Field>
-                <Field k="Texture"><Seg list={O.textures} v={s.texture} on={(v) => set("texture", v)} wrap /></Field>
-              </>)}
-              {sheet === "style" && (<>
-                <div className="st-grid2">
-                  {O.styles.map(([id, name]) => (
-                    <button key={id} className={`st-card sty-${id}${s.style === id ? " on" : ""}`} onClick={() => set("style", id)}>
-                      <span className="st-card-m"><span className="st-sty" /></span><b>{name}</b>
-                    </button>
-                  ))}
-                </div>
-                <Field k="Mood"><Seg list={O.moods} v={s.mood} on={(v) => set("mood", v)} wrap /></Field>
-                <p className="st-note">${cfg.pricing.perSecond.toFixed(2)} a second at 720p ({cfg.pricing.resolution["480p"]}× at 480p, {cfg.pricing.resolution["1080p"]}× at 1080p), plus {fmt(cfg.pricing.frame)} for the storyboard frame{cfg.pricing.voice ? ` and ${fmt(cfg.pricing.voice)} when there is dialogue` : ""}. A failed shot is refunded automatically.</p>
-              </>)}
               {sheet === "cast" && (<>
                 <p className="st-note">Up to three. Characters stay on model from their key art. Name them in the prompt.</p>
                 <div className="st-castgrid">{cfg.cast.map((c) => {
@@ -374,11 +423,13 @@ export default function Studio() {
               <video key={sel.videoUrl} src={sel.videoUrl} poster={sel.frameUrl} autoPlay loop playsInline muted={!sound} />
             ) : sel?.frameUrl ? (
               <img className="st-stage-img" src={sel.frameUrl} alt="Storyboard frame" />
+            ) : !sel && s.location === "custom" ? (
+              <img className="st-stage-img" src={exampleImg} alt="Example of the chosen look" />
             ) : (
               <Look s={sel?.settings ?? s} t={t} big />
             )}
             <div className="st-stage-tl">
-              <span className="st-pill">{sel ? (sel.state === "done" ? "Shot" : sel.state === "failed" ? "Failed" : "Rendering") : "Set preview"}</span>
+              <span className="st-pill">{sel ? (sel.state === "done" ? "Shot" : sel.state === "failed" ? "Failed" : "Rendering") : s.location === "custom" ? "Example look" : "Set preview"}</span>
               {!sel && <span className="st-pill ghost">{label(O.locations, s.location)} · {label(O.angles, s.angle)} · {label(O.moves, s.move)} · {s.lens}mm</span>}
             </div>
             {sel && (sel.state === "frame" || sel.state === "video") && (
@@ -400,7 +451,7 @@ export default function Studio() {
           <section className="st-feed" aria-label="Your generations">
             <div className="st-feed-h"><b>Generations</b><span className="mu num">{feed.length}</span></div>
             {feed.length === 0 ? (
-              <p className="st-empty">Nothing yet. Pick a set and an angle, write the shot, then Generate. Every shot you make lands here.</p>
+              <p className="st-empty">Nothing yet. Describe any scene, add looks, then Generate. Every shot you make lands here.</p>
             ) : (
               <div className="st-feed-grid">
                 {feed.map((x) => (
