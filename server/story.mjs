@@ -256,14 +256,19 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
     const season = Math.floor(c.story.beat / ARC.length);
     const partner = beat.partner ? partnerFor(c, beat.partner, all) : null;
     // A beat written for two becomes a solo action piece if there is nobody to share it with.
-    const shape = beat.partner && !partner ? { ...ARC[0], kind: beat.kind } : beat;
+    const solo = beat.partner && !partner ? { ...ARC[0], kind: beat.kind } : beat;
+    // Video is rationed: only launched (tradeable) characters get anime scenes, at most one every
+    // VIDEO_EVERY_MIN (180) minutes each. Every other scene beat is drawn as a manga page instead.
+    const videoGap = Math.max(0, Number(env.VIDEO_EVERY_MIN ?? 180)) * 60_000;
+    const videoOk = !c.sample && now().getTime() - (c.story.videoAt ? Date.parse(c.story.videoAt) : 0) >= videoGap;
+    const shape = solo.type === "scene" && !videoOk ? { ...solo, type: "page", viaPage: true, seconds: undefined } : solo;
     const unused = TRAITS.filter((t) => !c.story.traits.includes(t));
     const trait = beat.evolves ? pick(unused.length ? unused : TRAITS, hash(c.id) + season) : undefined;
     const subject = { ...c, traits: c.story.traits };
     const recent = all.flatMap((o) => [...o.story.log, ...(o.story.moments ?? [])].map((l) => ({ at: l.at, s: `${o.name}: ${l.summary}${l.setting ? ` [${l.setting}]` : ""}` })))
       .sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).map((x) => x.s);
     const written = await writeBeat({ env, fetcher, character: subject, partner, beat: shape, trait, log: c.story.log, recent });
-    const templates = TEMPLATES[shape === beat ? beat.kind : "origin"];
+    const templates = TEMPLATES[solo === beat ? beat.kind : "origin"];
     const brief = written ?? pick(templates, hash(c.id) + season)(subject, partner, trait);
     const piece = await pipeline.create({
       kind: shape.type,
@@ -277,6 +282,7 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
       meta: { subject: c.id, beat: beat.kind, ep: c.story.beat + 1, caption: brief.caption || `${c.name}, episode ${c.story.beat + 1}`, summary: brief.summary, setting: brief.setting, lines: brief.lines?.length ? brief.lines : undefined, reply: brief.reply, partner: partner?.id, trait },
     });
     c.story.at = now().toISOString();
+    if (shape.type === "scene") c.story.videoAt = c.story.at;
     await store.save();
     return piece;
   }
@@ -304,6 +310,7 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
   /**
    * The posting schedule, checked every 30 seconds. Times are saved on each character, so a restart
    * never resets it. Launched characters: the next story episode every LAUNCHED_SCENE_MIN (15) minutes
+   * (an anime scene at most every VIDEO_EVERY_MIN, otherwise a manga page)
    * and a side image every LAUNCHED_STILL_MIN (5) minutes in between. Originals: an episode every
    * ORIGINAL_EVERY_MIN (20) minutes each. At most MAX_STARTS_PER_CHECK (3) pieces start per check.
    */

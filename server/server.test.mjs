@@ -113,7 +113,7 @@ function studio(extraEnv = {}, fetcher) {
 }
 
 test("a character's arc is eight different kinds of piece, and what happens is remembered", async () => {
-  const { hf, store, story, play } = studio();
+  const { hf, store, story, play } = studio({ VIDEO_EVERY_MIN: "0" });
   const made = [];
   for (let i = 0; i < ARC.length; i++) made.push(await play("mika"));
   assert.deepEqual(made.map((p) => `${p.meta.beat}:${p.kind}:${p.format}`), [
@@ -492,3 +492,31 @@ test("schedule: launched get an episode every 15 min and a side image every 5; o
   assert.equal(next.filter((x) => !x.startsWith("mika")).length, 6);
 });
 
+
+test("video is rationed: launched characters get a scene at most every 3 hours, originals never", async () => {
+  const off = async () => ({ ok: false });
+  let t = Date.parse("2026-01-01T12:00:00Z");
+  const hf = fakeHiggsfield();
+  const store = { characters: new Map([["mika", { ...mika }]]), posts: [], meta: {}, save: async () => {} };
+  let story;
+  const pipeline = createPipeline({ env: { ...env, DAILY_SCENE_CAP: "999" }, fetcher: hf.fetcher, onChange: (p) => store.posts.unshift(...story.settle(p)) });
+  story = createStory({ store, pipeline, env: { MAX_STARTS_PER_CHECK: "99" }, fetcher: off, now: () => new Date(t) });
+  const finish = async () => { for (let i = 0; i < 4; i++) { hf.finishAll(); await pipeline.advanceAll(); } };
+  const kinds = (list) => Object.fromEntries(list.filter((p) => !p.meta.side).map((p) => [p.meta.subject, p.kind]));
+  // Episode 1: Mika (launched) gets her anime scene; originals get manga pages instead.
+  let k = kinds(await story.schedule());
+  assert.equal(k.mika, "scene");
+  assert.ok(Object.entries(k).filter(([id]) => id !== "mika").every(([, v]) => v !== "scene"));
+  await finish();
+  // Mika's next scene-type beats inside 3 hours are drawn as pages.
+  story.arcs().mika; store.characters.get("mika").story.beat = 2; // encounter (a scene beat)
+  t += 15 * 60_000;
+  k = kinds(await story.schedule());
+  assert.equal(k.mika, "page");
+  await finish();
+  // Three hours after her last scene, she gets another one.
+  store.characters.get("mika").story.beat = 3; // flashback (a scene beat)
+  t += 3 * 60 * 60_000;
+  k = kinds(await story.schedule());
+  assert.equal(k.mika, "scene");
+});
