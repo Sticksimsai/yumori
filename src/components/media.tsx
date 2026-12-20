@@ -268,16 +268,26 @@ export function ArcCard({ c }: { c: Character }) {
  * The newest weekly episode, featured at the top of the home page: a full player with the season,
  * the episode title in Japanese and English, and who it's between. Plays with sound only when asked.
  */
-export function EpisodeHighlight() {
-  const p = api.posts().find((x) => x.highlight && x.media);
-  const c = p && api.character(p.charId);
+/** The episode pinned to the top of the feed: the newest weekly episode, until a newer showdown airs. */
+export function pinnedEpisode() {
+  const posts = api.posts();
+  const p = posts.find((x) => x.highlight && x.media);
+  if (!p?.at) return p;
+  const t = Date.parse(p.at);
+  const newer = posts.some((x) => x !== p && x.at && Date.parse(x.at) > t && (x.beat === "showdown" || x.highlight));
+  return newer ? undefined : p;
+}
+
+export function EpisodeHighlight({ p }: { p: Post }) {
+  const c = api.character(p.charId);
   const [playing, setPlaying] = useState(false);
   const ref = useRef<HTMLVideoElement>(null);
-  if (!p || !c) return null;
+  if (!c) return null;
   const m = media(p.media!);
   const play = () => { setPlaying(true); requestAnimationFrame(() => ref.current?.play().catch(() => {})); };
   return (
     <section className="hl" aria-labelledby="hl-title">
+      <div className="hl-pin num"><svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3l6 6-3 1-4 4 1 5-2 2-4-4-5 5-1-1 5-5-4-4 2-2 5 1 4-4z" fill="currentColor" /></svg>Pinned · 固定 <span className="mu">until the next showdown</span></div>
       <div className="hl-stage">
         {playing
           ? <video ref={ref} src={m.video} poster={m.poster} controls playsInline preload="auto" />
