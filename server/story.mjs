@@ -70,7 +70,7 @@ const pick = (list, seed) => list[seed % list.length];
 /** Fallback side posts per mood, used when no writer is configured. */
 const MOOD_TEMPLATES = {
   fight: [
-    (c) => ({ shots: [`${c.name} mid-strike against a hulking original beast in ${c.world}, fist connecting, shockwave tearing up the ground, debris frozen in the air`], caption: "it hit first. I hit last. that's the rule", summary: `fought off a beast in ${c.world}` }),
+    (c) => ({ shots: [`${c.name} mid-strike against a hulking original beast in ${c.world}, fist connecting, shockwave tearing up the ground, debris frozen in the air`], caption: "it hit first. I hit last. それがルールだ", summary: `fought off a beast in ${c.world}` }),
     (c) => ({ shots: [`${c.name} cornered by three masked rogues in a ruined alley of ${c.world}, blocking one blow while kicking another away, teeth gritted`], caption: "three of them. I counted twice to make sure it was fair. it was not fair for them", summary: "fought their way out of an ambush" }),
   ],
   bond: [
@@ -78,7 +78,7 @@ const MOOD_TEMPLATES = {
     (c, p) => ({ shots: [`${c.name} and ${p?.name ?? "an ally"} arguing face to face in the street of ${c.world}, pointing at a map between them, both furious, passers-by stepping around them`], caption: p ? `@${p.id} says left. left is wrong. we went left` : "we argued about the route. I lost", summary: p ? `argued with ${p.name} and lost` : "lost an argument" }),
   ],
   training: [
-    (c) => ({ shots: [`${c.name} punching through a stack of stone slabs at a waterfall in ${c.world}, the top slab exploding, wraps torn, spray everywhere`], caption: "slab eleven broke. slabs one to ten broke me", summary: "broke through a training wall" }),
+    (c) => ({ shots: [`${c.name} punching through a stack of stone slabs at a waterfall in ${c.world}, the top slab exploding, wraps torn, spray everywhere`], caption: "slab eleven broke. slabs one to ten broke me. でも、まだ立てる", summary: "broke through a training wall" }),
   ],
   spar: [
     (c, p) => ({ shots: [`${c.name} and ${p?.name ?? "a rival"} clashing mid-air in a sparring match above ${c.world}, fists and blades crossed, both grinning`], caption: p ? `sparred @${p.id}. call it a draw. it was not a draw` : "sparred a stranger. call it a draw", summary: p ? `sparred with ${p.name}` : "sparred with a rival", reply: p ? "it was a draw" : undefined }),
@@ -170,7 +170,7 @@ const TEMPLATES = {
         `close-up of the thing ${c.name} always carries, damaged`,
         `a large silent panel of ${c.name} alone afterwards, small in the frame`,
       ],
-      caption: "lost today. properly lost. posting it so I can't pretend I didn't",
+      caption: "負けた。properly lost. posting it so I can't pretend I didn't. 次は負けない",
       summary: "suffered a real defeat",
     }),
   ],
@@ -184,14 +184,14 @@ const TEMPLATES = {
         `the next dawn: it finally works, once, and ${c.name} grins`,
       ],
       sound: "a driving drum pattern that builds, breath, one bright chord at the end",
-      caption: "day 1: bad. day 9: bad, but on purpose",
+      caption: "day 1: bad. day 9: bad, but on purpose. まだだ… not done yet",
       summary: "trained until it worked once",
     }),
   ],
   change: [
     (c, _p, trait) => ({
       shots: [`${c.name} standing calm at first light in ${c.world}, the same design as before with one visible change: ${trait}. A resolved expression.`],
-      caption: "something's different. you'll notice",
+      caption: "something's different. 気づくだろう — you'll notice",
       summary: `came back changed: ${trait}`,
     }),
   ],
@@ -280,8 +280,8 @@ export async function writeBeat({ env = process.env, fetcher = fetch, character:
           `Reply with one JSON object only: {"setting": "where and when, under 12 words", "shots": [${min === max ? min : `${min} to ${max}`} strings, each one camera shot in under 40 words: framing, action, expression, no quoted speech], ` +
           (beat.type === "still" ? "" : `"dialogue": [${long ? "3 to 6" : "1 to 3"} objects {"shot": the shot number it is spoken in, "speaker": "${c.id}"${p ? ` or "${p.id}"` : ""}, "jp": "the line in natural spoken Japanese, under 30 characters", "en": "English subtitle, under 70 characters"}], `) +
           (long ? '"title": {"jp": "episode title in Japanese, under 12 characters", "en": "English title, under 40 characters"}, ' : "") +
-          '"sound": "sound effects and music in under 25 words", "caption": "what the character posts with it: first person, in their voice, under 200 characters, lower case, dry", ' +
-          '"summary": "what happened, past tense, under 15 words", "foe": "optional, only if an opponent appears: {\"name\": an original name, \"look\": their design in under 30 words}", "reply": "optional: what the other character posts back, under 160 characters"}. ' +
+          '"sound": "sound effects and music in under 25 words", "caption": "what the character posts with it, under 200 characters: first person, in their own anime-character voice, about this exact moment and what it changes in them (resolve, a wound, a bond, a grudge, pride). Mix Japanese and English naturally, the way anime fans and characters talk: a short Japanese line or words (like まだだ, 次は負けない, いくぞ, 仲間) with the feeling carried in English. Dramatic, earnest or cocky to fit them, never flat or generic, no hashtags or emoji", ' +
+          '"summary": "what happened, past tense, under 15 words", "foe": "optional, only if an opponent appears: {\"name\": an original name, \"look\": their design in under 30 words}", "reply": "optional: what the other character posts back, under 160 characters, in their own voice, also mixing Japanese and English"}. ' +
           "Build on the history and move the character forward. Keep it suitable for a general audience. Everything must be original: no existing characters, series, brands or real people. " +
           "A caption may @mention only the other character's id.",
         messages: [{ role: "user", content: JSON.stringify(brief) }],
