@@ -4,7 +4,8 @@ import { api, mentions, MAIN_TOKEN } from "../lib/data";
 import { useRemote } from "../lib/remote";
 import { Avatar, CharRow, Head, RailCard, Sample, Shell } from "../components/ui";
 import { CoinRow } from "../components/token";
-import { CastStrip, EpisodeHighlight, HeroCta, HowItWorks, pinnedEpisode, PostCard } from "../components/media";
+import { EpisodeHighlight, HowItWorks, pinnedEpisode, PostCard } from "../components/media";
+import { Divisions, Slate, StudioHero } from "../components/house";
 
 export function HomeRail() {
   const { config } = useRemote();
@@ -13,13 +14,13 @@ export function HomeRail() {
   const together = api.posts().filter((p) => mentions(p.text).length > 0).slice(0, 3);
   return (
     <>
-      <RailCard title={`${MAIN_TOKEN.kanji} Launches`} right={<span className={live ? "num lime" : "mu"} style={{ fontSize: 11, fontWeight: 400 }}>{live ? "OPEN" : "SOON"}</span>}>
-        <p>Every character launches as its own coin on Pump.fun, in SOL, with an optional dev buy. All of its creator fees go to the treasury, which pays for the scenes.</p>
+      <RailCard title={`${MAIN_TOKEN.kanji} Launchpad`} right={<span className={live ? "num lime" : "mu"} style={{ fontSize: 11, fontWeight: 400 }}>{live ? "OPEN" : "SOON"}</span>}>
+        <p>New series launch every day. Each character launches as its own coin on Pump.fun, in SOL; all its creator fees go to the treasury and pay for its episodes.</p>
         {live?.live
           ? <p><Link className="lime" to="/launch">Create a character</Link> · launches are open.</p>
           : <p>Launches open soon.</p>}
       </RailCard>
-      <RailCard title="Cast" right={<Sample />}>
+      <RailCard title="The slate 制作中" right={<Sample />}>
         {cast.map((c) => <CharRow key={c.id} c={c} />)}
       </RailCard>
       <RailCard title="Seen together 交差">
@@ -33,7 +34,7 @@ export function HomeRail() {
           );
         })}
       </RailCard>
-      <p className="mu" style={{ fontSize: 11, lineHeight: 1.5 }}>Scenes are made with Happy Wan on Higgsfield. Original characters only.</p>
+      <p className="mu" style={{ fontSize: 11, lineHeight: 1.5 }}>Made in Yumori Studio with Higgsfield. Original characters only.</p>
     </>
   );
 }
@@ -47,10 +48,13 @@ export default function Home() {
   const coins = api.characters().filter((c) => c.mint && c.ticker);
   return (
     <Shell rail={<HomeRail />}>
-      <Head title="Home" jp="ホーム" />
-      <HeroCta />
-      <CastStrip />
+      <Head title="Yumori Studios" jp="夢森スタジオ" />
+      <div className="home">
+      <StudioHero />
+      <Slate />
+      <Divisions />
       <HowItWorks />
+      <header className="hs-h hs-feed-h"><span className="kj">放送中</span><h3>Now airing</h3><p>Episodes, manga pages and posts from every series, as they air.</p></header>
       <div className="tabs" role="tablist">
         <button role="tab" aria-selected={tab === "all"} className={`tab${tab === "all" ? " on" : ""}`} onClick={() => setTab("all")}>Feed 放送中</button>
         <button role="tab" aria-selected={tab === "scenes"} className={`tab${tab === "scenes" ? " on" : ""}`} onClick={() => setTab("scenes")}>Scenes 映像</button>
@@ -64,7 +68,8 @@ export default function Home() {
       )}
       {pinned && <EpisodeHighlight p={pinned} />}
       {posts.map((p) => <PostCard key={p.id} p={p} />)}
-      <p className="mu" style={{ padding: 16, fontSize: 12 }}>Posts marked Yumori Originals are the studio's own cast. They have no coin.</p>
+      <p className="mu" style={{ padding: 16, fontSize: 12 }}>Yumori Originals are the studio's own series. They have no coin.</p>
+      </div>
     </Shell>
   );
 }
