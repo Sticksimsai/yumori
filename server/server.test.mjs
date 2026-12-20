@@ -719,3 +719,50 @@ test("each character keeps a story bible and later seasons reshuffle the beats",
   assert.deepEqual([...s2].sort(), [...ORDERS[0]].sort());
   assert.deepEqual(story.arcs().mika.order, ORDERS[ORDERS.findIndex((o) => o.join() === story.arcs().mika.order.join())]);
 });
+
+test("vanity: the suffix test agrees with base58, the pool hands out matching keys and takes unsent ones back", async () => {
+  const { suffixVariants, suffixTest, grindOne, createVanity } = await import("./vanity.mjs");
+  const bs58 = (await import("bs58")).default;
+  // Agreement with a real base58 encode on random keys, for an exact and a loose suffix.
+  for (const [suf, loose] of [["ab", false], ["mo", true]]) {
+    const vs = suffixVariants(suf, loose), test = suffixTest(vs);
+    for (let i = 0; i < 3000; i++) {
+      const pk = Keypair.generate().publicKey;
+      assert.equal(test(pk.toBytes()), vs.some((v) => pk.toBase58().endsWith(v)));
+    }
+  }
+  assert.deepEqual(suffixVariants("mo", true).sort(), ["Mo", "mo"]); // base58 has no capital O
+  assert.throws(() => suffixVariants("0x"), /base58/);
+  // A short suffix grinds quickly here; the pool serves it, falls back when empty, and reclaims.
+  const kp = grindOne(suffixTest(suffixVariants("Z")));
+  assert.ok(kp.publicKey.toBase58().endsWith("Z"));
+  const store = { meta: {}, save: async () => {} };
+  const v = createVanity({ store, env: { VANITY_SUFFIX: "Z", VANITY_KEYS: bs58.encode(kp.secretKey) }, spawn: false, log: {} });
+  const a = v.take();
+  assert.equal(a.vanity, true);
+  assert.equal(a.kp.publicKey.toBase58(), kp.publicKey.toBase58());
+  assert.equal(v.take().vanity, false); // empty pool: a plain key, never a wait
+  v.hold("L1", a.kp);
+  v.release("L1");
+  assert.equal(v.take().kp.publicKey.toBase58(), kp.publicKey.toBase58());
+});
+
+test("launches mint at a vanity address, and an unsent launch gives its address back", async () => {
+  const { suffixTest, suffixVariants, grindOne, createVanity } = await import("./vanity.mjs");
+  const { reclaimVanity } = await import("./launch.mjs");
+  const bs58 = (await import("bs58")).default;
+  const kp = grindOne(suffixTest(suffixVariants("Yu")));
+  const store = memStore();
+  store.meta = {};
+  const vanity = createVanity({ store, env: { VANITY_SUFFIX: "Yu", VANITY_KEYS: bs58.encode(kp.secretKey) }, spawn: false, log: {} });
+  let t = Date.parse("2026-01-01T00:00:00Z");
+  const now = () => new Date(t);
+  const out = await prepareLaunch({ store, cfg, chain: fakeChain(), input: { ...draft, owner: key().toBase58() }, vanity, now });
+  assert.ok(out.mint.endsWith("Yu"));
+  assert.equal(out.mint, kp.publicKey.toBase58());
+  // Never sent: after the window, with no coin on chain, the address goes back to the pool.
+  t += 11 * 60_000;
+  assert.equal(await reclaimVanity({ store, chain: fakeChain(), vanity, now }), 1);
+  assert.equal(store.launches.get(out.launchId).state, "expired");
+  assert.equal(vanity.status().ready, 1);
+});

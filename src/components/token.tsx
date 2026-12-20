@@ -1,3 +1,4 @@
+import { useRemote } from "../lib/remote";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { get } from "../lib/remote";
@@ -49,8 +50,8 @@ export function TokenPanel({ id, ticker, mint }: { id: string; ticker: string; m
 
       <button type="button" className={`tok-ca${copied ? " ok" : ""}`} onClick={copy} aria-label={`Copy contract address ${mint}`}>
         <span className="tok-ca-lbl">CA</span>
-        <span className="num tok-ca-full">{mint}</span>
-        <span className="num tok-ca-short">{short(mint)}</span>
+        <span className="num tok-ca-full"><Ca mint={mint} full /></span>
+        <span className="num tok-ca-short"><Ca mint={mint} /></span>
         <span className="tok-ca-btn">{copied ? "Copied ✓" : "Copy"}</span>
       </button>
 
@@ -92,7 +93,7 @@ export function CoinRow({ id, name, ticker, mint, avatar }: { id: string; name: 
         {avatar}
         <span className="col" style={{ gap: 0 }}>
           <b>{name}</b>
-          <span className="num lime" style={{ fontSize: 12 }}>${ticker} <span className="mu">· {short(mint)}</span></span>
+          <span className="num lime" style={{ fontSize: 12 }}>${ticker} <span className="mu">· <Ca mint={mint} /></span></span>
         </span>
       </Link>
       <span className="coin-stat"><small>Market cap</small><b className={`num${loading ? " sk" : ""}`}>{loading ? "" : usd(s?.marketCapUsd ?? null)}</b></span>
@@ -100,4 +101,16 @@ export function CoinRow({ id, name, ticker, mint, avatar }: { id: string; name: 
       <a className="btn pill" href={`https://pump.fun/coin/${mint}`} target="_blank" rel="noopener noreferrer">Trade</a>
     </div>
   );
+}
+
+/**
+ * A contract address, short or full, with the site's vanity ending picked out in lime when the mint has one
+ * (launches made here end in the suffix the API reports, e.g. "…mori").
+ */
+export function Ca({ mint, full = false }: { mint: string; full?: boolean }) {
+  const { config } = useRemote();
+  const suffix = config?.launch.vanity;
+  const n = suffix && mint.toLowerCase().endsWith(suffix.toLowerCase()) ? suffix.length : 0;
+  if (!n) return <>{full ? mint : short(mint)}</>;
+  return <>{full ? mint.slice(0, -n) : `${mint.slice(0, 4)}…`}<b className="lime" style={{ fontWeight: 700 }}>{mint.slice(-n)}</b></>;
 }
