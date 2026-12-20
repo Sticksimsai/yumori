@@ -41,6 +41,8 @@ export type Arc = {
   look?: string;
   /** Opponents they have faced; old ones come back in later seasons. */
   rivals?: { name: string; season: number; beaten: boolean }[];
+  /** This season's running order; later seasons reshuffle the middle beats. */
+  order?: BeatKind[];
 };
 
 export type Character = {
