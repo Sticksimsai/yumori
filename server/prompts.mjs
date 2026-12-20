@@ -3,6 +3,11 @@
 // character's feed is not the same four-shot action scene every time.
 
 const LINE = "Sharp clean line art, detailed cel shading with hard-edged shadows, high-budget TV anime, never soft watercolour or storybook.";
+/**
+ * The house look, from the references the studio wants to match: theatrical anime film and game-cutscene
+ * quality. Environment and macro inserts, shallow depth of field, real atmosphere, big hand-drawn effects.
+ */
+const CINEMA = "Theatrical anime film quality, like a feature film or a AAA game cutscene: deliberate cinematography with a motivated camera, shallow depth of field and rack focus, volumetric light and atmosphere (rain, mist, dust, drifting particles, embers), richly detailed painted environments, macro inserts of small details (water drops, hands, eyes, fabric in the wind), and dense hand-drawn effects animation (crackling lightning, fire, flowing energy, shockwaves, debris) with smear frames on fast motion.";
 const NO_TEXT = "No dialogue, no subtitles, no text, no logos, no watermark.";
 const NO_TEXT_SPOKEN = "No subtitles, no on-screen text, no logos, no watermark.";
 
@@ -16,13 +21,13 @@ function voiceLines(cast, lines = []) {
 export const FORMATS = {
   action: {
     shots: [4, 4],
-    cut: "Four shots with hard cuts. Fluid sakuga animation, dynamic camera moves, volumetric light. End on an impact frame.",
+    cut: "Four shots with hard cuts: open on an atmospheric environment or macro insert, then the character, an extreme close-up on the eyes as they commit, then full-body action with big effects animation. Fluid sakuga animation, dynamic camera moves, volumetric light. End on an impact frame.",
     page: "Japanese action manga page, sharp diagonal panel borders, heavy inks, screentone shading, speed lines, dramatic cinematic angles",
     still: "dramatic low angle, strong rim light, cinematic colour grade",
   },
   fight: {
     shots: [1, 4],
-    cut: "A real fight cut like a shonen anime: fast hard cuts, impact frames, debris and shockwaves, smear frames, the camera shaking on every hit. End on a frozen impact frame.",
+    cut: "A real fight cut like a shonen anime film: a tense stand-off with wind and particles, then fast hard cuts, elemental effects bursting across the frame, impact frames, debris and shockwaves, smear frames, the camera shaking on every hit, one slow-motion beat at the decisive blow. End on a frozen impact frame.",
     page: "shonen fight manga page, explosive diagonal panels, huge impact panel, heavy speed lines, debris, screentone shadows",
     still: "mid-fight impact frame, bodies in full motion, speed lines and smear effects, debris and shockwave in the air, intense expressions, dynamic composition, never posed or resting",
   },
@@ -52,7 +57,7 @@ export const FORMATS = {
   },
   oneshot: {
     shots: [2, 4],
-    cut: "One unbroken long take that follows the action without a single cut, the camera whipping around the characters, big effects animation, the biggest set piece so far. End on a wide hero frame.",
+    cut: "One unbroken long take that follows the action without a single cut, the camera whipping around the characters through debris and effects, energy and elements filling the screen, the biggest set piece so far. End on a wide hero frame.",
     page: "one huge double-page-spread manga panel with two small inset panels, extreme foreshortening, heavy speed lines, maximum impact",
     still: "huge dynamic splash-page composition, extreme foreshortening, effects animation, saturated colour",
   },
@@ -64,7 +69,7 @@ export const FORMATS = {
   },
   episode: {
     shots: [6, 9],
-    cut: "A full TV anime episode that follows one whole day in order, from first light to deep night, the light and sky changing from shot to shot so time is clearly passing. Real scenes with acting, held reactions and quiet moments between the dialogue, cut like a broadcast anime: establishing shots, shot and reverse shot, close-ups on eyes and hands. Each shot flows into the next. End on a held night frame.",
+    cut: "A full TV anime episode that follows one whole day in order, from first light to deep night, the light and sky changing from shot to shot so time is clearly passing. Real scenes with acting, held reactions and quiet moments between the dialogue, cut like an anime film: atmospheric establishing shots and macro inserts, shot and reverse shot, close-ups on eyes and hands, and at least one moment of real action or effects animation. Each shot flows into the next. End on a held night frame.",
     page: "",
     still: "opening frame of an anime episode, first light, wide cinematic composition with the character clearly on model, painterly detailed background, soft volumetric morning light",
   },
@@ -113,7 +118,7 @@ export function scenePrompt(cast, shots, sound, name = "action", refs = [], line
       ? `Adapt the black and white manga page in @Image${page + 1} into a full-colour TV anime sequence. Full-screen anime footage only, never show manga panels or page borders. `
       : "A full-colour TV anime sequence. ") +
     `Use ${designs}. Keep every character on model in every shot. ${everyone(cast)} ` +
-    `${format(name).cut} ` +
+    `${format(name).cut} ${CINEMA} ` +
     b.map((shot, i) => `${b.length > 1 ? `Shot ${i + 1}, ` : ""}${shot}`).join(" ") +
     (lines.length ? ` ${voiceLines(cast, lines)}` : "") +
     ` ${LINE} Sound: ${(sound || "scene-appropriate effects and score").slice(0, 200)}${lines.length ? ", every spoken line clear and in Japanese" : ""}. ${lines.length ? NO_TEXT_SPOKEN : NO_TEXT}`
@@ -130,7 +135,7 @@ export function episodePrompt(cast, shots, sound, lines = [], seconds = 30) {
   const t = (x) => `${Math.round(x)}s`;
   return (
     "A full-colour TV anime episode, starting exactly from the opening frame. Keep every character on model in every shot, exactly as in the opening frame. " +
-    `${everyone(cast)} ${FORMATS.episode.cut} ` +
+    `${everyone(cast)} ${FORMATS.episode.cut} Anime film cinematography: atmospheric inserts, shallow depth of field, volumetric light, drifting particles, hand-drawn effects animation. ` +
     b.map((shot, i) => `Shot ${i + 1} (${t(i * step)}-${t((i + 1) * step)}): ${shot}`).join(" ") +
     (lines.length ? ` ${voiceLines(cast, lines)} All dialogue is spoken aloud in Japanese by Japanese anime voice actors, emotional and natural, lips in sync.` : "") +
     ` ${LINE} Sound: ${(sound || "ambient sound that changes with the time of day and a gentle anime score").slice(0, 200)}${lines.length ? ", every spoken line clear and in Japanese" : ""}. ${lines.length ? NO_TEXT_SPOKEN : NO_TEXT}`
@@ -140,7 +145,7 @@ export function episodePrompt(cast, shots, sound, lines = [], seconds = 30) {
 /** One finished frame: a still post, or a character's new look after their story changes them. */
 export function stillPrompt(cast, shot, name = "quiet", look = "") {
   const [b] = checkShots([shot], "keyart");
-  return `High-budget modern TV anime frame, ${format(name).still}${look ? `, ${look.slice(0, 160)}` : ""}. Characters exactly on model from the reference images: ${everyone(cast)} ${b} ${LINE} No text, no logos, no watermark.`;
+  return `A single frame from a theatrical anime film, ${format(name).still}${look ? `, ${look.slice(0, 160)}` : ""}, shallow depth of field, volumetric light and atmospheric particles, richly detailed painted environment. Characters exactly on model from the reference images: ${everyone(cast)} ${b} ${LINE} No text, no logos, no watermark.`;
 }
 
 const DIRECTION = {
