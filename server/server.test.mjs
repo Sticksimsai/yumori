@@ -10,7 +10,7 @@ import BN from "bn.js";
 import { createPipeline } from "./pipeline.mjs";
 import { checkLaunchState, confirmLaunch, loadLaunchConfig, parseCharacter, parseDevBuy, prepareLaunch, tokenMetadata } from "./launch.mjs";
 import { createPreviews } from "./preview.mjs";
-import { ARC, createStory, writeBeat } from "./story.mjs";
+import { ARC, ORDERS, createStory, writeBeat } from "./story.mjs";
 
 const pump = createRequire(import.meta.url)("@pump-fun/pump-sdk");
 const env = { HF_API_KEY_ID: "id", HF_API_KEY_SECRET: "secret", PUBLIC_SITE_URL: "https://example.test", DAILY_SCENE_CAP: "2" };
@@ -168,7 +168,8 @@ test("a written beat is used only when it validates", async () => {
   const args = { env: { ANTHROPIC_API_KEY: "k" }, character: mika, partner: { id: "oni", name: "Oni", look: "x" }, beat: ARC[2] };
   const good = JSON.stringify({ shots: ["a", "b", "c"], sound: "rain", caption: "met @oni. he is loud", summary: "met Oni", reply: "@mika you are quiet" });
   assert.equal((await writeBeat({ ...args, fetcher: reply(`Here you go: ${good}`) })).caption, "met @oni. he is loud");
-  assert.equal(await writeBeat({ ...args, fetcher: reply(good.replace("@oni", "@admin")) }), null);
+  // Anyone but the partner loses the @ instead of sinking the whole beat.
+  assert.equal((await writeBeat({ ...args, fetcher: reply(good.replace("@oni", "@admin")) })).caption, "met admin. he is loud");
   assert.equal(await writeBeat({ ...args, fetcher: reply(JSON.stringify({ shots: ["only one"], caption: "hello there", summary: "x" })) }), null);
   assert.equal(await writeBeat({ ...args, fetcher: reply("not json") }), null);
   assert.equal(await writeBeat({ ...args, env: {}, fetcher: reply(good) }), null);
@@ -687,4 +688,34 @@ test("later seasons cut back to earlier ones and bring old opponents back", asyn
   const arc = story.arcs().mika;
   assert.equal(arc.season, 3);
   assert.deepEqual(arc.rivals, [{ name: "Gravel King", season: 1, beaten: true }]);
+});
+
+test("each character keeps a story bible and later seasons reshuffle the beats", async () => {
+  const briefs = [];
+  const writer = async (_url, init) => {
+    const brief = JSON.parse(JSON.parse(init.body).messages[0].content);
+    briefs.push(brief);
+    const n = { showdown: 2, setback: 3, flashback: 1, quiet: 1, change: 1, encounter: 3, training: 4, origin: 4 }[brief.beat] ?? 1;
+    const bible = brief.character.bible ? undefined : { want: "to find her lost sister", wound: "left her behind once", flaw: "never asks for help", theme: "trust", fighting_style: "glass shards", speech: "short and dry" };
+    return { ok: true, json: async () => ({ content: [{ type: "text", text: JSON.stringify({ shots: Array.from({ length: n }, (_, i) => `shot ${i}`), caption: "a caption", summary: `${brief.beat} happened`, bible }) }] }) };
+  };
+  const hf = fakeHiggsfield();
+  const store = { characters: new Map([["mika", { ...mika }]]), posts: [], meta: {}, save: async () => {} };
+  let story;
+  const pipeline = createPipeline({ env: { ...env, DAILY_SCENE_CAP: "999" }, fetcher: hf.fetcher, onChange: (p) => store.posts.unshift(...story.settle(p)) });
+  story = createStory({ store, pipeline, env: { ANTHROPIC_API_KEY: "k", VIDEO_EVERY_MIN: "0" }, fetcher: writer, now: () => new Date() });
+  for (let i = 0; i < 16; i++) {
+    await story.tick("mika");
+    for (let k = 0; k < 4; k++) { hf.finishAll(); await pipeline.advanceAll(); }
+  }
+  // The bible invented on the first beat is handed to every later one.
+  assert.equal(briefs[0].character.bible, undefined);
+  assert.equal(briefs.at(-1).character.bible.want, "to find her lost sister");
+  // Season one is the classic order; season two starts with the origin, ends with the showdown, and is its own order.
+  const s1 = briefs.slice(0, 8).map((b) => b.beat), s2 = briefs.slice(8, 16).map((b) => b.beat);
+  assert.deepEqual(s1, ORDERS[0]);
+  assert.equal(s2[0], "origin");
+  assert.equal(s2[7], "showdown");
+  assert.deepEqual([...s2].sort(), [...ORDERS[0]].sort());
+  assert.deepEqual(story.arcs().mika.order, ORDERS[ORDERS.findIndex((o) => o.join() === story.arcs().mika.order.join())]);
 });

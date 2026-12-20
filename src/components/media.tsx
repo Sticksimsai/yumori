@@ -208,7 +208,9 @@ export function ArcCard({ c }: { c: Character }) {
   const done = arc ? arc.beat % BEATS.length : 0;
   const season = arc ? Math.floor(arc.beat / BEATS.length) + 1 : 1;
   const finished = arc ? arc.beat > 0 && done === 0 : false;
-  const next = BEATS[done];
+  const order = arc?.order?.map((k) => BEATS.find((b) => b.kind === k)).filter((b): b is (typeof BEATS)[number] => !!b);
+  const track = order && order.length === BEATS.length ? order : BEATS;
+  const next = track[done];
   const bonds = Object.entries(arc?.bonds ?? {}).map(([id, n]) => ({ c: api.character(id), n })).filter((b): b is { c: Character; n: number } => !!b.c).sort((a, b) => b.n - a.n);
   return (
     <section className="arc" aria-label={`${c.name}'s story arc`} style={{ "--t": c.tint } as CSSProperties}>
@@ -217,7 +219,7 @@ export function ArcCard({ c }: { c: Character }) {
         <span className="num">SEASON {season} · {arc ? arc.beat : 0} {arc?.beat === 1 ? "BEAT" : "BEATS"} AIRED</span>
       </header>
       <ol className="arc-track">
-        {BEATS.map((b, i) => {
+        {track.map((b, i) => {
           const state = finished || i < done ? "done" : i === done ? "next" : "todo";
           return (
             <li key={b.kind} className={state} title={`${b.en}: ${b.line}`}>
