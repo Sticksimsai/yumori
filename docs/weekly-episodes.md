@@ -11,6 +11,17 @@ One 45-second Anime Studio clip per episode that plays like a whole movie scene,
 - References: the character's current `look` image and the partner's look, as Anime Studio `image_references`.
   Describe the rival in words if no single-person image exists. Never use a mirror shot or a two-person image.
 
+## House style: Ballista
+Every showdown is cut in the Ballista style (the Kling 4.5 "Ballista" clip by Skye Freeman is the reference):
+- One continuous, escalating move. The camera never stops, and each shot is born from the one before: a blast
+  becomes the next shot's light, a dash becomes a leap, a beam becomes the sky.
+- The scale only climbs: from close and grounded to vast (street, city, sky, orbit, or the equivalent).
+- One dominant colour pair for the whole clip, glowing effects on near-black (amber on black for Ballista;
+  use the character's own pair, e.g. electric blue for Baek, crimson and gold for Kurayami).
+- Heavy painterly ink, hard shadows, speed lines and debris; stark black-and-white impact frames at the peaks.
+- Almost no talking: score and impact sound carry it, one short Japanese line at most, never a static dialogue pause.
+- A memory, if any, enters and leaves through an effect (smoke, light, a shockwave), never a hard cold cut.
+
 ## Directing (what the best clips do)
 - One simple goal the viewer gets in two seconds.
 - The rival has a rule (eats lightning, bottles fire). The hero's first attack fails against it, the hero notices
@@ -22,7 +33,7 @@ One 45-second Anime Studio clip per episode that plays like a whole movie scene,
 - A memory cut needs a trigger in the present, a match cut in (same shape or motion), the same object inside the
   memory, and a return on that object as colour comes back. Never a cold cut.
 - End on the cost and a callback to something planted in the first shot.
-- Three short Japanese lines at most; music, sound effects and a silence beat on the decisive hit.
+- One short Japanese line at most; music, sound effects and a silence beat on the decisive hit.
 
 ## Settings
 Anime Studio (`animation_studio_video`), style Dark Sakuga (`darksak`), direction `fight`, 45 s, 1080p, 24 fps,
