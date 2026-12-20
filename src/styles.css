@@ -168,6 +168,11 @@ textarea.input { padding: 10px 12px; resize: vertical; line-height: 1.5; }
 .steps .n { font-family: var(--display); font-size: 18px; color: var(--p); }
 .steps .t { font-weight: 700; font-size: 14px; }
 .steps .d { font-size: 13px; line-height: 1.5; color: var(--mu); }
+.ex-scenes { padding: 16px 0 4px; border-bottom: 1px solid var(--bd); }
+.ex-head { display: flex; justify-content: space-between; align-items: baseline; padding: 0 16px 10px; font-weight: 700; }
+.ex-reel { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(280px, 46%); gap: 12px; overflow-x: auto; padding: 0 16px 12px; scroll-snap-type: x mandatory; scroll-padding-inline: 16px; }
+.ex-clip { display: flex; flex-direction: column; gap: 8px; scroll-snap-align: start; }
+@media (max-width: 640px) { .ex-reel { grid-auto-columns: 82%; } }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; padding: 16px; }
 .char-card { display: flex; flex-direction: column; gap: 10px; padding: 12px; }
 .char-card:hover { border-color: var(--input); }

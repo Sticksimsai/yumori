@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { api, type Character } from "../lib/data";
+import { api, beatOf, type Character } from "../lib/data";
 import { Head, Icon, RailCard, Sample, Shell, Tick } from "../components/ui";
-import { Still } from "../components/media";
+import { Scene, Still } from "../components/media";
 
 const filters = {
   all: { label: "All", test: () => true },
@@ -19,6 +19,14 @@ export default function Explore() {
   const list = api.characters()
     .filter(filters[f].test)
     .filter((c) => !needle || `${c.name} ${c.ticker ?? ""} ${c.world}`.toLowerCase().includes(needle));
+
+  // Newest clips first; launched coins' clips ahead of the Originals' sample ones.
+  const scenes = api.posts()
+    .filter((p) => !!p.media)
+    .map((p, i) => ({ p, c: api.character(p.charId), i }))
+    .filter((x): x is { p: typeof x.p; c: Character; i: number } => !!x.c)
+    .sort((a, b) => Number(!!b.c.mint) - Number(!!a.c.mint) || a.i - b.i)
+    .slice(0, 6);
 
   const rail = (
     <>
@@ -51,6 +59,26 @@ export default function Explore() {
           ))}
         </div>
       </div>
+      {f === "all" && !needle && scenes.length > 0 && (
+        <section className="ex-scenes" aria-label="Latest scenes">
+          <div className="ex-head"><span>Latest scenes <span className="kj mu">映像</span></span><Link to="/" className="mu" style={{ fontSize: 13 }}>All on Home</Link></div>
+          <div className="ex-reel">
+            {scenes.map(({ p, c }) => {
+              const b = beatOf(p.beat);
+              return (
+                <div key={p.id} className="ex-clip">
+                  <Scene c={c} mediaId={p.media} tl={p.title ? `${p.title.jp} ${p.title.en}` : b ? `${b.jp} ${b.en}` : undefined} br={`${p.length ?? "0:10"} · audio`} />
+                  <Link to={`/c/${c.id}`} className="row" style={{ gap: 6, fontSize: 13 }}>
+                    <span style={{ fontWeight: 700 }}>{c.name}</span>
+                    {c.mint && <span className="num lime" style={{ fontSize: 12, fontWeight: 700 }}>${c.ticker}</span>}
+                    {p.ep !== undefined && <span className="mu right">EP {p.ep}</span>}
+                  </Link>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
       {list.length === 0 && (
         <p className="mu" style={{ padding: 32, textAlign: "center" }}>
           {f === "live" ? "No coins have launched yet." : "No characters match. Try another filter."}
