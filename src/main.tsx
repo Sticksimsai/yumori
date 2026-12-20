@@ -8,7 +8,7 @@ import Explore from "./routes/Explore";
 import Character from "./routes/Character";
 import Launch from "./routes/Launch";
 import Docs from "./routes/Docs";
-import Studio from "./routes/Studio";
+import Studio from "./routes/StudioEditor";
 
 function ScrollToTop() {
   const { pathname } = useLocation();

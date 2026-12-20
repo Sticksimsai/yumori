@@ -111,12 +111,12 @@ function send(res, code, body, extra = {}) {
   res.end(JSON.stringify(body));
 }
 
-async function readBody(req) {
+async function readBody(req, limit = 16_384) {
   let size = 0;
   const chunks = [];
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > 16_384) throw new LaunchError("too_large", 413);
+    if (size > limit) throw new LaunchError("too_large", 413);
     chunks.push(chunk);
   }
   try {
@@ -145,6 +145,13 @@ createServer(async (req, res) => {
       if (path === "/v1/studio/me") return send(res, 200, studio.me(studio.auth(bearer(req))));
       const sshot = path.match(/^\/v1\/studio\/shots\/([0-9a-f-]{36})$/);
       if (sshot) return send(res, 200, await studio.getShot(studio.auth(bearer(req)), sshot[1]));
+      const sref = path.match(/^\/v1\/studio\/refs\/([0-9a-f-]{36})\.jpg$/);
+      if (sref) {
+        const img = studio.refImage(sref[1]);
+        if (!img) return send(res, 404, { error: "not_found" });
+        res.writeHead(200, { "content-type": "image/jpeg", "content-length": img.length, "cache-control": "public, max-age=31536000, immutable", ...cors });
+        return res.end(img);
+      }
       const sexp = path.match(/^\/v1\/studio\/scenes\/([0-9a-f-]{36})\/export\.mp4$/);
       if (sexp) {
         const f = await studio.exportFile(studio.auth(url.searchParams.get("token") || bearer(req)), sexp[1]);
@@ -196,7 +203,7 @@ createServer(async (req, res) => {
     }
     if (req.method === "POST") {
       if (path.startsWith("/v1/studio/")) {
-        const body = await readBody(req);
+        const body = await readBody(req, path === "/v1/studio/refs" ? 600_000 : 16_384);
         if (path === "/v1/studio/nonce") return send(res, 200, studio.nonce(body.wallet));
         if (path === "/v1/studio/session") return send(res, 200, await studio.session(String(body.wallet), String(body.message), String(body.signature)));
         if (path === "/v1/studio/quote") return send(res, 200, studio.quote(body.shot));
@@ -207,6 +214,7 @@ createServer(async (req, res) => {
         const wallet = studio.auth(bearer(req));
         if (path === "/v1/studio/shots") return send(res, 202, await studio.order(wallet, body.shot));
         if (path === "/v1/studio/scenes") return send(res, 200, await studio.saveScene(wallet, body));
+        if (path === "/v1/studio/refs") return send(res, 200, await studio.uploadRef(wallet, body.image));
         if (path === "/v1/studio/deposit/prepare") return send(res, 200, await studio.prepareDeposit(wallet, body.usd));
         if (path === "/v1/studio/deposit/confirm") return send(res, 200, await studio.confirmDeposit(wallet, String(body.signature)));
         const ex = path.match(/^\/v1\/studio\/scenes\/([0-9a-f-]{36})\/export$/);

@@ -125,7 +125,32 @@ export const OPTIONS = {
   durations: [4, 5, 8, 10],
   resolutions: ["480p", "720p", "1080p"],
   aspects: ["16:9", "9:16", "1:1"],
-  transitions: [["cut", "Cut"], ["fade", "Fade"], ["whip", "Whip"], ["flash", "Flash"], ["dissolve", "Dissolve"]],
+  transitions: [["cut", "Cut"], ["smash", "Smash cut"], ["match", "Match cut"], ["fade", "Fade"], ["whip", "Whip pan"], ["flash", "Flash"], ["dissolve", "Dissolve"], ["wipe", "Wipe"]],
+  // Shot size, separate from the camera angle.
+  framing: [
+    ["auto", "Auto", ""],
+    ["ews", "Extreme wide", "extreme wide shot, the subject tiny in a vast space"],
+    ["ws", "Wide", "wide shot, full figures with plenty of setting"],
+    ["fs", "Full", "full shot, head to toe"],
+    ["ms", "Medium", "medium shot, waist up"],
+    ["mcu", "Medium close-up", "medium close-up, chest up"],
+    ["cu", "Close-up", "close-up on the face"],
+    ["ecu", "Extreme close-up", "extreme close-up on the eyes or one detail"],
+    ["insert", "Insert", "macro insert shot of a single object or a hand"],
+    ["two", "Two-shot", "two-shot framing both characters"],
+    ["pov", "POV", "point-of-view shot through the character's eyes"],
+  ],
+  // Voice-over, separate from on-screen dialogue.
+  narrators: [
+    ["none", "No narrator", ""],
+    ["storyteller", "Old storyteller", "an old storyteller with a warm, gravelly Japanese voice"],
+    ["deep", "Deep male", "a deep, calm Japanese male narrator"],
+    ["soft", "Soft female", "a soft, clear Japanese female narrator"],
+    ["hero", "The hero, inner voice", "the main character's own inner voice, quiet and close"],
+    ["announcer", "Announcer", "an energetic anime episode announcer"],
+    ["child", "Child", "a young child's gentle voice"],
+    ["english", "English narrator", "a cinematic English trailer narrator"],
+  ],
 };
 const pick = (list, id) => list.find((x) => x[0] === id);
 
@@ -174,6 +199,11 @@ export function normaliseShot(input = {}) {
       ? s.lines.slice(0, 4).map((l) => ({ speaker: str(l?.speaker, 24), jp: str(l?.jp, 60), en: str(l?.en, 100), emotion: one(OPTIONS.emotions, l?.emotion, "calm") })).filter((l) => l.jp)
       : [],
     lipSync: s.lipSync !== false,
+    framing: one(OPTIONS.framing, s.framing, "auto"),
+    narrator: s.narrator && typeof s.narrator === "object" && pick(OPTIONS.narrators, s.narrator.voice) && s.narrator.voice !== "none" && str(s.narrator.text, 140)
+      ? { voice: s.narrator.voice, text: str(s.narrator.text, 140) }
+      : null,
+    refs: Array.isArray(s.refs) ? [...new Set(s.refs.filter((r) => typeof r === "string" && r.length < 400))].slice(0, 4) : [],
   };
   if (prompt.length < 8) throw new StudioError("prompt_too_short", 400, "describe the shot in at least a few words");
   for (const l of out.lines) if (l.speaker && !out.cast.includes(l.speaker)) throw new StudioError("bad_speaker", 400, `${l.speaker} is not in this shot`);
@@ -183,9 +213,11 @@ export function normaliseShot(input = {}) {
 /** Price of one shot, in micro-USDC. */
 export function quote(shot, price = pricing()) {
   const video = price.perSecond * shot.duration * (price.resolution[shot.resolution] ?? 1);
-  const usd = video + price.frame + (shot.lines.length ? price.voice : 0);
+  const usd = video + price.frame + (shot.lines.length || shot.narrator ? price.voice : 0);
   return Math.round(usd * 100) * 10_000; // round to whole cents
 }
+
+const framing = (shot) => { const f = pick(OPTIONS.framing, shot.framing ?? "auto"); return f && f[2] ? `${f[2]}, ` : ""; };
 
 /** Who is in the shot: the example cast and launched characters, resolved to name, look and key art. */
 const castLine = (people) => people.map((p, i) => `${p.name} (@Image${i + 2}): ${p.look}`).join(" ");
@@ -215,8 +247,9 @@ export function framePrompt(shot, people, layout = false) {
     people.length ? `Characters exactly on model from the reference images: ${people.map((p) => `${p.name}: ${p.look}`).join(" ")}` : "Original characters only.",
     shot.prompt,
     loc && `Setting: ${loc}, ${pick(OPTIONS.times, shot.time)[2]}${pick(OPTIONS.weather, shot.weather)[2] ? `, ${pick(OPTIONS.weather, shot.weather)[2]}` : ""}.`,
-    `Camera: ${pick(OPTIONS.angles, shot.angle)[2]}, ${pick(OPTIONS.lenses, shot.lens)[2]}. Mood: ${pick(OPTIONS.moods, shot.mood)[2]}.`,
+    `Camera: ${framing(shot)}${pick(OPTIONS.angles, shot.angle)[2]}, ${pick(OPTIONS.lenses, shot.lens)[2]}. Mood: ${pick(OPTIONS.moods, shot.mood)[2]}.`,
     air && `Atmosphere: ${air}.`,
+    shot.refs?.length ? "Use the extra reference images for the look of the place, props and costume; do not copy them as a layout." : "",
     "An original design that does not resemble any existing character. No text, no logos, no watermark, no subtitles.",
   ].filter(Boolean).join(" ");
 }
@@ -234,11 +267,12 @@ export function shotPrompt(shot, people) {
     people.length ? `Keep every character exactly on model: ${castLine(people)}` : "",
     `Action: ${shot.prompt}`,
     loc && `Setting: ${loc}, ${pick(OPTIONS.times, shot.time)[2]}${pick(OPTIONS.weather, shot.weather)[2] ? `, ${pick(OPTIONS.weather, shot.weather)[2]}` : ""}.`,
-    `Camera: ${pick(OPTIONS.angles, shot.angle)[2]}, ${pick(OPTIONS.lenses, shot.lens)[2]}; ${pick(OPTIONS.moves, shot.move)[2]}${speed ? `, ${speed}` : ""}.`,
+    `Camera: ${framing(shot)}${pick(OPTIONS.angles, shot.angle)[2]}, ${pick(OPTIONS.lenses, shot.lens)[2]}; ${pick(OPTIONS.moves, shot.move)[2]}${speed ? `, ${speed}` : ""}.`,
     `Animation: ${pick(OPTIONS.intensity, shot.intensity)[2]}. Mood: ${pick(OPTIONS.moods, shot.mood)[2]}.`,
     atmosphere(shot) && `Atmosphere, kept consistent through the shot: ${atmosphere(shot)}.`,
     lines.length ? `Dialogue: ${lines.join(" Then ")}${shot.lipSync ? " Lip sync must match every line." : ""}` : "",
-    `Sound: scene-appropriate effects and score${lines.length ? ", every spoken line clear and in Japanese" : ""}.`,
+    shot.narrator ? `Narration: voice-over by ${pick(OPTIONS.narrators, shot.narrator.voice)[2]}, not spoken by anyone on screen: 「${shot.narrator.text}」` : "",
+    `Sound: scene-appropriate effects and score${lines.length ? ", every spoken line clear and in Japanese" : ""}${shot.narrator ? ", the narration clear over the music" : ""}.`,
     "No on-screen text, no subtitles, no logos, no watermark. Original characters only.",
   ].filter(Boolean).join(" ");
 }
@@ -257,7 +291,7 @@ export function verifySignature(wallet, message, signatureB58) {
 // ── Storage ────────────────────────────────────────────────────────────────
 /** Studio data in its own row, so it never bloats the launchpad state. */
 export async function createStudioStore(env = process.env, pool = null) {
-  const data = { accounts: {}, sessions: {}, nonces: {}, shots: {}, scenes: {}, deposits: {} };
+  const data = { accounts: {}, sessions: {}, nonces: {}, shots: {}, scenes: {}, deposits: {}, refs: {} };
   let write = async () => {};
   // STUDIO_DATABASE_URL lets the studio keep its data in Postgres while the rest of the service stays in memory (the private preview).
   const url = env.STUDIO_DATABASE_URL || env.DATABASE_URL;
@@ -317,7 +351,7 @@ function run(bin, args) {
     p.on("close", (code) => (code === 0 ? resolve(err) : reject(Object.assign(new Error(`ffmpeg exited ${code}: ${err.slice(-400)}`), { stderr: err }))));
   });
 }
-const XFADE = { fade: "fade", dissolve: "dissolve", whip: "slideleft", flash: "fadewhite" };
+const XFADE = { fade: "fade", dissolve: "dissolve", whip: "slideleft", flash: "fadewhite", match: "dissolve", wipe: "wiperight" };
 
 /**
  * Cut the shots of a scene into one MP4. Each clip is first brought to the same size,
@@ -349,7 +383,7 @@ export async function exportScene({ files, transitions, out, ffmpeg, aspect = "1
     const T = 0.4, CUT = 0.04;
     let vf = "", af = "", vPrev = "[0:v]", aPrev = "[0:a]", offset = 0;
     for (let i = 1; i < clips.length; i++) {
-      const tr = transitions[i - 1] ?? "cut", d = tr === "cut" ? CUT : T;
+      const tr = transitions[i - 1] ?? "cut", d = tr === "cut" || tr === "smash" ? CUT : tr === "match" ? 0.15 : T;
       offset += clips[i - 1].dur - d;
       const vo = i === clips.length - 1 ? "[v]" : `[v${i}]`, ao = i === clips.length - 1 ? "[a]" : `[a${i}]`;
       vf += `${vPrev}[${i}:v]xfade=transition=${XFADE[tr] ?? "fade"}:duration=${d}:offset=${offset.toFixed(3)}${vo};`;
@@ -413,6 +447,32 @@ export function createStudio({ env = process.env, db, fetcher = fetch, now = () 
   }
 
   const people = (ids) => ids.map((id) => castLookup(id)).filter(Boolean);
+
+  // Reference images: a wallet's own uploads (small JPEGs kept with the studio data), or images already on our hosts.
+  d.refs ??= {};
+  const apiUrl = (env.PUBLIC_API_URL || env.RENDER_EXTERNAL_URL || "").replace(/\/$/, "");
+  const refHosts = (env.STUDIO_REF_HOSTS || "d3u0tzju9qaucj.cloudfront.net,d8j0ntlcm91z4.cloudfront.net").split(",").map((h) => h.trim()).filter(Boolean)
+    .concat([siteUrl, apiUrl].filter(Boolean).map((u) => new URL(u).host));
+  function refUrls(wallet, refs = []) {
+    return refs.map((r) => {
+      const m = /^ref:([a-f0-9-]{36})$/.exec(r);
+      if (m) return d.refs[m[1]]?.wallet === wallet && apiUrl ? `${apiUrl}/v1/studio/refs/${m[1]}.jpg` : null;
+      try { const u = new URL(r); return u.protocol === "https:" && refHosts.includes(u.host) ? u.href : null; } catch { return null; }
+    }).filter(Boolean);
+  }
+  async function uploadRef(wallet, dataUrl) {
+    const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl ?? ""));
+    if (!m) throw new StudioError("bad_image", 400, "send a JPEG");
+    const bytes = Buffer.from(m[1], "base64");
+    if (bytes.length > 400_000 || bytes[0] !== 0xff || bytes[1] !== 0xd8) throw new StudioError("bad_image", 400, "image too large or not a JPEG");
+    const mine = Object.entries(d.refs).filter(([, r]) => r.wallet === wallet).sort((a, b) => a[1].createdAt.localeCompare(b[1].createdAt));
+    while (mine.length >= 24) delete d.refs[mine.shift()[0]];
+    const id = randomUUID();
+    d.refs[id] = { wallet, data: m[1], createdAt: now().toISOString() };
+    await db.save();
+    return { id, ref: `ref:${id}`, url: apiUrl ? `${apiUrl}/v1/studio/refs/${id}.jpg` : null };
+  }
+  const refImage = (id) => { const r = d.refs[id]; return r ? Buffer.from(r.data, "base64") : null; };
   const viewShot = ({ id, settings, state, frameUrl, videoUrl, micro, error, createdAt, refunded }) => ({ id, settings, state, frameUrl, videoUrl, usd: usd(micro), error, createdAt, refunded: Boolean(refunded) });
 
   function me(wallet) {
@@ -437,7 +497,7 @@ export function createStudio({ env = process.env, db, fetcher = fetch, now = () 
     d.shots[id] = s;
     try {
       const layout = setRender(shot, siteUrl);
-      const refs = [layout, ...cast.map((p) => p.keyArtUrl)].filter(Boolean);
+      const refs = [layout, ...cast.map((p) => p.keyArtUrl), ...refUrls(wallet, shot.refs)].filter(Boolean).slice(0, 8);
       s.job = await hfSubmit(imageModel, { prompt: framePrompt(shot, cast, Boolean(layout)), quality: "high", resolution: "2k", aspect_ratio: shot.aspect, enhance_prompt: false, moderation: "auto", ...(refs.length ? { image_urls: refs } : {}) }, `${id}-frame`, opts);
     } catch (e) {
       fail(s, e instanceof Error ? e.message : String(e));
@@ -595,7 +655,7 @@ export function createStudio({ env = process.env, db, fetcher = fetch, now = () 
     };
   }
 
-  return { nonce, session, auth, me, order, getShot, advanceAll, saveScene, startExport, exportFile, prepareDeposit, confirmDeposit, grant, config, quote: (input) => ({ usd: usd(quote(normaliseShot(input), price())) }) };
+  return { nonce, session, auth, me, order, getShot, advanceAll, saveScene, startExport, exportFile, prepareDeposit, confirmDeposit, grant, config, uploadRef, refImage, quote: (input) => ({ usd: usd(quote(normaliseShot(input), price())) }) };
 }
 
 export const streamFile = (path) => createReadStream(path);

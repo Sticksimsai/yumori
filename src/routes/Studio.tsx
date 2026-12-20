@@ -9,7 +9,7 @@ import { WalletModal } from "../components/wallet-modal";
 
 const reduced = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 /** Seconds since mount, ticking with animation frames (paused when the tab is hidden). */
-function useTick(on = true) {
+export function useTick(on = true) {
   const [t, setT] = useState(0);
   useEffect(() => {
     if (reduced() || !on) return;
@@ -21,8 +21,8 @@ function useTick(on = true) {
   }, [on]);
   return t;
 }
-const label = (list: Opt[], id: string) => list.find((o) => o[0] === id)?.[1] ?? id;
-const fmt = (n: number) => `$${n.toFixed(2)}`;
+export const label = (list: Opt[], id: string) => list.find((o) => o[0] === id)?.[1] ?? id;
+export const fmt = (n: number) => `$${n.toFixed(2)}`;
 
 // ── Live look: the set render with the atmosphere layered on top, before anything is paid for ──
 const HAZE: Record<string, string> = { neutral: "220,224,232", warm: "255,176,92", cool: "120,170,255", violet: "176,120,255", toxic: "150,230,90" };
@@ -46,7 +46,7 @@ const TEXTURE: Record<string, CSSProperties> = {
   ink: { backgroundImage: "radial-gradient(120% 80% at 50% 120%, rgba(0,0,0,.6), transparent 60%)", filter: "contrast(1.4)", mixBlendMode: "multiply" },
 };
 
-function Look({ s, t, big = false }: { s: ShotSettings; t: number; big?: boolean }) {
+export function Look({ s, t, big = false }: { s: ShotSettings; t: number; big?: boolean }) {
   const src = setImage(s.location, s.time, s.angle);
   const fog = ({ none: 0, haze: 0.18, fog: 0.42, dense: 0.7 } as Record<string, number>)[s.fog] ?? 0;
   const hz = HAZE[s.haze] ?? HAZE.neutral;
@@ -80,7 +80,7 @@ const STAGES = ["Storyboard", "Linework", "Colour", "Motion", "Finish"];
 type Sheet = null | "sets" | "angle" | "move" | "lib" | "cast" | "voice" | "presets";
 type SettingKey = "time" | "weather" | "fog" | "haze" | "lighting" | "volumetrics" | "particles" | "texture" | "style";
 /** Example of a look preset, pre-rendered on one reference frame so every card is comparable. */
-const presetImg = (group: string, id: string) => `/studio/presets/${group}-${id}.jpg`;
+export const presetImg = (group: string, id: string) => `/studio/presets/${group}-${id}.jpg`;
 
 // ── Page ──────────────────────────────────────────────────────────────────
 export default function Studio() {
@@ -543,7 +543,7 @@ export default function Studio() {
   );
 }
 
-function Row({ k, v, onClick, thumb }: { k: string; v: string; onClick: () => void; thumb?: ReactNode }) {
+export function Row({ k, v, onClick, thumb }: { k: string; v: string; onClick: () => void; thumb?: ReactNode }) {
   return (
     <button className="st-row" onClick={onClick}>
       {thumb ? <span className="st-row-th">{thumb}</span> : null}
@@ -552,8 +552,8 @@ function Row({ k, v, onClick, thumb }: { k: string; v: string; onClick: () => vo
     </button>
   );
 }
-function Field({ k, children }: { k: ReactNode; children: ReactNode }) { return <div className="st-field"><div className="st-k">{k}</div>{children}</div>; }
-function Seg({ list, v, on, wrap = false }: { list: Opt[]; v: string; on: (v: string) => void; wrap?: boolean }) {
+export function Field({ k, children }: { k: ReactNode; children: ReactNode }) { return <div className="st-field"><div className="st-k">{k}</div>{children}</div>; }
+export function Seg({ list, v, on, wrap = false }: { list: Opt[]; v: string; on: (v: string) => void; wrap?: boolean }) {
   return <div className={`st-seg${wrap ? " wrap" : ""}`}>{list.map(([id, name]) => <button key={id} className={v === id ? "on" : ""} onClick={() => on(id)}>{name}</button>)}</div>;
 }
 function GenCard({ shot, on, label: text, onClick, children }: { shot: Shot; on: boolean; label: string; onClick: () => void; children?: ReactNode }) {
@@ -573,7 +573,7 @@ function GenCard({ shot, on, label: text, onClick, children }: { shot: Shot; on:
 
 
 // ── Little drawings ───────────────────────────────────────────────────────
-function AngleIcon({ id }: { id: string }) {
+export function AngleIcon({ id }: { id: string }) {
   const fig = (x: number, y: number, s: number) => (<g><circle cx={x} cy={y - 26 * s} r={6 * s} fill="currentColor" /><rect x={x - 7 * s} y={y - 19 * s} width={14 * s} height={20 * s} rx={5 * s} fill="currentColor" /></g>);
   const hz = (y: number) => <line x1="0" y1={y} x2="110" y2={y} stroke="currentColor" opacity=".35" />;
   const body: Record<string, ReactNode> = {
@@ -586,7 +586,7 @@ function AngleIcon({ id }: { id: string }) {
   };
   return <svg viewBox="0 0 110 68" aria-hidden="true">{body[id]}</svg>;
 }
-function MoveIcon({ id, t }: { id: string; t: number }) {
+export function MoveIcon({ id, t }: { id: string; t: number }) {
   const p = (t * 0.7) % 1;
   const cam = (x: number, y: number) => (<g transform={`translate(${x} ${y})`}><rect x="-7" y="-5" width="14" height="10" rx="2" fill="currentColor" /><path d="M7 -3 L12 -6 L12 6 L7 3Z" fill="currentColor" /></g>);
   const fig = <g opacity=".45"><circle cx="48" cy="22" r="5" fill="currentColor" /><rect x="42" y="28" width="12" height="16" rx="5" fill="currentColor" /></g>;
@@ -609,7 +609,7 @@ function MoveIcon({ id, t }: { id: string; t: number }) {
   return <svg viewBox="0 0 96 62" aria-hidden="true">{body[id]}</svg>;
 }
 
-function Funds({ cfg, me, onClose, onDone }: { cfg: StudioConfig; me: Me; onClose: () => void; onDone: (usd: number) => void }) {
+export function Funds({ cfg, me, onClose, onDone }: { cfg: StudioConfig; me: Me; onClose: () => void; onDone: (usd: number) => void }) {
   const [amt, setAmt] = useState(25);
   const [state, setState] = useState<"idle" | "signing" | "done" | "error">("idle");
   const [msg, setMsg] = useState("");
@@ -641,7 +641,7 @@ function Funds({ cfg, me, onClose, onDone }: { cfg: StudioConfig; me: Me; onClos
   );
 }
 
-function CatTabs({ v, on }: { v: string; on: (c: (typeof SCENE_CATS)[number] | "All") => void }) {
+export function CatTabs({ v, on }: { v: string; on: (c: (typeof SCENE_CATS)[number] | "All") => void }) {
   return (
     <div className="st-cats" role="tablist">
       {(["All", ...SCENE_CATS] as const).map((c) => (
@@ -652,7 +652,7 @@ function CatTabs({ v, on }: { v: string; on: (c: (typeof SCENE_CATS)[number] | "
 }
 
 /** The preset gallery: example frame, name, what it does. Hover plays a slow push-in like a shot. */
-function PresetGrid({ cat, current, onPick, compact = false }: { cat: string; current: string | null; onPick: (p: ScenePreset) => void; compact?: boolean }) {
+export function PresetGrid({ cat, current, onPick, compact = false }: { cat: string; current: string | null; onPick: (p: ScenePreset) => void; compact?: boolean }) {
   const list = SCENE_PRESETS.filter((p) => cat === "All" || p.cat === cat);
   return (
     <div className={`st-pgrid${compact ? " compact" : ""}`}>

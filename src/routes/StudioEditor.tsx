@@ -1,0 +1,610 @@
+// Yumori Studio editor: a timeline editor for anime scenes, laid out like a video editor.
+// Left: an icon rail that expands (Higgsfield-style) and opens a drawer of presets, looks, cast, media and audio.
+// Centre: the monitor and the clip inspector. Bottom: the timeline, with a track for shots, references,
+// dialogue and narration. Every clip is one shot; generating a clip orders that shot, and the finished
+// clips are joined with their transitions into one film.
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
+import { Link } from "react-router-dom";
+import "../studio.css";
+import "../studio-editor.css";
+import { DEFAULT_SHOT, priceOf, SCENE_PRESETS, presetPrompt, studioApi, type Line, type Me, type Opt, type Scene, type ScenePreset, type Shot, type ShotSettings, type StudioConfig } from "../lib/studio";
+import { short, useWallet } from "../lib/wallet";
+import { WalletModal } from "../components/wallet-modal";
+import { AngleIcon, CatTabs, Funds, MoveIcon, Seg, fmt, label, presetImg, useTick } from "./Studio";
+
+type Ref = { key: string; src: string; value?: string; pending?: string; name: string };
+type Clip = { key: string; s: ShotSettings; preset?: string; refs: Ref[]; transition: string; shotId?: string };
+type Project = { title: string; aspect: string; resolution: string; clips: Clip[] };
+type Panel = "presets" | "looks" | "cast" | "media" | "audio" | "export";
+type Drag = { kind: "preset"; id: string } | { kind: "ref"; src: string; value?: string; name: string } | { kind: "cast"; id: string } | { kind: "clip"; key: string };
+
+const STORE = "yumori.studio.project.v1";
+const MEDIA = "yumori.studio.media.v1";
+const DURATIONS = [4, 5, 8, 10];
+const uid = () => Math.random().toString(36).slice(2, 10);
+const newClip = (over: Partial<ShotSettings> = {}): Clip => ({ key: uid(), s: { ...DEFAULT_SHOT, framing: "auto", narrator: null, refs: [], ...over }, refs: [], transition: "cut" });
+const tc = (sec: number) => `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(Math.floor(sec % 60)).padStart(2, "0")}.${String(Math.floor((sec % 1) * 10))}`;
+const DRAG = "application/x-yumori";
+const setDrag = (e: DragEvent, d: Drag) => { e.dataTransfer.setData(DRAG, JSON.stringify(d)); e.dataTransfer.effectAllowed = "copyMove"; };
+const getDrag = (e: DragEvent): Drag | null => { try { return JSON.parse(e.dataTransfer.getData(DRAG)); } catch { return null; } };
+
+/** Shrink a picked or dropped image to a JPEG of at most 1024px, small enough to upload as a reference. */
+async function toJpeg(file: File): Promise<string> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
+    const k = Math.min(1, 1024 / Math.max(img.width, img.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
+    for (const q of [0.86, 0.75, 0.62]) { const d = c.toDataURL("image/jpeg", q); if (d.length < 520_000) return d; }
+    return c.toDataURL("image/jpeg", 0.5);
+  } finally { URL.revokeObjectURL(url); }
+}
+
+const ICONS: Record<Panel | "logo", ReactNode> = {
+  logo: <span className="ed-logo-k">夢</span>,
+  presets: <svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="2" /><rect x="13" y="3" width="8" height="8" rx="2" /><rect x="3" y="13" width="8" height="8" rx="2" /><rect x="13" y="13" width="8" height="8" rx="2" /></svg>,
+  looks: <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" /><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" className="f" /></svg>,
+  cast: <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5" /><circle cx="17" cy="9" r="2.6" /><path d="M16 14.6c2.6.2 4.6 1.9 5.3 4.9" /></svg>,
+  media: <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5" /><circle cx="9" cy="10" r="2" /><path d="M3.5 18l5.5-5 4 3.5 3-2.5 4.5 4" /></svg>,
+  audio: <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></svg>,
+  export: <svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 20h16" /></svg>,
+};
+const PANELS: { id: Panel; name: string; jp: string }[] = [
+  { id: "presets", name: "Scene presets", jp: "場面" },
+  { id: "looks", name: "Looks", jp: "質感" },
+  { id: "cast", name: "Cast", jp: "出演" },
+  { id: "media", name: "Media", jp: "素材" },
+  { id: "audio", name: "Voice & narration", jp: "声" },
+  { id: "export", name: "Export", jp: "書出" },
+];
+
+export default function StudioEditor() {
+  const wallet = useWallet();
+  const [cfg, setCfg] = useState<StudioConfig | null>(null);
+  const [cfgErr, setCfgErr] = useState("");
+  const [me, setMe] = useState<Me | null>(null);
+  const [shots, setShots] = useState<Record<string, Shot>>({});
+  const [project, setProject] = useState<Project>(() => {
+    try { const p = JSON.parse(localStorage.getItem(STORE) ?? ""); if (p?.clips?.length) return p; } catch { /* first visit */ }
+    return { title: "Untitled scene", aspect: "16:9", resolution: "720p", clips: [newClip()] };
+  });
+  const [media, setMedia] = useState<Ref[]>(() => { try { return JSON.parse(localStorage.getItem(MEDIA) ?? "[]"); } catch { return []; } });
+  const [selKey, setSelKey] = useState<string>(project.clips[0]?.key ?? "");
+  const [panel, setPanel] = useState<Panel | null>("presets");
+  const [railOpen, setRailOpen] = useState(false);
+  const [pinned, setPinned] = useState(false);
+  const [pcat, setPcat] = useState<"All" | "Action" | "Camera" | "Drama" | "Atmosphere">("All");
+  const [lookTab, setLookTab] = useState("weather");
+  const [zoom, setZoom] = useState(28); // pixels per second
+  const [playing, setPlaying] = useState(false);
+  const [time, setTime] = useState(0);
+  const [busy, setBusy] = useState("");
+  const [err, setErr] = useState("");
+  const [funds, setFunds] = useState(false);
+  const [sceneId, setSceneId] = useState<string | undefined>();
+  const [sceneState, setSceneState] = useState<Scene["export"]>({ state: "none" });
+  const [trMenu, setTrMenu] = useState<{ key: string; x: number; y: number } | null>(null);
+  const [dropAt, setDropAt] = useState<string | null>(null);
+  const t = useTick(true);
+  const fileIn = useRef<HTMLInputElement>(null);
+
+  useEffect(() => { document.title = "Yumori Studio"; studioApi.config().then(setCfg).catch((e) => setCfgErr(e.message)); }, []);
+  useEffect(() => { try { localStorage.setItem(STORE, JSON.stringify(project)); } catch { /* full */ } }, [project]);
+  useEffect(() => { try { localStorage.setItem(MEDIA, JSON.stringify(media.slice(0, 40))); } catch { /* full */ } }, [media]);
+  const load = useCallback((m: Me) => { setMe(m); setShots(Object.fromEntries(m.shots.map((x) => [x.id, x]))); }, []);
+  useEffect(() => { if (wallet && !me) studioApi.me().then(load).catch(() => {}); }, [wallet, me, load]);
+
+  // Poll shots still being made.
+  const active = Object.values(shots).filter((x) => x.state === "frame" || x.state === "video");
+  useEffect(() => {
+    if (!active.length) return;
+    const id = window.setInterval(async () => {
+      for (const a of active) { try { const n = await studioApi.shot(a.id); setShots((c) => ({ ...c, [n.id]: n })); } catch { /* next round */ } }
+    }, 4000);
+    return () => window.clearInterval(id);
+  }, [active.map((a) => a.id + a.state).join()]);
+
+  const clips = project.clips;
+  const sel = clips.find((c) => c.key === selKey) ?? clips[0];
+  const starts = useMemo(() => { let n = 0; return clips.map((c) => { const s = n; n += c.s.duration; return s; }); }, [clips]);
+  const total = clips.reduce((n, c) => n + c.s.duration, 0);
+  const at = Math.max(0, starts.reduce((b, s, i) => (s <= time + 1e-6 ? i : b), 0));
+  const shotOf = (c?: Clip) => (c?.shotId ? shots[c.shotId] : undefined);
+
+  // Playback: walk the timeline; generated clips play their video, the rest hold their storyboard.
+  useEffect(() => {
+    if (!playing) return;
+    let raf = 0, last = performance.now();
+    const loop = (now: number) => {
+      setTime((x) => { const n = x + (now - last) / 1000; if (n >= total) { setPlaying(false); return 0; } return n; });
+      last = now; raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [playing, total]);
+  const playClip = clips[at];
+  useEffect(() => { if (playing && playClip && playClip.key !== selKey) setSelKey(playClip.key); }, [playing, playClip?.key]);
+
+  const patch = (key: string, f: (c: Clip) => Clip) => setProject((p) => ({ ...p, clips: p.clips.map((c) => (c.key === key ? f(c) : c)) }));
+  const setS = <K extends keyof ShotSettings>(k: K, v: ShotSettings[K]) => sel && patch(sel.key, (c) => ({ ...c, s: { ...c.s, [k]: v }, shotId: undefined }));
+  const castName = (id: string) => cfg?.cast.find((c) => c.id === id)?.name ?? id;
+  const applyPreset = (key: string, p: ScenePreset) => patch(key, (c) => ({
+    ...c, preset: p.id, shotId: undefined,
+    s: { ...c.s, fog: "none", haze: "neutral", volumetrics: "off", lighting: "natural", particles: "none", weather: "clear", texture: "clean", ...p.set, duration: DURATIONS.includes(Number(p.set.duration)) ? Number(p.set.duration) : c.s.duration, prompt: presetPrompt(p, c.s.cast.map(castName)) },
+  }));
+  const addClip = (after?: string, c: Clip = newClip({ aspect: project.aspect, resolution: project.resolution })) => {
+    setProject((p) => { const i = after ? p.clips.findIndex((x) => x.key === after) + 1 : p.clips.length; const a = [...p.clips]; a.splice(i, 0, c); return { ...p, clips: a }; });
+    setSelKey(c.key);
+    return c;
+  };
+  const removeClip = (key: string) => setProject((p) => {
+    if (p.clips.length === 1) return p;
+    const i = p.clips.findIndex((x) => x.key === key); const a = p.clips.filter((x) => x.key !== key);
+    setSelKey(a[Math.max(0, i - 1)].key); return { ...p, clips: a };
+  });
+  const duplicate = (key: string) => { const c = clips.find((x) => x.key === key); if (c) addClip(key, { ...c, key: uid(), shotId: undefined, refs: [...c.refs] }); };
+  const move = (key: string, to: number) => setProject((p) => { const a = [...p.clips]; const i = a.findIndex((x) => x.key === key); const [c] = a.splice(i, 1); a.splice(Math.max(0, Math.min(a.length, to > i ? to - 1 : to)), 0, c); return { ...p, clips: a }; });
+  const addRef = (key: string, r: Omit<Ref, "key">) => patch(key, (c) => (c.refs.length >= 4 || c.refs.some((x) => x.src === r.src) ? c : { ...c, refs: [...c.refs, { ...r, key: uid() }], shotId: undefined }));
+
+  // Keyboard: space plays, delete removes the clip, ⌘D duplicates.
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (e.code === "Space") { e.preventDefault(); setPlaying((x) => !x); }
+      else if ((e.key === "Delete" || e.key === "Backspace") && sel) removeClip(sel.key);
+      else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "d" && sel) { e.preventDefault(); duplicate(sel.key); }
+      else if (e.key === "ArrowRight") setTime((x) => Math.min(total - 0.01, x + 1));
+      else if (e.key === "ArrowLeft") setTime((x) => Math.max(0, x - 1));
+    };
+    window.addEventListener("keydown", on);
+    return () => window.removeEventListener("keydown", on);
+  }, [sel?.key, total]);
+
+  async function ensureSignedIn() {
+    if (me && me.wallet === wallet) return me;
+    setBusy("Signing in…");
+    try { const m = await studioApi.signIn(); load(m); return m; } finally { setBusy(""); }
+  }
+  async function importFiles(files: FileList | File[], toClip?: string) {
+    for (const f of Array.from(files).filter((x) => x.type.startsWith("image/")).slice(0, 8)) {
+      try {
+        const data = await toJpeg(f);
+        const r: Ref = { key: uid(), src: data, pending: data, name: f.name.replace(/\.[^.]+$/, "").slice(0, 24) };
+        setMedia((m) => [r, ...m]);
+        if (toClip) addRef(toClip, r);
+      } catch { setErr(`Could not read ${f.name}`); }
+    }
+  }
+  /** The reference values a clip sends: uploads become ref:<id> once uploaded, library images go as URLs. */
+  async function refValues(c: Clip) {
+    const out: string[] = [];
+    for (const r of c.refs) {
+      if (r.value) { out.push(r.value); continue; }
+      if (r.pending) {
+        const up = await studioApi.uploadRef(r.pending);
+        const done = { ...r, value: up.ref, src: up.url ?? r.src, pending: undefined };
+        setMedia((m) => m.map((x) => (x.src === r.src ? done : x)));
+        patch(c.key, (x) => ({ ...x, refs: x.refs.map((y) => (y.key === r.key ? done : y)) }));
+        out.push(up.ref);
+      }
+    }
+    return out;
+  }
+  const priceOfClip = (c: Clip) => (cfg ? priceOf({ ...c.s, resolution: project.resolution, aspect: project.aspect }, cfg) : 0);
+  const todo = clips.filter((c) => !c.shotId || shots[c.shotId]?.state === "failed");
+  const todoPrice = todo.reduce((n, c) => n + priceOfClip(c), 0);
+
+  async function generate(list: Clip[]) {
+    setErr("");
+    const bad = list.find((c) => c.s.prompt.trim().length < 8);
+    if (bad) { setSelKey(bad.key); setErr(`Shot ${clips.indexOf(bad) + 1} needs a description: who, what, where.`); return; }
+    try {
+      const m = await ensureSignedIn();
+      const cost = list.reduce((n, c) => n + priceOfClip(c), 0);
+      if (m.usd < cost) { setFunds(true); return; }
+      for (const [i, c] of list.entries()) {
+        setBusy(list.length > 1 ? `Ordering ${i + 1} of ${list.length}…` : "Ordering shot…");
+        const refs = await refValues(c);
+        const shot = await studioApi.order({ ...c.s, resolution: project.resolution, aspect: project.aspect, refs });
+        setShots((cur) => ({ ...cur, [shot.id]: shot }));
+        patch(c.key, (x) => ({ ...x, shotId: shot.id }));
+      }
+      setMe(await studioApi.me());
+    } catch (e) {
+      const ex = e as Error & { code?: string };
+      if (ex.code === "insufficient_balance") setFunds(true); else setErr(ex.message);
+    } finally { setBusy(""); }
+  }
+  const allDone = clips.every((c) => shotOf(c)?.state === "done");
+  async function render() {
+    try {
+      const sc = await studioApi.saveScene({ id: sceneId, title: project.title, aspect: project.aspect, shots: clips.map((c) => ({ id: c.shotId!, transition: c.transition })) });
+      setSceneId(sc.id);
+      const r = await studioApi.exportScene(sc.id);
+      setSceneState(r.export);
+    } catch (e) { setErr((e as Error).message); }
+  }
+  useEffect(() => {
+    if (sceneState.state !== "rendering") return;
+    const id = window.setInterval(() => studioApi.me().then((m) => { const sc = m.scenes.find((x) => x.id === sceneId); if (sc) setSceneState(sc.export); }).catch(() => {}), 4000);
+    return () => window.clearInterval(id);
+  }, [sceneState.state, sceneId]);
+
+  // Drop handling for the timeline and the monitor.
+  function onDropClip(e: DragEvent, key: string) {
+    e.preventDefault(); e.stopPropagation(); setDropAt(null);
+    if (e.dataTransfer.files.length) return void importFiles(e.dataTransfer.files, key);
+    const d = getDrag(e); if (!d) return;
+    if (d.kind === "preset") { const p = SCENE_PRESETS.find((x) => x.id === d.id); if (p) applyPreset(key, p); }
+    else if (d.kind === "ref") addRef(key, { src: d.src, value: d.value, name: d.name });
+    else if (d.kind === "cast") patch(key, (c) => (c.s.cast.includes(d.id) || c.s.cast.length >= 3 ? c : { ...c, s: { ...c.s, cast: [...c.s.cast, d.id] }, shotId: undefined }));
+    else if (d.kind === "clip") move(d.key, clips.findIndex((c) => c.key === key));
+    setSelKey(key);
+  }
+  function onDropTrack(e: DragEvent) {
+    e.preventDefault(); setDropAt(null);
+    if (e.dataTransfer.files.length) { const c = addClip(); return void importFiles(e.dataTransfer.files, c.key); }
+    const d = getDrag(e); if (!d) return;
+    if (d.kind === "clip") return move(d.key, clips.length);
+    const c = addClip();
+    if (d.kind === "preset") { const p = SCENE_PRESETS.find((x) => x.id === d.id); if (p) applyPreset(c.key, p); }
+    else if (d.kind === "ref") addRef(c.key, { src: d.src, value: d.value, name: d.name });
+    else if (d.kind === "cast") patch(c.key, (x) => ({ ...x, s: { ...x.s, cast: [d.id] } }));
+  }
+  // Resize a clip by dragging its right edge; lengths snap to the durations the model makes.
+  function startResize(e: React.PointerEvent, c: Clip) {
+    e.preventDefault(); e.stopPropagation();
+    const x0 = e.clientX, d0 = c.s.duration;
+    const onMove = (ev: PointerEvent) => {
+      const want = d0 + (ev.clientX - x0) / zoom;
+      const d = DURATIONS.reduce((b, v) => (Math.abs(v - want) < Math.abs(b - want) ? v : b), DURATIONS[0]);
+      if (d !== c.s.duration) patch(c.key, (x) => (x.s.duration === d ? x : { ...x, s: { ...x.s, duration: d }, shotId: undefined }));
+    };
+    const onUp = () => { window.removeEventListener("pointermove", onMove); window.removeEventListener("pointerup", onUp); };
+    window.addEventListener("pointermove", onMove); window.addEventListener("pointerup", onUp);
+  }
+  function scrub(e: React.PointerEvent<HTMLDivElement>) {
+    const el = e.currentTarget, r = el.getBoundingClientRect();
+    const go = (x: number) => setTime(Math.max(0, Math.min(total - 0.01, (x - r.left + el.scrollLeft) / zoom)));
+    go(e.clientX); setPlaying(false);
+    const onMove = (ev: PointerEvent) => go(ev.clientX);
+    const onUp = () => { window.removeEventListener("pointermove", onMove); window.removeEventListener("pointerup", onUp); };
+    window.addEventListener("pointermove", onMove); window.addEventListener("pointerup", onUp);
+  }
+
+  if (!cfg) return <div className="st-loading">{cfgErr ? `Studio unavailable: ${cfgErr}` : "Opening the studio…"}</div>;
+  const O = cfg.options;
+  const FRAMING: Opt[] = O.framing ?? [["auto", "Auto"], ["ws", "Wide"], ["ms", "Medium"], ["cu", "Close-up"], ["ecu", "Extreme close-up"]];
+  const NARRATORS: Opt[] = O.narrators ?? [["none", "No narrator"]];
+  const thumbOf = (c: Clip) => shotOf(c)?.frameUrl || c.refs[0]?.src || (c.preset ? `/studio/scenes/${c.preset}.jpg` : "");
+  const view = playing ? playClip : sel;
+  const vshot = shotOf(view);
+  const local = playing ? time - starts[at] : 0;
+  const looks: { key: string; field: keyof ShotSettings; title: string; list: Opt[]; none: string | null }[] = [
+    { key: "weather", field: "weather", title: "Weather", list: O.weather, none: "clear" },
+    { key: "times", field: "time", title: "Time", list: O.times, none: null },
+    { key: "lighting", field: "lighting", title: "Light", list: O.lighting.filter(([id]) => id !== "natural"), none: "natural" },
+    { key: "fog", field: "fog", title: "Fog", list: O.fog.filter(([id]) => id !== "none"), none: "none" },
+    { key: "haze", field: "haze", title: "Haze", list: O.haze.filter(([id]) => id !== "neutral"), none: "neutral" },
+    { key: "volumetrics", field: "volumetrics", title: "Rays", list: O.volumetrics.filter(([id]) => id !== "off"), none: "off" },
+    { key: "particles", field: "particles", title: "Particles", list: O.particles.filter(([id]) => id !== "none"), none: "none" },
+    { key: "textures", field: "texture", title: "Texture", list: O.textures.filter(([id]) => id !== "clean"), none: "clean" },
+    { key: "styles", field: "style", title: "Style", list: O.styles, none: null },
+  ];
+  const lk = looks.find((g) => g.key === lookTab) ?? looks[0];
+  const wide = railOpen || pinned;
+
+  return (
+    <div className={`st ed${wide ? " rail-open" : ""}${panel ? "" : " no-drawer"}`}>
+      {/* ── Rail: icons that expand into labels ── */}
+      <nav className="ed-rail" onMouseEnter={() => setRailOpen(true)} onMouseLeave={() => setRailOpen(false)} aria-label="Studio">
+        <Link to="/" className="ed-rail-logo">{ICONS.logo}<span className="ed-rail-t"><b>Yumori</b> Studio</span></Link>
+        {PANELS.map((p) => (
+          <button key={p.id} className={`ed-rail-i${panel === p.id ? " on" : ""}`} onClick={() => { setPanel(panel === p.id ? null : p.id); setRailOpen(false); }} title={p.name}>
+            <span className="ed-rail-ic">{ICONS[p.id]}</span><span className="ed-rail-t">{p.name}<em>{p.jp}</em></span>
+          </button>
+        ))}
+        <div className="ed-rail-sp" />
+        <button className="ed-rail-i" onClick={() => (me ? setFunds(true) : ensureSignedIn().catch((e) => setErr(e.message)))}>
+          <span className="ed-rail-ic ed-coin">$</span>
+          <span className="ed-rail-t">{me ? <>{fmt(me.usd)} <em>Add funds</em></> : wallet ? "Sign in" : "Connect wallet"}</span>
+        </button>
+        {wallet && <div className="ed-rail-w num"><span className="ed-rail-t">{short(wallet)}</span></div>}
+        <button className="ed-rail-i ed-pin" onClick={() => setPinned(!pinned)} title={pinned ? "Collapse menu" : "Keep menu open"}>
+          <span className="ed-rail-ic">{pinned ? "«" : "»"}</span><span className="ed-rail-t">{pinned ? "Collapse" : "Keep open"}</span>
+        </button>
+      </nav>
+
+      {/* ── Drawer: the panel picked in the rail ── */}
+      {panel && (
+        <aside className="ed-drawer">
+          <div className="ed-drawer-h"><b>{PANELS.find((p) => p.id === panel)!.name}</b><span className="kj">{PANELS.find((p) => p.id === panel)!.jp}</span><button className="ed-x" onClick={() => setPanel(null)} aria-label="Close panel">×</button></div>
+          <div className="ed-drawer-b">
+            {panel === "presets" && (<>
+              <p className="ed-hint">Click to apply to the selected shot, or drag onto the timeline to add a new shot.</p>
+              <CatTabs v={pcat} on={setPcat} />
+              <div className="ed-presets">
+                {SCENE_PRESETS.filter((p) => pcat === "All" || p.cat === pcat).map((p) => (
+                  <button key={p.id} draggable onDragStart={(e) => setDrag(e, { kind: "preset", id: p.id })} className={`ed-pc${sel?.preset === p.id ? " on" : ""}`} onClick={() => sel && applyPreset(sel.key, p)}>
+                    <span className="ed-pc-m"><img src={`/studio/scenes/${p.id}.jpg`} alt="" loading="lazy" draggable={false} /></span>
+                    <span className="ed-pc-jp">{p.jp}</span>
+                    <span className="ed-pc-t"><b>{p.name}</b><small>{p.blurb}</small></span>
+                  </button>
+                ))}
+              </div>
+            </>)}
+            {panel === "looks" && (<>
+              <div className="st-libtabs" role="tablist">
+                {looks.map((g) => <button key={g.key} role="tab" aria-selected={lookTab === g.key} className={lookTab === g.key ? "on" : ""} onClick={() => setLookTab(g.key)}>{g.title}{sel && g.none !== null && sel.s[g.field] !== g.none ? <i /> : null}</button>)}
+              </div>
+              <div className="ed-looks">
+                {lk.list.map(([id, name]) => {
+                  const on = sel?.s[lk.field] === id;
+                  return (
+                    <button key={id} className={`ed-lk${on ? " on" : ""}`} onClick={() => setS(lk.field, (on && lk.none !== null ? lk.none : id) as never)}>
+                      <span className="ed-lk-m"><img src={presetImg(lk.key, id)} alt="" loading="lazy" />{on && <span className="ed-tick">✓</span>}</span><b>{name}</b>
+                    </button>
+                  );
+                })}
+              </div>
+            </>)}
+            {panel === "cast" && (<>
+              <p className="ed-hint">Click to cast in the selected shot (up to three), or drag onto any shot.</p>
+              <div className="ed-cast">
+                {cfg.cast.map((c) => {
+                  const on = sel?.s.cast.includes(c.id);
+                  return (
+                    <button key={c.id} draggable onDragStart={(e) => setDrag(e, { kind: "cast", id: c.id })} className={on ? "on" : ""}
+                      onClick={() => sel && setS("cast", on ? sel.s.cast.filter((x) => x !== c.id) : sel.s.cast.length < 3 ? [...sel.s.cast, c.id] : sel.s.cast)}>
+                      <img src={c.avatar} alt="" loading="lazy" draggable={false} /><b>{c.name}</b>{c.ticker && <small className="num">${c.ticker}</small>}
+                    </button>
+                  );
+                })}
+              </div>
+            </>)}
+            {panel === "media" && (<>
+              <div className="ed-drop" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); importFiles(e.dataTransfer.files); }} onClick={() => fileIn.current?.click()} role="button" tabIndex={0}>
+                <b>Drop reference images</b><small>Places, props, outfits, a mood board. Drag them onto a shot. JPEG or PNG, shrunk to 1024px.</small>
+                <input ref={fileIn} type="file" accept="image/*" multiple hidden onChange={(e) => e.target.files && importFiles(e.target.files)} />
+              </div>
+              {media.length > 0 && <div className="ed-k">Your uploads</div>}
+              <div className="ed-media">
+                {media.map((r) => (
+                  <div key={r.key} className="ed-mi" draggable onDragStart={(e) => setDrag(e, { kind: "ref", src: r.src, value: r.value, name: r.name })} onClick={() => sel && addRef(sel.key, r)} title="Click to add to the selected shot, or drag onto a shot">
+                    <img src={r.src} alt="" draggable={false} />{r.pending && <span className="ed-mi-st">Not uploaded</span>}
+                    <button className="ed-mi-x" aria-label="Remove" onClick={(e) => { e.stopPropagation(); setMedia((m) => m.filter((x) => x.key !== r.key)); }}>×</button>
+                  </div>
+                ))}
+              </div>
+              {Object.values(shots).some((x) => x.frameUrl) && <div className="ed-k">Your frames</div>}
+              <div className="ed-media">
+                {Object.values(shots).filter((x) => x.frameUrl).slice(0, 24).map((x) => (
+                  <div key={x.id} className="ed-mi" draggable onDragStart={(e) => setDrag(e, { kind: "ref", src: x.frameUrl!, value: x.frameUrl, name: "frame" })} onClick={() => sel && addRef(sel.key, { src: x.frameUrl!, value: x.frameUrl, name: "frame" })}>
+                    <img src={x.frameUrl} alt="" draggable={false} />
+                  </div>
+                ))}
+              </div>
+              <div className="ed-k">Scene library</div>
+              <div className="ed-media">
+                {SCENE_PRESETS.map((p) => {
+                  const src = `/studio/scenes/${p.id}.jpg`, value = `${location.origin}${src}`;
+                  return <div key={p.id} className="ed-mi" draggable onDragStart={(e) => setDrag(e, { kind: "ref", src, value, name: p.name })} onClick={() => sel && addRef(sel.key, { src, value, name: p.name })}><img src={src} alt="" loading="lazy" draggable={false} /></div>;
+                })}
+              </div>
+            </>)}
+            {panel === "audio" && sel && (<>
+              <div className="ed-k">Narrator · shot {clips.indexOf(sel) + 1}</div>
+              <div className="ed-narr">
+                {NARRATORS.map(([id, name]) => (
+                  <button key={id} className={(sel.s.narrator?.voice ?? "none") === id ? "on" : ""} onClick={() => setS("narrator", id === "none" ? null : { voice: id, text: sel.s.narrator?.text ?? "" })}>
+                    <span className="ed-wave" aria-hidden="true">{[3, 7, 5, 9, 4, 6].map((h, i) => <i key={i} style={{ height: id === "none" ? 2 : h * 2 }} />)}</span>{name}
+                  </button>
+                ))}
+              </div>
+              {sel.s.narrator && <textarea className="ed-ta" maxLength={140} placeholder="What the narrator says over this shot, e.g. 「その夜、森は灯をなくした。」" value={sel.s.narrator.text} onChange={(e) => setS("narrator", { voice: sel.s.narrator!.voice, text: e.target.value })} />}
+              <div className="ed-k">Dialogue · on screen</div>
+              {!sel.s.cast.length && <p className="ed-hint">Cast someone in this shot to give them lines.</p>}
+              {sel.s.lines.map((l, i) => (
+                <div key={i} className="st-line">
+                  <div className="st-line-top">
+                    <select value={l.speaker} onChange={(e) => setS("lines", sel.s.lines.map((x, j) => (j === i ? { ...x, speaker: e.target.value } : x)))}>{sel.s.cast.map((id) => <option key={id} value={id}>{castName(id)}</option>)}</select>
+                    <select value={l.emotion} onChange={(e) => setS("lines", sel.s.lines.map((x, j) => (j === i ? { ...x, emotion: e.target.value } : x)))}>{O.emotions.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select>
+                    <button className="st-x" aria-label="Remove line" onClick={() => setS("lines", sel.s.lines.filter((_, j) => j !== i))}>✕</button>
+                  </div>
+                  <input maxLength={60} placeholder="Japanese line" value={l.jp} onChange={(e) => setS("lines", sel.s.lines.map((x, j) => (j === i ? { ...x, jp: e.target.value } : x)))} />
+                  <input maxLength={100} placeholder="English subtitle" value={l.en} onChange={(e) => setS("lines", sel.s.lines.map((x, j) => (j === i ? { ...x, en: e.target.value } : x)))} />
+                </div>
+              ))}
+              {sel.s.cast.length > 0 && sel.s.lines.length < 4 && <button className="st-add" onClick={() => setS("lines", [...sel.s.lines, { speaker: sel.s.cast[0], jp: "", en: "", emotion: "calm" } as Line])}>+ Add line</button>}
+              <label className="st-toggle"><span>Lip sync</span><input type="checkbox" checked={sel.s.lipSync} onChange={(e) => setS("lipSync", e.target.checked)} /><i /></label>
+            </>)}
+            {panel === "export" && (<>
+              <div className="ed-k">Project</div>
+              <input className="ed-in" value={project.title} onChange={(e) => setProject((p) => ({ ...p, title: e.target.value }))} aria-label="Scene title" />
+              <div className="ed-k">Aspect</div>
+              <Seg list={O.aspects.map((a) => [a, a] as Opt)} v={project.aspect} on={(v) => setProject((p) => ({ ...p, aspect: v, clips: p.clips.map((c) => ({ ...c, shotId: undefined })) }))} />
+              <div className="ed-k">Quality</div>
+              <Seg list={O.resolutions.map((r) => [r, r] as Opt)} v={project.resolution} on={(v) => setProject((p) => ({ ...p, resolution: v }))} />
+              <div className="ed-k">Film</div>
+              <p className="ed-hint">{clips.length} shots · {total}s. {allDone ? "Every shot is ready." : `${clips.filter((c) => shotOf(c)?.state === "done").length} of ${clips.length} shots ready.`} Rendering joins them with the cuts you picked.</p>
+              {sceneState.state === "done" && sceneId ? <a className="ed-btn lime" href={studioApi.exportUrl(sceneId)}>Download film</a>
+                : <button className="ed-btn lime" disabled={!allDone || !cfg.exports || sceneState.state === "rendering"} onClick={render}>{sceneState.state === "rendering" ? "Rendering…" : "Render film"}</button>}
+            </>)}
+          </div>
+        </aside>
+      )}
+
+      {/* ── Main: top bar, monitor + inspector, timeline ── */}
+      <main className="ed-main">
+        <header className="ed-top">
+          <input className="ed-title" value={project.title} onChange={(e) => setProject((p) => ({ ...p, title: e.target.value }))} aria-label="Scene title" />
+          <span className="ed-meta num">{clips.length} shots · {tc(total)} · {project.aspect} · {project.resolution}</span>
+          <span className="ed-sp" />
+          {err && <span className="ed-err" role="alert">{err}</span>}
+          <button className="ed-btn" disabled={!!busy || !cfg.live || !sel} onClick={() => sel && generate([sel])}>Generate shot <small className="num">{sel ? fmt(priceOfClip(sel)) : ""}</small></button>
+          <button className="ed-btn lime" disabled={!!busy || !cfg.live || !todo.length} onClick={() => generate(todo)}>{busy || (cfg.live ? `Generate all · ${todo.length}` : "Studio offline")} <small className="num">{fmt(todoPrice)}</small></button>
+        </header>
+
+        <section className="ed-mid">
+          <div className="ed-viewer" onDragOver={(e) => e.preventDefault()} onDrop={(e) => sel && onDropClip(e, sel.key)}>
+            <div className={`ed-screen a-${project.aspect.replace(":", "x")}`}>
+              {vshot?.state === "done" && vshot.videoUrl
+                ? <Player key={vshot.videoUrl} src={vshot.videoUrl} poster={vshot.frameUrl} playing={playing} at={local} />
+                : view && (thumbOf(view)
+                  ? <img className="ed-sb" src={thumbOf(view)} alt="" style={{ transform: `scale(${1.04 + 0.04 * Math.sin(t * 0.3)})` }} />
+                  : <div className="ed-empty"><b>Shot {clips.indexOf(view) + 1} is empty</b><span>Drag a scene preset or a reference image here, or describe the shot on the right.</span><button className="ed-btn" onClick={() => setPanel("presets")}>Browse scene presets</button></div>)}
+              <div className="ed-safe" aria-hidden="true" />
+              {view && (
+                <div className="ed-hud">
+                  <span className="ed-tag">{vshot?.state === "done" ? "Shot" : vshot?.state === "failed" ? "Failed · refunded" : vshot ? (vshot.state === "frame" ? "Drawing storyboard…" : "Animating…") : "Storyboard"}</span>
+                  <span className="ed-tag ghost">#{clips.indexOf(view) + 1} · {label(FRAMING, view.s.framing ?? "auto") === "Auto" ? "" : `${label(FRAMING, view.s.framing ?? "auto")} · `}{label(O.angles, view.s.angle)} · {label(O.moves, view.s.move)} · {view.s.lens}mm</span>
+                </div>
+              )}
+              {view?.s.narrator?.text && <div className="ed-subs"><em>{label(NARRATORS, view.s.narrator.voice)}</em>{view.s.narrator.text}</div>}
+              {!view?.s.narrator?.text && view?.s.lines[0]?.jp && <div className="ed-subs">{view.s.lines[0].jp}{view.s.lines[0].en && <small>{view.s.lines[0].en}</small>}</div>}
+            </div>
+            <div className="ed-transport">
+              <button onClick={() => { setTime(starts[Math.max(0, at - 1)]); setSelKey(clips[Math.max(0, at - 1)].key); }} aria-label="Previous shot">⏮</button>
+              <button className="ed-play" onClick={() => setPlaying(!playing)} aria-label={playing ? "Pause" : "Play"}>{playing ? "❚❚" : "▶"}</button>
+              <button onClick={() => { const n = Math.min(clips.length - 1, at + 1); setTime(starts[n]); setSelKey(clips[n].key); }} aria-label="Next shot">⏭</button>
+              <span className="num ed-tc">{tc(time)} <i>/ {tc(total)}</i></span>
+            </div>
+          </div>
+
+          {sel && (
+            <div className="ed-insp">
+              <div className="ed-insp-h"><b>Shot {clips.indexOf(sel) + 1}</b>{sel.preset && <span className="ed-chip">{SCENE_PRESETS.find((p) => p.id === sel.preset)?.name}</span>}<span className="ed-sp" /><button className="ed-ib" onClick={() => duplicate(sel.key)} title="Duplicate (⌘D)">⧉</button><button className="ed-ib" onClick={() => removeClip(sel.key)} title="Delete">🗑</button></div>
+              <textarea className="ed-ta" maxLength={600} value={sel.s.prompt} onChange={(e) => setS("prompt", e.target.value)} placeholder="What happens in this shot: who, where, the action, the feeling." />
+              <div className="ed-refs" onDragOver={(e) => { e.preventDefault(); setDropAt("refs"); }} onDragLeave={() => setDropAt(null)} onDrop={(e) => onDropClip(e, sel.key)} data-over={dropAt === "refs" || undefined}>
+                {sel.refs.map((r) => <span key={r.key} className="ed-ref"><img src={r.src} alt="" /><button aria-label="Remove reference" onClick={() => patch(sel.key, (c) => ({ ...c, refs: c.refs.filter((x) => x.key !== r.key), shotId: undefined }))}>×</button></span>)}
+                {sel.s.cast.map((id) => <span key={id} className="ed-ref cast"><img src={cfg.cast.find((c) => c.id === id)?.avatar} alt="" /><button aria-label={`Remove ${castName(id)}`} onClick={() => setS("cast", sel.s.cast.filter((x) => x !== id))}>×</button></span>)}
+                {sel.refs.length < 4 && <button className="ed-ref add" onClick={() => setPanel("media")}>+ <small>Ref</small></button>}
+              </div>
+              <Group k="Shot type"><Chips list={FRAMING} v={sel.s.framing ?? "auto"} on={(v) => setS("framing", v)} /></Group>
+              <Group k="Angle"><div className="ed-icons">{O.angles.map(([id, name]) => <button key={id} className={sel.s.angle === id ? "on" : ""} onClick={() => setS("angle", id)} title={name}><AngleIcon id={id} /><small>{name}</small></button>)}</div></Group>
+              <Group k="Camera move"><div className="ed-icons">{O.moves.map(([id, name]) => <button key={id} className={sel.s.move === id ? "on" : ""} onClick={() => setS("move", id)} title={name}><MoveIcon id={id} t={t} /><small>{name}</small></button>)}</div></Group>
+              <Group k={<>Lens <b className="num">{sel.s.lens}mm</b></>}><Seg list={O.lenses} v={sel.s.lens} on={(v) => setS("lens", v)} /></Group>
+              <div className="ed-duo">
+                <Group k="Animation"><Seg list={O.intensity} v={sel.s.intensity} on={(v) => setS("intensity", v)} /></Group>
+                <Group k="Speed"><Seg list={O.speeds} v={sel.s.speed} on={(v) => setS("speed", v)} /></Group>
+              </div>
+              <Group k="Mood"><Chips list={O.moods} v={sel.s.mood} on={(v) => setS("mood", v)} /></Group>
+              <Group k="Style"><Chips list={O.styles} v={sel.s.style} on={(v) => setS("style", v)} /></Group>
+              {clips.indexOf(sel) > 0 && <Group k="Cut in"><Chips list={O.transitions} v={sel.transition} on={(v) => patch(sel.key, (c) => ({ ...c, transition: v }))} /></Group>}
+            </div>
+          )}
+        </section>
+
+        {/* ── Timeline ── */}
+        <section className="ed-tl" aria-label="Timeline">
+          <div className="ed-tl-bar">
+            <button className="ed-ib" onClick={() => addClip(sel?.key)} title="Add a shot after the selected one">＋ Shot</button>
+            <button className="ed-ib" disabled={!sel} onClick={() => sel && duplicate(sel.key)}>⧉ Duplicate</button>
+            <button className="ed-ib" disabled={!sel || clips.length < 2} onClick={() => sel && removeClip(sel.key)}>🗑 Delete</button>
+            <span className="ed-sp" />
+            <span className="ed-hint">Drag presets, images or cast onto shots · drag the right edge to change length · space to play</span>
+            <span className="ed-sp" />
+            <label className="ed-zoom">− <input type="range" min={14} max={70} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} aria-label="Zoom" /> ＋</label>
+          </div>
+          <div className="ed-tl-body">
+            <div className="ed-tl-labels">
+              <div className="ed-lab ruler" />
+              <div className="ed-lab v"><span>▶</span>Shots</div>
+              <div className="ed-lab"><span>▣</span>Refs</div>
+              <div className="ed-lab"><span>✎</span>Dialogue</div>
+              <div className="ed-lab"><span>🎙</span>Narrator</div>
+            </div>
+            <div className="ed-tl-scroll" onPointerDown={(e) => { if ((e.target as HTMLElement).closest(".ed-ruler")) scrub(e); }}>
+              <div className="ed-tl-inner" style={{ width: Math.max(total * zoom + 240, 600) }}>
+                <div className="ed-ruler">{Array.from({ length: Math.ceil(total) + 6 }, (_, i) => <span key={i} style={{ left: i * zoom }} className={i % 5 === 0 ? "maj" : ""}>{i % 5 === 0 ? `${i}s` : ""}</span>)}</div>
+                {/* Shots */}
+                <div className={`ed-track v${dropAt === "end" ? " over" : ""}`} onDragOver={(e) => { e.preventDefault(); setDropAt("end"); }} onDragLeave={() => setDropAt(null)} onDrop={onDropTrack}>
+                  {clips.map((c, i) => {
+                    const sh = shotOf(c);
+                    return (
+                      <div key={c.key} className={`ed-clip${c.key === sel?.key ? " on" : ""}${dropAt === c.key ? " over" : ""} s-${sh?.state ?? "draft"}`} style={{ left: starts[i] * zoom, width: c.s.duration * zoom - 3 }}
+                        draggable onDragStart={(e) => setDrag(e, { kind: "clip", key: c.key })}
+                        onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); setDropAt(c.key); }} onDragLeave={() => setDropAt(null)} onDrop={(e) => onDropClip(e, c.key)}
+                        onClick={() => { setSelKey(c.key); setTime(starts[i]); setPlaying(false); }}>
+                        <div className="ed-clip-strip" style={thumbOf(c) ? { backgroundImage: `url("${thumbOf(c)}")` } : undefined} />
+                        <div className="ed-clip-l"><b>{i + 1}</b><span>{c.preset ? SCENE_PRESETS.find((p) => p.id === c.preset)?.name : c.s.prompt || "Empty shot"}</span></div>
+                        <div className="ed-clip-st num">{sh ? ({ frame: "◔", video: "◑", done: "●", failed: "!" } as const)[sh.state] : "○"} {c.s.duration}s</div>
+                        {i > 0 && (
+                          <button className={`ed-tr t-${c.transition}`} title={`Cut in: ${label(O.transitions, c.transition)}`} onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setTrMenu(trMenu?.key === c.key ? null : { key: c.key, x: r.left, y: r.top }); }}>
+                            <i />
+                          </button>
+                        )}
+                        <span className="ed-grip" onPointerDown={(e) => startResize(e, c)} aria-label="Drag to change length" />
+                      </div>
+                    );
+                  })}
+                  <button className="ed-addclip" style={{ left: total * zoom + 6 }} onClick={() => addClip()}>＋</button>
+                </div>
+                {/* Refs */}
+                <div className="ed-track">
+                  {clips.map((c, i) => (
+                    <div key={c.key} className={`ed-seg${c.key === sel?.key ? " on" : ""}`} style={{ left: starts[i] * zoom, width: c.s.duration * zoom - 3 }}
+                      onDragOver={(e) => e.preventDefault()} onDrop={(e) => onDropClip(e, c.key)} onClick={() => setSelKey(c.key)}>
+                      {c.refs.map((r) => <img key={r.key} src={r.src} alt="" />)}
+                      {c.s.cast.map((id) => <img key={id} className="round" src={cfg.cast.find((x) => x.id === id)?.avatar} alt="" />)}
+                      {!c.refs.length && !c.s.cast.length && <small>drop</small>}
+                    </div>
+                  ))}
+                </div>
+                {/* Dialogue */}
+                <div className="ed-track">
+                  {clips.map((c, i) => c.s.lines.length > 0 && (
+                    <div key={c.key} className="ed-seg dlg" style={{ left: starts[i] * zoom, width: c.s.duration * zoom - 3 }} onClick={() => { setSelKey(c.key); setPanel("audio"); }}>
+                      <small>{c.s.lines.map((l) => l.jp).join(" / ")}</small>
+                    </div>
+                  ))}
+                </div>
+                {/* Narrator */}
+                <div className="ed-track">
+                  {clips.map((c, i) => c.s.narrator && (
+                    <div key={c.key} className="ed-seg nar" style={{ left: starts[i] * zoom, width: c.s.duration * zoom - 3 }} onClick={() => { setSelKey(c.key); setPanel("audio"); }}>
+                      <span className="ed-wave sm" aria-hidden="true">{Array.from({ length: Math.max(4, Math.floor(c.s.duration * zoom / 7)) }, (_, k) => <i key={k} style={{ height: 3 + ((k * 7) % 11) }} />)}</span>
+                      <small>{label(NARRATORS, c.s.narrator.voice)}{c.s.narrator.text ? ` · ${c.s.narrator.text}` : ""}</small>
+                    </div>
+                  ))}
+                </div>
+                <div className="ed-head" style={{ left: time * zoom }}><i /></div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      {trMenu && (() => {
+        const c = clips.find((x) => x.key === trMenu.key);
+        if (!c) return null;
+        return (<>
+          <div className="ed-scrim" onClick={() => setTrMenu(null)} />
+          <div className="ed-trm" style={{ left: Math.max(8, trMenu.x - 70), top: trMenu.y - 8 }} role="menu" aria-label="Cut in">
+            <div className="ed-k">Cut into shot {clips.indexOf(c) + 1}</div>
+            {O.transitions.map(([id, name]) => <button key={id} role="menuitem" className={c.transition === id ? "on" : ""} onClick={() => { patch(c.key, (x) => ({ ...x, transition: id })); setTrMenu(null); }}><span className={`ed-trm-ic t-${id}`} />{name}</button>)}
+          </div>
+        </>);
+      })()}
+      {funds && me && <Funds cfg={cfg} me={me} onClose={() => setFunds(false)} onDone={(usd) => setMe({ ...me, usd })} />}
+      <WalletModal />
+    </div>
+  );
+}
+
+function Group({ k, children }: { k: ReactNode; children: ReactNode }) { return <div className="ed-g"><div className="ed-k">{k}</div>{children}</div>; }
+function Chips({ list, v, on }: { list: Opt[]; v: string; on: (v: string) => void }) {
+  return <div className="ed-chips">{list.map(([id, name]) => <button key={id} className={v === id ? "on" : ""} onClick={() => on(id)}>{name}</button>)}</div>;
+}
+/** The monitor's video: follows the timeline while playing, otherwise loops the selected shot quietly. */
+function Player({ src, poster, playing, at }: { src: string; poster?: string; playing: boolean; at: number }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const v = ref.current; if (!v) return;
+    if (playing) { if (Math.abs(v.currentTime - at) > 0.4) v.currentTime = at; v.play().catch(() => {}); } else v.pause();
+  }, [playing, Math.floor(at)]);
+  return <video ref={ref} src={src} poster={poster} playsInline loop={!playing} muted={!playing} autoPlay={!playing} />;
+}

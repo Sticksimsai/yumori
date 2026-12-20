@@ -11,6 +11,7 @@ export type StudioConfig = {
     locations: Opt[]; times: Opt[]; weather: Opt[]; moods: Opt[]; angles: Opt[]; moves: Opt[]; lenses: Opt[]; intensity: Opt[]; speeds: Opt[]; styles: Opt[];
     emotions: Opt[]; durations: number[]; resolutions: string[]; aspects: string[]; transitions: Opt[];
     fog: Opt[]; haze: Opt[]; volumetrics: Opt[]; lighting: Opt[]; textures: Opt[]; particles: Opt[];
+    framing?: Opt[]; narrators?: Opt[];
   };
   cast: { id: string; name: string; avatar: string; kind: "original" | "launched"; ticker?: string }[];
 };
@@ -19,6 +20,7 @@ export type ShotSettings = {
   prompt: string; location: string; time: string; weather: string; mood: string; angle: string; move: string; lens: string;
   intensity: string; speed: string; style: string; duration: number; resolution: string; aspect: string; cast: string[]; lines: Line[]; lipSync: boolean;
   fog: string; haze: string; volumetrics: string; lighting: string; texture: string; particles: string;
+  framing?: string; narrator?: { voice: string; text: string } | null; refs?: string[];
 };
 export type Shot = { id: string; settings: ShotSettings; state: "frame" | "video" | "done" | "failed"; frameUrl?: string; videoUrl?: string; usd: number; error?: string; createdAt: string; refunded: boolean };
 export type SceneShot = { id: string; transition: string };
@@ -67,6 +69,8 @@ export const studioApi = {
   },
   me: () => authed<Me>("/v1/studio/me"),
   order: (shot: ShotSettings) => authed<Shot>("/v1/studio/shots", { shot }),
+  /** Upload a reference image (already a small JPEG data URL) for this wallet's shots. */
+  uploadRef: (image: string) => authed<{ id: string; ref: string; url: string | null }>("/v1/studio/refs", { image }),
   shot: (id: string) => authed<Shot>(`/v1/studio/shots/${id}`),
   saveScene: (scene: { id?: string; title: string; aspect: string; shots: SceneShot[] }) => authed<Scene>("/v1/studio/scenes", scene),
   exportScene: (id: string) => authed<Scene>(`/v1/studio/scenes/${id}/export`, {}),
@@ -81,7 +85,7 @@ export const studioApi = {
 /** The price shown on the Generate button, computed the same way the API does. */
 export function priceOf(s: ShotSettings, cfg: StudioConfig) {
   const p = cfg.pricing;
-  const usd = p.perSecond * s.duration * (p.resolution[s.resolution] ?? 1) + p.frame + (s.lines.some((l) => l.jp.trim()) ? p.voice : 0);
+  const usd = p.perSecond * s.duration * (p.resolution[s.resolution] ?? 1) + p.frame + (s.lines.some((l) => l.jp.trim()) || (s.narrator && s.narrator.voice !== "none" && s.narrator.text.trim()) ? p.voice : 0);
   return Math.round(usd * 100) / 100;
 }
 

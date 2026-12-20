@@ -162,3 +162,17 @@ test("a scene of finished shots exports to one mp4 with transitions", { timeout:
   assert.ok(dur > 3.9 && dur < 4.4, `duration ${dur}`); // 4.5s minus a 0.4s fade and a tiny cut
   assert.match(info, /Audio/);
 });
+
+test("shots take a shot size, a narrator and reference images", async () => {
+  const { normaliseShot, shotPrompt, framePrompt, quote, pricing } = await import("./studio.mjs");
+  const s = normaliseShot({ prompt: "a fighter leaps across rooftops", framing: "ecu", narrator: { voice: "storyteller", text: "その夜、彼は走った。" }, refs: ["ref:not-a-uuid", "https://evil.example/x.jpg"] });
+  assert.equal(s.framing, "ecu");
+  assert.equal(s.narrator.voice, "storyteller");
+  assert.match(shotPrompt(s, []), /extreme close-up/);
+  assert.match(shotPrompt(s, []), /Narration: voice-over by an old storyteller/);
+  assert.match(framePrompt(s, []), /extreme close-up/);
+  const plain = normaliseShot({ prompt: "a fighter leaps across rooftops" });
+  assert.equal(plain.narrator, null);
+  assert.ok(quote(s, pricing({})) > quote(plain, pricing({})));
+  assert.equal(normaliseShot({ prompt: "a fighter leaps", narrator: { voice: "nope", text: "hi" } }).narrator, null);
+});
