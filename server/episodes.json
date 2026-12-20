@@ -1,10 +1,29 @@
 [
   {
+    "id": "ep-kurayami-s4-finale",
+    "charId": "kurayami",
+    "at": "2026-12-20T13:12:46.599Z",
+    "kicker": "Season 4 · Finale",
+    "title": {
+      "jp": "闇は奪わない",
+      "en": "The Lantern Thief"
+    },
+    "versus": "Kurayami & Tetsu vs Maro Vesk",
+    "text": "He bottled every light I ever lit. So this time I let my flame go out, and gave him the dark instead. 闇は奪わない。守るだけだ。Season 4 finale.",
+    "video": "/episodes/kurayami-s4-finale.mp4",
+    "poster": "/episodes/kurayami-s4-finale.jpg",
+    "length": "0:52",
+    "subs": "en"
+  },
+  {
     "id": "ep-baek-s4-finale",
     "charId": "baekryu",
     "at": "2026-12-20T11:15:00.000Z",
     "kicker": "Season 4 · Finale",
-    "title": { "jp": "力じゃない、制御だ", "en": "Control, Not Force" },
+    "title": {
+      "jp": "力じゃない、制御だ",
+      "en": "Control, Not Force"
+    },
     "versus": "Baek Ryu vs Gorhan the Rootcrowned",
     "text": "Gorhan swallowed my lightning once. This time I gave him one small spark, and walked away. 力じゃない、制御だ。Season 4 finale.",
     "video": "/episodes/baek-s4-finale.mp4",
