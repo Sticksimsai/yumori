@@ -10,7 +10,7 @@ import BN from "bn.js";
 import { createPipeline } from "./pipeline.mjs";
 import { checkLaunchState, confirmLaunch, loadLaunchConfig, parseCharacter, parseDevBuy, prepareLaunch, tokenMetadata } from "./launch.mjs";
 import { createPreviews } from "./preview.mjs";
-import { ARC, createStory, writeBeat } from "./story.mjs";
+import { ARC, ORDERS, createStory, writeBeat } from "./story.mjs";
 
 const pump = createRequire(import.meta.url)("@pump-fun/pump-sdk");
 const env = { HF_API_KEY_ID: "id", HF_API_KEY_SECRET: "secret", PUBLIC_SITE_URL: "https://example.test", DAILY_SCENE_CAP: "2" };
@@ -24,7 +24,7 @@ function fakeHiggsfield() {
     const json = (body) => ({ ok: true, status: 200, json: async () => body });
     if (init.method === "POST") {
       const id = `job${jobs.size + 1}`;
-      jobs.set(id, { status: "queued", video: url.includes("happy-wan") });
+      jobs.set(id, { status: "queued", video: /happy-wan|kling-video/.test(url) });
       return json({ request_id: id, status: "queued" });
     }
     const id = url.split("/").at(-2);
@@ -168,7 +168,8 @@ test("a written beat is used only when it validates", async () => {
   const args = { env: { ANTHROPIC_API_KEY: "k" }, character: mika, partner: { id: "oni", name: "Oni", look: "x" }, beat: ARC[2] };
   const good = JSON.stringify({ shots: ["a", "b", "c"], sound: "rain", caption: "met @oni. he is loud", summary: "met Oni", reply: "@mika you are quiet" });
   assert.equal((await writeBeat({ ...args, fetcher: reply(`Here you go: ${good}`) })).caption, "met @oni. he is loud");
-  assert.equal(await writeBeat({ ...args, fetcher: reply(good.replace("@oni", "@admin")) }), null);
+  // Anyone but the partner loses the @ instead of sinking the whole beat.
+  assert.equal((await writeBeat({ ...args, fetcher: reply(good.replace("@oni", "@admin")) })).caption, "met admin. he is loud");
   assert.equal(await writeBeat({ ...args, fetcher: reply(JSON.stringify({ shots: ["only one"], caption: "hello there", summary: "x" })) }), null);
   assert.equal(await writeBeat({ ...args, fetcher: reply("not json") }), null);
   assert.equal(await writeBeat({ ...args, env: {}, fetcher: reply(good) }), null);
@@ -426,7 +427,7 @@ test("coin stats: market cap in USD from the curve price and SOL price, holders 
   // Curve: 30 SOL against 1,073,000,000 tokens (6 decimals) at the start.
   const curveAcct = { data: Buffer.alloc(0) };
   const decode = pump.PUMP_SDK.decodeBondingCurve;
-  pump.PUMP_SDK.decodeBondingCurve = () => ({ complete: false, virtualSolReserves: BNn("30000000000"), virtualTokenReserves: BNn("1073000000000000"), tokenTotalSupply: BNn("1000000000000000") });
+  pump.PUMP_SDK.decodeBondingCurve = () => ({ complete: false, virtualQuoteReserves: BNn("30000000000"), virtualTokenReserves: BNn("1073000000000000"), tokenTotalSupply: BNn("1000000000000000") });
   let rpc = 0;
   const fetcher = async (url, init) => {
     if (url.includes("jup.ag")) return { ok: true, json: async () => ({ So11111111111111111111111111111111111111112: { usdPrice: 200 } }) };
@@ -459,7 +460,107 @@ test("launched characters go before the example cast once their gap has passed",
   assert.equal((await story.tick()).meta.subject, "mika");
 });
 
-test("schedule: launched get an episode every 15 min and a side image every 5; originals every 20", async () => {
+test("schedule: launched get an episode every hour and a side image every 30 min; originals stay quiet", async () => {
+  const off = async () => ({ ok: false });
+  let t = Date.parse("2026-01-01T12:00:00Z");
+  const hf = fakeHiggsfield();
+  const store = { characters: new Map([["mika", { ...mika }]]), posts: [], meta: {}, save: async () => {} };
+  let story;
+  const pipeline = createPipeline({ env: { ...env, DAILY_SCENE_CAP: "999" }, fetcher: hf.fetcher, onChange: (p) => store.posts.unshift(...story.settle(p)) });
+  story = createStory({ store, pipeline, env: { MAX_STARTS_PER_CHECK: "99", EPISODE_EVERY_MIN: "0" }, fetcher: off, now: () => new Date(t) });
+  const finish = async () => { for (let i = 0; i < 4; i++) { hf.finishAll(); await pipeline.advanceAll(); } };
+  const subjects = (list) => list.map((p) => `${p.meta.subject}:${p.meta.side ? "side" : p.meta.beat}`);
+
+  // First check: only Mika's episode 1. The example cast does not post on its own by default.
+  assert.deepEqual(subjects(await story.schedule()), ["mika:origin"]);
+  await finish();
+  // 10 minutes later: nothing is due.
+  t += 10 * 60_000;
+  assert.deepEqual(subjects(await story.schedule()), []);
+  // 30 minutes after episode 1: a side image; the arc does not move.
+  t += 20 * 60_000;
+  assert.deepEqual(subjects(await story.schedule()), ["mika:side"]);
+  await finish();
+  assert.equal(store.posts[0].charId, "mika");
+  assert.ok(store.posts[0].image);
+  assert.equal(story.arcs().mika.beat, 1);
+  // An hour after episode 1: episode 2.
+  t += 30 * 60_000;
+  assert.deepEqual(subjects(await story.schedule()), ["mika:quiet"]);
+});
+
+test("schedule: originals post again only when ORIGINAL_EVERY_MIN is set", async () => {
+  const off = async () => ({ ok: false });
+  const t = Date.parse("2026-01-01T12:00:00Z");
+  const hf = fakeHiggsfield();
+  const store = { characters: new Map([["mika", { ...mika }]]), posts: [], meta: {}, save: async () => {} };
+  const pipeline = createPipeline({ env: { ...env, DAILY_SCENE_CAP: "999" }, fetcher: hf.fetcher, onChange: () => {} });
+  const story = createStory({ store, pipeline, env: { MAX_STARTS_PER_CHECK: "99", ORIGINAL_EVERY_MIN: "20", EPISODE_EVERY_MIN: "0" }, fetcher: off, now: () => new Date(t) });
+  const s = (await story.schedule()).map((p) => p.meta.subject);
+  assert.equal(s[0], "mika");
+  assert.equal(s.length, 7);
+});
+
+
+test("video is rationed: launched characters get a scene at most every 6 hours, originals never", async () => {
+  const off = async () => ({ ok: false });
+  let t = Date.parse("2026-01-01T12:00:00Z");
+  const hf = fakeHiggsfield();
+  const store = { characters: new Map([["mika", { ...mika }]]), posts: [], meta: {}, save: async () => {} };
+  let story;
+  const pipeline = createPipeline({ env: { ...env, DAILY_SCENE_CAP: "999" }, fetcher: hf.fetcher, onChange: (p) => store.posts.unshift(...story.settle(p)) });
+  story = createStory({ store, pipeline, env: { MAX_STARTS_PER_CHECK: "99", ORIGINAL_EVERY_MIN: "20", EPISODE_EVERY_MIN: "0" }, fetcher: off, now: () => new Date(t) });
+  const finish = async () => { for (let i = 0; i < 4; i++) { hf.finishAll(); await pipeline.advanceAll(); } };
+  const kinds = (list) => Object.fromEntries(list.filter((p) => !p.meta.side).map((p) => [p.meta.subject, p.kind]));
+  // Episode 1: Mika (launched) gets her anime scene; originals get manga pages instead.
+  let k = kinds(await story.schedule());
+  assert.equal(k.mika, "scene");
+  assert.ok(Object.entries(k).filter(([id]) => id !== "mika").every(([, v]) => v !== "scene"));
+  await finish();
+  // Mika's next scene-type beats inside 6 hours are drawn as pages.
+  story.arcs().mika; store.characters.get("mika").story.beat = 2; // encounter (a scene beat)
+  t += 60 * 60_000;
+  k = kinds(await story.schedule());
+  assert.equal(k.mika, "page");
+  await finish();
+  // Six hours after her last scene, she gets another one.
+  store.characters.get("mika").story.beat = 3; // flashback (a scene beat)
+  t += 5 * 60 * 60_000;
+  k = kinds(await story.schedule());
+  assert.equal(k.mika, "scene");
+});
+
+
+test("a long episode: opening frame, then Kling animates the whole day from it with Japanese lines", async () => {
+  const hf = fakeHiggsfield();
+  const p = createPipeline({ env: { ...env, EPISODE_SECONDS: "40" }, fetcher: hf.fetcher });
+  const day = ["first light, she wakes", "morning walk", "late morning, she meets Kitsune", "noon, lunch", "afternoon, trouble", "dusk, she fixes it", "night, alone on a roof"];
+  const ep = await p.create({ kind: "episode", cast: ["arashi", "kitsune"], shots: day, lines: [{ shot: 3, speaker: "kitsune", jp: "また寝坊した？", en: "Overslept again?" }] });
+  assert.equal(ep.state, "frame");
+  assert.equal(ep.seconds, 40);
+  const frame = JSON.parse(hf.calls[0].init.body);
+  assert.deepEqual(frame.image_urls, ["https://example.test/cast/arashi.jpg", "https://example.test/cast/kitsune.jpg"]);
+  assert.match(frame.prompt, /first light, she wakes/);
+  hf.finish("job1");
+  assert.equal((await p.advance(ep.id)).state, "video");
+  const call = hf.calls.find((c) => c.url.endsWith("/kling-video/v4.5-preview/image-to-video"));
+  const body = JSON.parse(call.init.body);
+  assert.equal(body.image_url, "https://cdn.test/job1.png");
+  assert.equal(body.duration, 40);
+  assert.equal(body.resolution, "1080p");
+  assert.match(body.prompt, /Shot 1 \(0s-6s\): first light/);
+  assert.match(body.prompt, /Shot 7 \(34s-40s\): night/);
+  assert.match(body.prompt, /Kitsune speaks in Japanese.*また寝坊した？/);
+  assert.match(body.prompt, /spoken aloud in Japanese/);
+  hf.finish("job2");
+  const done = await p.advance(ep.id);
+  assert.equal(done.state, "done");
+  assert.equal(done.videoUrl, "https://cdn.test/job2.mp4");
+  assert.equal(done.imageUrl, "https://cdn.test/job1.png");
+  await assert.rejects(p.create({ kind: "episode", cast: ["arashi"], shots: day.slice(0, 3) }), /6 to 9/);
+});
+
+test("schedule: a launched character gets one long episode a week, after their origin, without moving the arc", async () => {
   const off = async () => ({ ok: false });
   let t = Date.parse("2026-01-01T12:00:00Z");
   const hf = fakeHiggsfield();
@@ -469,54 +570,226 @@ test("schedule: launched get an episode every 15 min and a side image every 5; o
   story = createStory({ store, pipeline, env: { MAX_STARTS_PER_CHECK: "99" }, fetcher: off, now: () => new Date(t) });
   const finish = async () => { for (let i = 0; i < 4; i++) { hf.finishAll(); await pipeline.advanceAll(); } };
   const subjects = (list) => list.map((p) => `${p.meta.subject}:${p.meta.side ? "side" : p.meta.beat}`);
-
-  // First check: Mika's episode 1 and every original's episode 1.
-  let s = subjects(await story.schedule());
-  assert.equal(s[0], "mika:origin");
-  assert.equal(s.length, 7);
+  // The origin comes first: an episode needs a story to build on.
+  assert.deepEqual(subjects(await story.schedule()), ["mika:origin"]);
   await finish();
-  // 5 minutes later: Mika is not due an episode yet, so she gets a side image; originals wait.
-  t += 5 * 60_000;
-  assert.deepEqual(subjects(await story.schedule()), ["mika:side"]);
+  // Next check: the weekly episode is due.
+  t += 60_000;
+  const [ep] = await story.schedule();
+  assert.equal(ep.kind, "episode");
+  assert.equal(ep.meta.beat, "episode");
   await finish();
-  assert.equal(store.posts[0].charId, "mika");
-  assert.ok(store.posts[0].image);
-  assert.equal(story.arcs().mika.beat, 1); // the side post did not move the arc
-  // 15 minutes after episode 1: episode 2.
-  t += 10 * 60_000;
+  const post = store.posts[0];
+  assert.equal(post.beat, "episode");
+  assert.equal(post.episode, 1);
+  assert.ok(post.video.endsWith(".mp4"));
+  assert.equal(post.length, "0:30");
+  assert.ok(post.lines.some((l) => /[\u3040-\u30ff]/.test(l.jp)));
+  assert.equal(story.arcs().mika.beat, 1); // the arc did not move
+  assert.equal(story.arcs().mika.log.at(-1).kind, "episode");
+  // Not again for a week; the normal hourly beats carry on.
+  t += 60 * 60_000;
   assert.deepEqual(subjects(await story.schedule()), ["mika:quiet"]);
   await finish();
-  // 20 minutes after their episode 1, every original is due again.
-  t += 5 * 60_000;
-  const next = subjects(await story.schedule());
-  assert.equal(next.filter((x) => !x.startsWith("mika")).length, 6);
+  t += 6 * 24 * 60 * 60_000; // six days and an hour since the episode: still not due
+  assert.deepEqual(subjects(await story.schedule()), ["mika:encounter"]);
+  await finish();
+  t += 24 * 60 * 60_000; // past the week
+  assert.deepEqual(subjects(await story.schedule()), ["mika:episode"]);
 });
 
+test("stats: spend counts only finished paid steps, by model and resolution; fees survive a payout", async () => {
+  const { createStats, pieceCost, rates } = await import("./stats.mjs");
+  const r = rates({});
+  // A Happy Wan scene with a manga page and a 10s 1080p video; a failed still; a 30s Kling episode with its frame.
+  assert.equal(pieceCost({ kind: "scene", state: "done", mangaUrl: "m", videoUrl: "v", seconds: 10 }, r).usd.toFixed(2), (0.08 + 2).toFixed(2));
+  assert.equal(pieceCost({ kind: "still", state: "failed", seconds: 10 }, r).usd, 0);
+  assert.equal(pieceCost({ kind: "episode", state: "done", imageUrl: "f", videoUrl: "v", seconds: 30 }, r).usd.toFixed(2), (0.08 + 0.197 * 30).toFixed(2));
+  assert.equal(rates({ COST_IMAGE_USD: "0.02" }).image, 0.02);
 
-test("video is rationed: launched characters get a scene at most every 3 hours, originals never", async () => {
+  // Fees: vault 0.5 SOL, then paid out to 0.1 SOL → earned 0.5, unclaimed 0.1.
+  let vaultLamports = 500_000_000;
+  const conn = {
+    getAccountInfo: async () => ({ lamports: vaultLamports + 1_000_000, data: { length: 0 } }),
+    getMinimumBalanceForRentExemption: async () => 1_000_000,
+    getBalance: async () => 2_000_000_000,
+  };
+  const store = { meta: {}, posts: [], previews: new Map(), save: async () => {} };
+  const pipeline = { list: () => [{ kind: "scene", state: "done", mangaUrl: "m", videoUrl: "v", seconds: 10, createdAt: "2026-12-19T10:00:00Z", meta: { subject: "kura" } }], settings: { resolution: "1080p", episodeResolution: "1080p" } };
+  const chars = () => [{ id: "kura", name: "Kurayami", ticker: "KURA", mint: "ACm8TNVBQ9E3hSExrjw6k8ncffkKgpDNYmVnZgHg3kBR" }];
+  const coins = { get: async () => ({ marketCapUsd: 2400, holders: 10, solUsd: 60 }) };
+  let t = 0;
+  const s = createStats({ store, pipeline, characters: chars, conn, coins, env: { TREASURY_WALLET: "FxtU3BwFyRC6qGtTd1nvfdBbUjJ94rDkT2iP25A3R6es" }, now: () => t });
+  let out = await s.get();
+  assert.equal(out.totals.videos, 1);
+  assert.equal(out.totals.images, 1);
+  assert.equal(out.fees.treasurySol, 2);
+  assert.equal(out.coins[0].unclaimedSol, 0.5);
+  assert.equal(out.coins[0].spendUsd.toFixed(2), "2.08");
+  vaultLamports = 100_000_000;
+  t += 120_000;
+  out = await s.get();
+  assert.equal(out.coins[0].paidSol, 0.4);
+  assert.equal(out.coins[0].earnedSol, 0.5);
+  assert.equal(out.fees.earnedUsd, 30);
+});
+
+test("side posts rotate moods, cameras and partners; partner posts feature and bond", async () => {
   const off = async () => ({ ok: false });
+  let t = Date.parse("2026-01-01T12:00:00Z");
+  const hf = fakeHiggsfield();
+  const store = { characters: new Map([["mika", { ...mika, story: { beat: 1, traits: [], forms: [], bonds: { oni: 2 }, log: [], at: "2026-01-01T11:00:00Z" } }]]), posts: [], meta: {}, save: async () => {} };
+  let story;
+  const pipeline = createPipeline({ env: { ...env, DAILY_SCENE_CAP: "999" }, fetcher: hf.fetcher, onChange: (p) => store.posts.unshift(...story.settle(p)) });
+  story = createStory({ store, pipeline, env: {}, fetcher: off, now: () => new Date(t) });
+  const c = story.roster().find((x) => x.id === "mika");
+  const moods = [];
+  for (let i = 0; i < 3; i++) {
+    const piece = await story.moment(c);
+    moods.push(piece.meta.mood);
+    for (let k = 0; k < 4; k++) { hf.finishAll(); await pipeline.advanceAll(); }
+    t += 60_000;
+  }
+  assert.deepEqual(moods, ["fight", "bond", "training"]);
+  const bond = store.posts.find((p) => p.charId === "mika" && p.feat.length);
+  assert.deepEqual(bond.feat, ["oni"]);
+  assert.equal(c.story.bonds.oni, 3);
+});
+
+test("later seasons cut back to earlier ones and bring old opponents back", async () => {
+  const briefs = [];
+  const writer = async (_url, init) => {
+    const body = JSON.parse(init.body);
+    const brief = JSON.parse(body.messages[0].content);
+    briefs.push(brief);
+    const shots = Array.from({ length: brief.beat === "showdown" ? 2 : brief.beat === "setback" ? 3 : brief.beat === "flashback" ? 1 : 4 }, (_, i) => `shot ${i + 1} of the scene`);
+    const foe = ["setback", "showdown"].includes(brief.beat) ? { name: "Gravel King", look: "a hulking stone guardian with moss shoulders" } : undefined;
+    return { ok: true, json: async () => ({ content: [{ type: "text", text: JSON.stringify({ setting: "a ridge at dusk", shots, sound: "wind", caption: "it happened", summary: `${brief.beat} happened`, foe }) }] }) };
+  };
   let t = Date.parse("2026-01-01T12:00:00Z");
   const hf = fakeHiggsfield();
   const store = { characters: new Map([["mika", { ...mika }]]), posts: [], meta: {}, save: async () => {} };
   let story;
   const pipeline = createPipeline({ env: { ...env, DAILY_SCENE_CAP: "999" }, fetcher: hf.fetcher, onChange: (p) => store.posts.unshift(...story.settle(p)) });
-  story = createStory({ store, pipeline, env: { MAX_STARTS_PER_CHECK: "99" }, fetcher: off, now: () => new Date(t) });
-  const finish = async () => { for (let i = 0; i < 4; i++) { hf.finishAll(); await pipeline.advanceAll(); } };
-  const kinds = (list) => Object.fromEntries(list.filter((p) => !p.meta.side).map((p) => [p.meta.subject, p.kind]));
-  // Episode 1: Mika (launched) gets her anime scene; originals get manga pages instead.
-  let k = kinds(await story.schedule());
-  assert.equal(k.mika, "scene");
-  assert.ok(Object.entries(k).filter(([id]) => id !== "mika").every(([, v]) => v !== "scene"));
-  await finish();
-  // Mika's next scene-type beats inside 3 hours are drawn as pages.
-  story.arcs().mika; store.characters.get("mika").story.beat = 2; // encounter (a scene beat)
-  t += 15 * 60_000;
-  k = kinds(await story.schedule());
-  assert.equal(k.mika, "page");
-  await finish();
-  // Three hours after her last scene, she gets another one.
-  store.characters.get("mika").story.beat = 3; // flashback (a scene beat)
-  t += 3 * 60 * 60_000;
-  k = kinds(await story.schedule());
-  assert.equal(k.mika, "scene");
+  story = createStory({ store, pipeline, env: { ANTHROPIC_API_KEY: "k", VIDEO_EVERY_MIN: "0" }, fetcher: writer, now: () => new Date(t) });
+  // Two full seasons plus the start of the third.
+  for (let i = 0; i < 20; i++) {
+    await story.tick("mika");
+    for (let k = 0; k < 4; k++) { hf.finishAll(); await pipeline.advanceAll(); }
+    t += 60_000;
+  }
+  const s1setback = briefs.find((b) => b.beat === "setback");
+  assert.match(s1setback.continuity.instruction, /Introduce/);
+  const s2 = briefs.filter((b) => b.continuity?.season === 2);
+  assert.match(s2.find((b) => b.beat === "origin").continuity.instruction, /Season 2 begins/);
+  assert.match(s2.find((b) => b.beat === "flashback").continuity.instruction, /Cut back to this moment from an earlier season/);
+  assert.match(s2.find((b) => b.beat === "setback").continuity.instruction, /Gravel King returns from season 1/);
+  assert.match(s2.find((b) => b.beat === "showdown").continuity.instruction, /rematch with Gravel King/);
+  const arc = story.arcs().mika;
+  assert.equal(arc.season, 3);
+  assert.deepEqual(arc.rivals, [{ name: "Gravel King", season: 1, beaten: true }]);
+});
+
+test("each character keeps a story bible and later seasons reshuffle the beats", async () => {
+  const briefs = [];
+  const writer = async (_url, init) => {
+    const brief = JSON.parse(JSON.parse(init.body).messages[0].content);
+    briefs.push(brief);
+    const n = { showdown: 2, setback: 3, flashback: 1, quiet: 1, change: 1, encounter: 3, training: 4, origin: 4 }[brief.beat] ?? 1;
+    const bible = brief.character.bible ? undefined : { want: "to find her lost sister", wound: "left her behind once", flaw: "never asks for help", theme: "trust", fighting_style: "glass shards", speech: "short and dry" };
+    return { ok: true, json: async () => ({ content: [{ type: "text", text: JSON.stringify({ shots: Array.from({ length: n }, (_, i) => `shot ${i}`), caption: "a caption", summary: `${brief.beat} happened`, bible }) }] }) };
+  };
+  const hf = fakeHiggsfield();
+  const store = { characters: new Map([["mika", { ...mika }]]), posts: [], meta: {}, save: async () => {} };
+  let story;
+  const pipeline = createPipeline({ env: { ...env, DAILY_SCENE_CAP: "999" }, fetcher: hf.fetcher, onChange: (p) => store.posts.unshift(...story.settle(p)) });
+  story = createStory({ store, pipeline, env: { ANTHROPIC_API_KEY: "k", VIDEO_EVERY_MIN: "0" }, fetcher: writer, now: () => new Date() });
+  for (let i = 0; i < 16; i++) {
+    await story.tick("mika");
+    for (let k = 0; k < 4; k++) { hf.finishAll(); await pipeline.advanceAll(); }
+  }
+  // The bible invented on the first beat is handed to every later one.
+  assert.equal(briefs[0].character.bible, undefined);
+  assert.equal(briefs.at(-1).character.bible.want, "to find her lost sister");
+  // Season one is the classic order; season two starts with the origin, ends with the showdown, and is its own order.
+  const s1 = briefs.slice(0, 8).map((b) => b.beat), s2 = briefs.slice(8, 16).map((b) => b.beat);
+  assert.deepEqual(s1, ORDERS[0]);
+  assert.equal(s2[0], "origin");
+  assert.equal(s2[7], "showdown");
+  assert.deepEqual([...s2].sort(), [...ORDERS[0]].sort());
+  assert.deepEqual(story.arcs().mika.order, ORDERS[ORDERS.findIndex((o) => o.join() === story.arcs().mika.order.join())]);
+});
+
+test("vanity: the suffix test agrees with base58, the pool hands out matching keys and takes unsent ones back", async () => {
+  const { suffixVariants, suffixTest, grindOne, createVanity } = await import("./vanity.mjs");
+  const bs58 = (await import("bs58")).default;
+  // Agreement with a real base58 encode on random keys, for an exact and a loose suffix.
+  for (const [suf, loose] of [["ab", false], ["mo", true]]) {
+    const vs = suffixVariants(suf, loose), test = suffixTest(vs);
+    for (let i = 0; i < 3000; i++) {
+      const pk = Keypair.generate().publicKey;
+      assert.equal(test(pk.toBytes()), vs.some((v) => pk.toBase58().endsWith(v)));
+    }
+  }
+  assert.deepEqual(suffixVariants("mo", true).sort(), ["Mo", "mo"]); // base58 has no capital O
+  assert.throws(() => suffixVariants("0x"), /base58/);
+  // A short suffix grinds quickly here; the pool serves it, falls back when empty, and reclaims.
+  const kp = grindOne(suffixTest(suffixVariants("Z")));
+  assert.ok(kp.publicKey.toBase58().endsWith("Z"));
+  const store = { meta: {}, save: async () => {} };
+  const v = createVanity({ store, env: { VANITY_SUFFIX: "Z", VANITY_KEYS: bs58.encode(kp.secretKey) }, spawn: false, log: {} });
+  const a = v.take();
+  assert.equal(a.vanity, true);
+  assert.equal(a.kp.publicKey.toBase58(), kp.publicKey.toBase58());
+  assert.equal(v.take().vanity, false); // empty pool: a plain key, never a wait
+  v.hold("L1", a.kp);
+  v.release("L1");
+  assert.equal(v.take().kp.publicKey.toBase58(), kp.publicKey.toBase58());
+});
+
+test("launches mint at a vanity address, and an unsent launch gives its address back", async () => {
+  const { suffixTest, suffixVariants, grindOne, createVanity } = await import("./vanity.mjs");
+  const { reclaimVanity } = await import("./launch.mjs");
+  const bs58 = (await import("bs58")).default;
+  const kp = grindOne(suffixTest(suffixVariants("Yu")));
+  const store = memStore();
+  store.meta = {};
+  const vanity = createVanity({ store, env: { VANITY_SUFFIX: "Yu", VANITY_KEYS: bs58.encode(kp.secretKey) }, spawn: false, log: {} });
+  let t = Date.parse("2026-01-01T00:00:00Z");
+  const now = () => new Date(t);
+  const out = await prepareLaunch({ store, cfg, chain: fakeChain(), input: { ...draft, owner: key().toBase58() }, vanity, now });
+  assert.ok(out.mint.endsWith("Yu"));
+  assert.equal(out.mint, kp.publicKey.toBase58());
+  // Never sent: after the window, with no coin on chain, the address goes back to the pool.
+  t += 11 * 60_000;
+  assert.equal(await reclaimVanity({ store, chain: fakeChain(), vanity, now }), 1);
+  assert.equal(store.launches.get(out.launchId).state, "expired");
+  assert.equal(vanity.status().ready, 1);
+});
+
+test("spend ledger: every paid call is written down, refunds only on a reported failure, Claude by tokens", async () => {
+  const { createLedger } = await import("./spend.mjs");
+  const store = { meta: {} };
+  const L = createLedger({ store, env: { COST_IMAGE_USD: "0.1", STORY_USD_PER_MTOK_IN: "3", STORY_USD_PER_MTOK_OUT: "15" } });
+  L.charge("a", { image: true });
+  L.charge("a", { image: true }); // the same job twice is billed once
+  L.charge("b", { model: "wan", resolution: "1080p", seconds: 10 });
+  L.charge("c", { model: "kling", resolution: "1080p", seconds: 30 });
+  assert.equal(L.data().hfUsd, Math.round((0.1 + 2 + 5.91) * 1e4) / 1e4);
+  L.refund("b");
+  assert.equal(L.data().hfUsd, Math.round((0.1 + 5.91) * 1e4) / 1e4);
+  L.llm({ input_tokens: 1_000_000, output_tokens: 100_000 });
+  assert.equal(L.data().llmUsd, 4.5);
+  assert.equal(L.data().llmCalls, 1);
+});
+
+test("pipeline charges each step to the ledger and refunds a failed one", async () => {
+  const { createLedger } = await import("./spend.mjs");
+  const store = { meta: {} };
+  const ledger = createLedger({ store, env: { COST_IMAGE_USD: "0.1" } });
+  const hf = fakeHiggsfield();
+  const pipeline = createPipeline({ env, fetcher: hf.fetcher, ledger });
+  await pipeline.create({ kind: "still", cast: ["arashi"], shots: ["a still of the captain at the helm"] });
+  assert.equal(store.meta.spend.images, 1);
+  assert.ok(store.meta.spend.hfUsd > 0);
 });

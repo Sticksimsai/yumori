@@ -17,20 +17,31 @@ import { timingSafeEqual } from "node:crypto";
 import { checkKey, HiggsfieldError } from "./higgsfield.mjs";
 import { createPfp } from "./pfp.mjs";
 import { createCoinStats } from "./coin.mjs";
+import { createStats } from "./stats.mjs";
 
 let hfKey = { ok: null, reason: "not_checked" };
 import { CAST, createPipeline } from "./pipeline.mjs";
-import { chainReader, confirmLaunch, LaunchError, loadLaunchConfig, prepareLaunch, PRESET, tokenMetadata } from "./launch.mjs";
+import { chainReader, confirmLaunch, LaunchError, loadLaunchConfig, prepareLaunch, PRESET, reclaimVanity, tokenMetadata } from "./launch.mjs";
+import { createVanity } from "./vanity.mjs";
+import { createLedger } from "./spend.mjs";
 import { createStory } from "./story.mjs";
 import { createPreviews } from "./preview.mjs";
 import { createStore } from "./store.mjs";
 import { createStudio, createStudioStore, StudioError, streamFile } from "./studio.mjs";
+import { loadEpisodes, withEpisodes } from "./episodes.mjs";
 
 const env = process.env;
 const store = await createStore(env);
 // LAUNCH_DISABLED=1 turns launches off (used by the private studio preview).
 const launch = env.LAUNCH_DISABLED === "1" ? { missing: ["LAUNCH_DISABLED"] } : loadLaunchConfig(env);
 const chain = launch.config ? chainReader(launch.config) : null;
+// Vanity mint addresses for launches: a background thread keeps a few ready.
+const vanity = launch.config ? createVanity({ store, env }) : null;
+if (vanity) {
+  vanity.start();
+  console.log(JSON.stringify({ event: "vanity_ready", ...vanity.status() }));
+  setInterval(() => reclaimVanity({ store, chain, vanity }).catch((e) => console.warn("vanity_reclaim_failed", e?.message)), 5 * 60_000).unref();
+}
 
 const publish = (posts) => {
   store.posts.unshift(...posts);
@@ -51,9 +62,11 @@ async function onSceneChange(scene) {
   }
   await store.save();
 }
-const pipeline = createPipeline({ env, scenes: store.scenes, onChange: onSceneChange });
-const story = createStory({ store, pipeline, env });
-const previews = createPreviews({ env, previews: store.previews, onChange: () => store.save() });
+// Every paid call (Higgsfield jobs, Claude writer calls) is written to the spend ledger as it is made.
+const ledger = createLedger({ store, env });
+const pipeline = createPipeline({ env, scenes: store.scenes, onChange: onSceneChange, ledger });
+const story = createStory({ store, pipeline, env, ledger });
+const previews = createPreviews({ env, previews: store.previews, onChange: () => store.save(), ledger });
 const site = pipeline.settings.site;
 const apiOrigin = (process.env.PUBLIC_API_URL || "").replace(/\/$/, "");
 const pfp = createPfp();
@@ -72,6 +85,7 @@ function studioCast() {
 }
 const studio = createStudio({ env, db: studioDb, chain: studioChain, ffmpeg: ffmpegPath, castLookup: (id) => studioCast().find((c) => c.id === id) });
 const bearer = (req) => (req.headers.authorization || "").replace(/^Bearer /, "");
+const stats = createStats({ store, pipeline, characters: () => [...store.characters.values()], rpcUrl: launch.config?.rpcUrl, coins, env, ledger });
 const visitor = (req) => String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").split(",")[0].trim();
 // ALLOWED_ORIGIN may list several origins, comma separated (the custom domain and the onrender one).
 const origins = (env.ALLOWED_ORIGIN || site).split(",").map((o) => o.trim().replace(/\/$/, "")).filter(Boolean);
@@ -82,18 +96,20 @@ const castEntry = (id) => {
   const c = store.characters.get(id);
   return c ? { id: c.id, name: c.name, look: c.look, keyArtUrl: c.keyArtUrl, world: c.world, direction: c.direction } : id;
 };
+const episodes = loadEpisodes();
+
 function state() {
   return {
     config: {
       launch: launch.config
-        ? { live: true, quote: "SOL", treasury: launch.config.treasury, treasurySharePct: PRESET.treasuryShareBps / 100, maxDevBuySol: PRESET.maxDevBuySol }
+        ? { live: true, quote: "SOL", treasury: launch.config.treasury, treasurySharePct: PRESET.treasuryShareBps / 100, maxDevBuySol: PRESET.maxDevBuySol, vanity: vanity?.enabled ? vanity.suffix : undefined }
         : { live: false, missing: launch.missing },
       scenes: pipeline.configured,
       durable: store.durable,
     },
     characters: [...store.characters.values()].map(({ id, name, kanji, tint, ticker, world, bio, mint, keyArtUrl, launchedAt }) => ({ id, name, kanji, tint, ticker, world, bio, mint, keyArtUrl, avatarUrl: keyArtUrl && apiOrigin ? `${apiOrigin}/pfp/${id}.png` : undefined, launchedAt })),
     arcs: story.arcs(),
-    posts: store.posts,
+    posts: withEpisodes(store.posts, episodes),
   };
 }
 
@@ -168,6 +184,15 @@ createServer(async (req, res) => {
         const p = await previews.get(draft[1]);
         return p ? send(res, 200, p) : send(res, 404, { error: "not_found" });
       }
+      // Public dashboard numbers: content made, estimated API spend, fees earned by the coins.
+      if (path === "/v1/stats") {
+        try {
+          return send(res, 200, await stats.get(), { "cache-control": "public, max-age=60" });
+        } catch (e) {
+          console.error("stats_failed", e instanceof Error ? e.message : e);
+          return send(res, 502, { error: "stats_unavailable" });
+        }
+      }
       // Live coin numbers for a launched character: market cap in USD and holders (cached a minute).
       const coin = path.match(/^\/v1\/coin\/([a-z0-9]{1,24})$/);
       if (coin) {
@@ -234,10 +259,10 @@ createServer(async (req, res) => {
             keyArt = previews.pick(String(body.previewId), body.direction);
             if (!keyArt) return send(res, 400, { error: "preview_not_ready", detail: "pick one of the finished styles first" });
           }
-          return send(res, 200, await prepareLaunch({ store, cfg: launch.config, chain, input: body, keyArt, reserved: Object.keys(CAST) }));
+          return send(res, 200, await prepareLaunch({ store, cfg: launch.config, chain, input: body, keyArt, reserved: Object.keys(CAST), vanity }));
         }
         if (typeof body.launchId !== "string") return send(res, 400, { error: "launch_id_required" });
-        const out = await confirmLaunch({ store, cfg: launch.config, chain, launchId: body.launchId });
+        const out = await confirmLaunch({ store, cfg: launch.config, chain, launchId: body.launchId, vanity });
         // The opening scene is ordered once, when the coin first goes live, and only inside the daily cap.
         if (out.character && pipeline.configured) {
           await story.begin(out.character.id).catch((e) => console.error("opening_scene_failed", out.id, e instanceof Error ? e.message : e));

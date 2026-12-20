@@ -25,12 +25,31 @@ export function createCoinStats({ rpcUrl, conn = rpcUrl ? new Connection(rpcUrl,
     return r.json();
   }
 
+  /** SOL in USD when Jupiter does not answer: Coinbase, then Kraken, then CoinGecko. Cached with the stats. */
+  let solCache = null;
+  async function solFallback() {
+    if (solCache && now() - solCache.at < ttlMs) return solCache.v;
+    const sources = [
+      ["https://api.coinbase.com/v2/prices/SOL-USD/spot", (j) => j?.data?.amount],
+      ["https://api.kraken.com/0/public/Ticker?pair=SOLUSD", (j) => Object.values(j?.result ?? {})[0]?.c?.[0]],
+      ["https://api.coingecko.com/api/v3/simple/price?ids=solana&vs_currencies=usd", (j) => j?.solana?.usd],
+    ];
+    for (const [url, pick] of sources) {
+      const v = await fetcher(url, { headers: { accept: "application/json", "user-agent": "yumori/1.0" }, signal: AbortSignal.timeout(6_000) })
+        .then((r) => (r.ok ? r.json() : null)).then((j) => Number(pick(j)) || null).catch(() => null);
+      if (v) return (solCache = { at: now(), v }).v;
+    }
+    console.error("sol_price_unavailable");
+    return null;
+  }
+
   async function curvePriceSol(mint) {
     const info = await conn.getAccountInfo(pump.bondingCurvePda(new PublicKey(mint)));
     if (!info) return null;
     const c = pump.PUMP_SDK.decodeBondingCurve(info);
     if (c.complete) return { complete: true };
-    const sol = Number(c.virtualSolReserves.toString()) / 1e9;
+    // Newer Pump curves name the SOL side "quote" reserves; older ones "sol".
+    const sol = Number((c.virtualQuoteReserves ?? c.virtualSolReserves).toString()) / 1e9;
     const tokens = Number(c.virtualTokenReserves.toString()) / 1e6;
     return { complete: false, priceSol: tokens > 0 ? sol / tokens : 0, supply: Number(c.tokenTotalSupply.toString()) / 1e6 };
   }
@@ -68,7 +87,7 @@ export function createCoinStats({ rpcUrl, conn = rpcUrl ? new Connection(rpcUrl,
       jupiterPrices([SOL, mint]).catch(() => ({})),
       conn ? holders(mint).catch(() => null) : null,
     ]);
-    const solUsd = Number(prices?.[SOL]?.usdPrice) || null;
+    const solUsd = Number(prices?.[SOL]?.usdPrice) || await solFallback();
     const supply = curve?.supply ?? 1_000_000_000;
     let priceUsd = null;
     if (curve && !curve.complete && solUsd) priceUsd = curve.priceSol * solUsd;
@@ -80,6 +99,7 @@ export function createCoinStats({ rpcUrl, conn = rpcUrl ? new Connection(rpcUrl,
       holders: h?.count ?? null,
       holdersCapped: h?.capped || undefined,
       graduated: curve?.complete ?? null,
+      solUsd,
       updatedAt: new Date(now()).toISOString(),
     };
   }

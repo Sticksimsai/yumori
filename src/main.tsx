@@ -9,6 +9,7 @@ import Character from "./routes/Character";
 import Launch from "./routes/Launch";
 import Docs from "./routes/Docs";
 import Studio from "./routes/StudioEditor";
+import Stats from "./routes/Stats";
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -30,6 +31,7 @@ function App() {
       <Route path="/launch" element={<Launch />} />
       <Route path="/docs" element={<Docs />} />
       <Route path="/studio" element={<Studio />} />
+      <Route path="/stats" element={<Stats />} />
       <Route path="*" element={<Home />} />
     </Routes>
   );

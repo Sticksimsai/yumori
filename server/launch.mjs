@@ -146,7 +146,7 @@ function slug(name, taken) {
  * Step 1. Build the transactions for the creator's wallet to sign.
  * With `launchId`, resume a launch whose coin exists but whose fee route was never sent.
  */
-export async function prepareLaunch({ store, cfg, chain, input, keyArt, reserved = [], now = () => new Date() }) {
+export async function prepareLaunch({ store, cfg, chain, input, keyArt, reserved = [], vanity, now = () => new Date() }) {
   if (!BASE58.test(input?.owner ?? "")) throw new LaunchError("wallet_required", 400);
   const owner = new PublicKey(input.owner);
   const treasury = new PublicKey(cfg.treasury);
@@ -176,7 +176,8 @@ export async function prepareLaunch({ store, cfg, chain, input, keyArt, reserved
   const taken = (id) => reserved.includes(id) || store.characters.has(id) || [...store.launches.values()].some((l) => l.state === "pending" && l.character.id === id);
   // Short id: it ends up inside the token URI, and the create + dev buy must fit in one transaction.
   const id = randomBytes(8).toString("base64url");
-  const mintKp = Keypair.generate();
+  // A vanity mint (ending in the site's suffix) when one is ready, else a plain one.
+  const mintKp = vanity ? vanity.take().kp : Keypair.generate();
   character.id = slug(character.name, taken);
   character.tint = TINTS[store.characters.size % TINTS.length];
   // The coin's website is fixed here, at creation: always this character's own page, never a link from the request.
@@ -200,16 +201,17 @@ export async function prepareLaunch({ store, cfg, chain, input, keyArt, reserved
   // Never hand out a create that would fail on chain.
   const err = await chain.simulate(create);
   if (err) throw new LaunchError("launch_simulation_failed", 409, err);
-  create.sign([mintKp]); // the mint's secret is used once here and never stored
+  create.sign([mintKp]); // the mint's secret signs this create and nothing else
 
   const route = v0(owner, blockhash, [...budget(300_000), ...(await routeFeesIxs(owner, mintKp.publicKey, treasury))]);
   store.launches.set(id, { id, owner: input.owner, mint: mintKp.publicKey.toBase58(), state: "pending", character, devBuyLamports: devBuy.toString(), createdAt: now().toISOString() });
+  vanity?.hold(id, mintKp);
   await store.save();
   return { launchId: id, mint: mintKp.publicKey.toBase58(), steps: ["create", "route"], transactions: [b64(create), b64(route)] };
 }
 
 /** Step 2. Read the coin back from the chain; only an exact match to the preset makes the character live. */
-export async function confirmLaunch({ store, cfg, chain, launchId, now = () => new Date() }) {
+export async function confirmLaunch({ store, cfg, chain, launchId, vanity, now = () => new Date() }) {
   const l = store.launches.get(launchId);
   if (!l) throw new LaunchError("launch_not_found", 404);
   if (l.state === "live") return { launched: true, id: l.character.id, mint: l.mint };
@@ -220,6 +222,7 @@ export async function confirmLaunch({ store, cfg, chain, launchId, now = () => n
     curve, sharing, mint, treasury: cfg.treasury,
     editable: sharing ? pump.isSharingConfigEditable({ sharingConfig: sharing }) : true,
   });
+  if (curve) vanity?.settle(l.id); // the coin exists, so its mint key is spent
   if (!check.ok) return { launched: false, mint: l.mint, stage: check.stage, problems: check.problems };
   l.state = "live";
   const character = { ...l.character, mint: l.mint, owner: l.owner, launchId: l.id, launchedAt: now().toISOString() };
@@ -246,4 +249,24 @@ export function tokenMetadata(store, launchId, site, api) {
     showName: true,
     createdOn: site,
   };
+}
+
+/**
+ * Give back vanity keys from launches that were prepared but never sent. A create transaction's blockhash
+ * expires within a couple of minutes, so after `after` ms with no coin on chain it can never land.
+ */
+export async function reclaimVanity({ store, chain, vanity, after = 10 * 60_000, now = () => new Date() }) {
+  let freed = 0;
+  for (const id of vanity.held()) {
+    const l = store.launches.get(id);
+    if (!l) { vanity.settle(id); continue; }
+    if (l.state === "live") { vanity.settle(id); continue; }
+    if (now().getTime() - Date.parse(l.createdAt) < after) continue;
+    if (await chain.curve(new PublicKey(l.mint))) { vanity.settle(id); continue; }
+    vanity.release(id);
+    l.state = "expired";
+    freed++;
+  }
+  if (freed) await store.save();
+  return freed;
 }

@@ -11,7 +11,7 @@ export const STYLES = ["painted", "adventure", "night"];
 const clean = (v, max) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
 const waiting = (s) => s === "queued" || s === "in_progress";
 
-export function createPreviews({ env = process.env, fetcher = fetch, now = () => new Date(), previews = new Map(), onChange = () => {} } = {}) {
+export function createPreviews({ env = process.env, fetcher = fetch, now = () => new Date(), previews = new Map(), onChange = () => {}, ledger = null } = {}) {
   const imageModel = env.HF_IMAGE_MODEL || "marketing-studio/image";
   const dailyCap = Math.max(0, Number(env.DAILY_PREVIEW_CAP ?? 40));
   const hourlyPerVisitor = Math.max(1, Number(env.PREVIEWS_PER_HOUR ?? 3));
@@ -42,7 +42,8 @@ export function createPreviews({ env = process.env, fetcher = fetch, now = () =>
     const preview = { id, look: text, world: clean(world, 40), visitor, createdAt: t.toISOString(), options: [] };
     // All three styles are submitted at once, so the round takes as long as the slowest image, not the sum.
     const sent = await Promise.allSettled(STYLES.map((style) =>
-      submit(imageModel, { prompt: keyArtPrompt(person, preview.world, style), quality: "high", resolution: previewRes, aspect_ratio: "16:9", enhance_prompt: false, moderation: "auto" }, `${id}-${style}`, opts)));
+      submit(imageModel, { prompt: keyArtPrompt(person, preview.world, style), quality: "high", resolution: previewRes, aspect_ratio: "16:9", enhance_prompt: false, moderation: "auto" }, `${id}-${style}`, opts)
+        .then((job) => (ledger?.charge(job, { image: true }), job))));
     sent.forEach((r, i) => {
       if (r.status === "rejected" && r.reason instanceof HiggsfieldError && r.reason.code === "not_configured") throw r.reason;
       preview.options.push(r.status === "fulfilled" ? { style: STYLES[i], state: "pending", job: r.value } : { style: STYLES[i], state: "failed" });
@@ -66,6 +67,7 @@ export function createPreviews({ env = process.env, fetcher = fetch, now = () =>
       if (!r || waiting(r.status)) return;
       if (r.status === "completed" && r.url) Object.assign(o, { state: "done", url: r.url });
       else o.state = "failed";
+      if (r.status === "failed" || r.status === "canceled") ledger?.refund(o.job);
       changed = true;
     });
     if (changed) await onChange();

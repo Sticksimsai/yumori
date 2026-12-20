@@ -1,11 +1,10 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, beatOf, media } from "../lib/data";
-import { short } from "../lib/wallet";
 import { useRemote } from "../lib/remote";
 import { Avatar, Head, RailCard, Sample, Shell, Tick, Tile } from "../components/ui";
 import { ArcCard, PostCard, Scene, Still } from "../components/media";
-import { TokenPanel } from "../components/token";
+import { Ca, TokenPanel } from "../components/token";
 
 export default function Character() {
   const { id = "" } = useParams();
@@ -51,7 +50,7 @@ export default function Character() {
         <RailCard title={`$${c.ticker}`} right={<span className="num lime" style={{ fontSize: 11, fontWeight: 400 }}>LIVE</span>}>
           <p>A SOL coin on Pump.fun. All of its creator fees go to the Yumori treasury and pay for {c.name}'s next scenes.</p>
           <a className="btn" href={`https://pump.fun/coin/${c.mint}`} target="_blank" rel="noopener noreferrer">Trade ${c.ticker} on Pump.fun</a>
-          <p className="num" style={{ fontSize: 11 }}>CA {short(c.mint)}</p>
+          <p className="num" style={{ fontSize: 11 }}>CA <Ca mint={c.mint} /></p>
         </RailCard>
       ) : (
         <RailCard title="Yumori Original" right={<Sample />}>
@@ -88,7 +87,7 @@ export default function Character() {
       </div>
       {tab === "episodes" && latest && (
         <div style={{ padding: 16, borderBottom: "1px solid var(--bd)" }}>
-          <Scene c={c} mediaId={latest.media} tl={`LATEST${beatOf(latest.beat) ? ` · ${beatOf(latest.beat)!.jp} ${beatOf(latest.beat)!.en}` : ""}`} br={`${latest.length ?? "0:10"} · audio`} />
+          <Scene c={c} mediaId={latest.media} lines={latest.lines} shots={latest.shots} tl={`LATEST${beatOf(latest.beat) ? ` · ${beatOf(latest.beat)!.jp} ${beatOf(latest.beat)!.en}` : ""}`} br={`${latest.length ?? "0:10"} · audio`} />
         </div>
       )}
       {tab === "episodes" && log.length === 0 && (
