@@ -10,7 +10,7 @@ import "../studio-editor.css";
 import { DEFAULT_SHOT, priceOf, SCENE_PRESETS, presetPrompt, studioApi, type Line, type Me, type Opt, type Scene, type ScenePreset, type Shot, type ShotSettings, type StudioConfig } from "../lib/studio";
 import { short, useWallet } from "../lib/wallet";
 import { WalletModal } from "../components/wallet-modal";
-import { AngleIcon, CatTabs, Funds, MoveIcon, Seg, fmt, label, presetImg, useTick } from "./Studio";
+import { AngleIcon, Funds, MoveIcon, Seg, fmt, label, presetImg, useTick } from "./Studio";
 
 type Ref = { key: string; src: string; value?: string; pending?: string; name: string };
 type Clip = { key: string; s: ShotSettings; preset?: string; refs: Ref[]; transition: string; shotId?: string };
@@ -25,6 +25,7 @@ const uid = () => Math.random().toString(36).slice(2, 10);
 const newClip = (over: Partial<ShotSettings> = {}): Clip => ({ key: uid(), s: { ...DEFAULT_SHOT, framing: "auto", narrator: null, refs: [], ...over }, refs: [], transition: "cut" });
 const tc = (sec: number) => `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(Math.floor(sec % 60)).padStart(2, "0")}.${String(Math.floor((sec % 1) * 10))}`;
 const DRAG = "application/x-yumori";
+const TOUR = "yumori.studio.tour.v1";
 const setDrag = (e: DragEvent, d: Drag) => { e.dataTransfer.setData(DRAG, JSON.stringify(d)); e.dataTransfer.effectAllowed = "copyMove"; };
 const getDrag = (e: DragEvent): Drag | null => { try { return JSON.parse(e.dataTransfer.getData(DRAG)); } catch { return null; } };
 
@@ -75,7 +76,7 @@ export default function StudioEditor() {
   const [panel, setPanel] = useState<Panel | null>("presets");
   const [railOpen, setRailOpen] = useState(false);
   const [pinned, setPinned] = useState(false);
-  const [pcat, setPcat] = useState<"All" | "Action" | "Camera" | "Drama" | "Atmosphere">("All");
+  const [tour, setTour] = useState<number | null>(() => { try { return localStorage.getItem(TOUR) ? null : -1; } catch { return null; } });
   const [lookTab, setLookTab] = useState("weather");
   const [zoom, setZoom] = useState(28); // pixels per second
   const [playing, setPlaying] = useState(false);
@@ -147,6 +148,15 @@ export default function StudioEditor() {
   const duplicate = (key: string) => { const c = clips.find((x) => x.key === key); if (c) addClip(key, { ...c, key: uid(), shotId: undefined, refs: [...c.refs] }); };
   const move = (key: string, to: number) => setProject((p) => { const a = [...p.clips]; const i = a.findIndex((x) => x.key === key); const [c] = a.splice(i, 1); a.splice(Math.max(0, Math.min(a.length, to > i ? to - 1 : to)), 0, c); return { ...p, clips: a }; });
   const addRef = (key: string, r: Omit<Ref, "key">) => patch(key, (c) => (c.refs.length >= 4 || c.refs.some((x) => x.src === r.src) ? c : { ...c, refs: [...c.refs, { ...r, key: uid() }], shotId: undefined }));
+  const loadStarter = (st: Starter) => {
+    const cs = st.shots.map((x) => {
+      const p = SCENE_PRESETS.find((q) => q.id === x.preset)!;
+      const c = newClip({ aspect: project.aspect, resolution: project.resolution, cast: cfg?.cast.slice(0, p.cast).map((m) => m.id) ?? [] });
+      return { ...c, preset: p.id, transition: x.cut ?? "cut", s: { ...c.s, ...p.set, duration: Number(p.set.duration) || 5, prompt: presetPrompt(p, (cfg?.cast.slice(0, p.cast) ?? []).map((m) => m.name)), narrator: x.narrator ?? null } };
+    });
+    setProject((p) => ({ ...p, title: st.title, clips: cs }));
+    setSelKey(cs[0].key); setTime(0);
+  };
 
   // Keyboard: space plays, delete removes the clip, ⌘D duplicates.
   useEffect(() => {
@@ -324,14 +334,14 @@ export default function StudioEditor() {
           <div className="ed-drawer-h"><b>{PANELS.find((p) => p.id === panel)!.name}</b><span className="kj">{PANELS.find((p) => p.id === panel)!.jp}</span><button className="ed-x" onClick={() => setPanel(null)} aria-label="Close panel">×</button></div>
           <div className="ed-drawer-b">
             {panel === "presets" && (<>
-              <p className="ed-hint">Click to apply to the selected shot, or drag onto the timeline to add a new shot.</p>
-              <CatTabs v={pcat} on={setPcat} />
-              <div className="ed-presets">
-                {SCENE_PRESETS.filter((p) => pcat === "All" || p.cat === pcat).map((p) => (
-                  <button key={p.id} draggable onDragStart={(e) => setDrag(e, { kind: "preset", id: p.id })} className={`ed-pc${sel?.preset === p.id ? " on" : ""}`} onClick={() => sel && applyPreset(sel.key, p)}>
-                    <span className="ed-pc-m"><img src={`/studio/scenes/${p.id}.jpg`} alt="" loading="lazy" draggable={false} /></span>
-                    <span className="ed-pc-jp">{p.jp}</span>
+              <p className="ed-hint">Hover to preview. Click to use it for the selected shot, or drag it onto the timeline to add a new shot.</p>
+              <div className="ed-bento">
+                {SCENE_PRESETS.map((p) => (
+                  <button key={p.id} draggable onDragStart={(e) => setDrag(e, { kind: "preset", id: p.id })} className={`ed-pc b-${p.size}${sel?.preset === p.id ? " on" : ""}`} onClick={() => sel && applyPreset(sel.key, p)}>
+                    <LoopTile id={p.id} />
+                    <span className="ed-pc-jp">{p.jp}<i>{p.cat}</i></span>
                     <span className="ed-pc-t"><b>{p.name}</b><small>{p.blurb}</small></span>
+                    {sel?.preset === p.id && <span className="ed-tick">✓</span>}
                   </button>
                 ))}
               </div>
@@ -444,6 +454,7 @@ export default function StudioEditor() {
           <span className="ed-meta num">{clips.length} shots · {tc(total)} · {project.aspect} · {project.resolution}</span>
           <span className="ed-sp" />
           {err && <span className="ed-err" role="alert">{err}</span>}
+          <button className="ed-btn ghost" onClick={() => setTour(-1)} title="How the studio works">? Guide</button>
           <button className="ed-btn" disabled={!!busy || !cfg.live || !sel} onClick={() => sel && generate([sel])}>Generate shot <small className="num">{sel ? fmt(priceOfClip(sel)) : ""}</small></button>
           <button className="ed-btn lime" disabled={!!busy || !cfg.live || !todo.length} onClick={() => generate(todo)}>{busy || (cfg.live ? `Generate all · ${todo.length}` : "Studio offline")} <small className="num">{fmt(todoPrice)}</small></button>
         </header>
@@ -591,6 +602,7 @@ export default function StudioEditor() {
       })()}
       {funds && me && <Funds cfg={cfg} me={me} onClose={() => setFunds(false)} onDone={(usd) => setMe({ ...me, usd })} />}
       <WalletModal />
+      {tour !== null && <Tour step={tour} setStep={setTour} onStarter={(st) => { loadStarter(st); }} setPanel={setPanel} />}
     </div>
   );
 }
@@ -607,4 +619,104 @@ function Player({ src, poster, playing, at }: { src: string; poster?: string; pl
     if (playing) { if (Math.abs(v.currentTime - at) > 0.4) v.currentTime = at; v.play().catch(() => {}); } else v.pause();
   }, [playing, Math.floor(at)]);
   return <video ref={ref} src={src} poster={poster} playsInline loop={!playing} muted={!playing} autoPlay={!playing} />;
+}
+
+/** A preset's looping example clip; falls back to its still with a slow push-in if the clip is missing. */
+function LoopTile({ id }: { id: string }) {
+  const [still, setStill] = useState(false);
+  const v = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const el = v.current; if (!el) return;
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) el.play().catch(() => {}); else el.pause(); }, { threshold: 0.2 });
+    io.observe(el); return () => io.disconnect();
+  }, [still]);
+  return (
+    <span className="ed-pc-m">
+      {still
+        ? <img className="kb" src={`/studio/scenes/${id}.jpg`} alt="" loading="lazy" draggable={false} />
+        : <video ref={v} src={`/studio/scenes/${id}.mp4`} poster={`/studio/scenes/${id}.jpg`} muted loop playsInline preload="metadata" onError={() => setStill(true)} />}
+    </span>
+  );
+}
+
+type Starter = { id: string; title: string; jp: string; blurb: string; shots: { preset: string; cut?: string; narrator?: { voice: string; text: string } }[] };
+const STARTERS: Starter[] = [
+  { id: "duel", title: "Rooftop duel", jp: "決闘", blurb: "Stand-off, clash, the finishing shockwave",
+    shots: [{ preset: "standoff", narrator: { voice: "storyteller", text: "二人は、もう言葉を交わさなかった。" } }, { preset: "clash", cut: "smash" }, { preset: "showdown", cut: "flash" }] },
+  { id: "awaken", title: "The awakening", jp: "覚醒", blurb: "A look, the power, the world it changes",
+    shots: [{ preset: "eyes" }, { preset: "powerup", cut: "match" }, { preset: "reveal", cut: "whip" }] },
+  { id: "rain", title: "After the rain", jp: "雨上がり", blurb: "A chase that ends in a confession",
+    shots: [{ preset: "chase" }, { preset: "rain", cut: "dissolve", narrator: { voice: "soft", text: "その夜、やっと言えた。" } }] },
+];
+
+const STEPS: { sel: string; title: string; body: string; panel?: Panel }[] = [
+  { sel: ".ed-rail", title: "1 · The menu", body: "Everything you can add lives here. Hover to see the names, or pin it open at the bottom." },
+  { sel: ".ed-drawer", title: "2 · Scene presets", body: "Each tile is a directed shot with a live preview. Click one to use it for the selected shot, or drag it onto the timeline to add a shot.", panel: "presets" },
+  { sel: ".ed-tl", title: "3 · The timeline", body: "One block is one shot. Drag the right edge to change its length, drag blocks to reorder, and click the diamond between shots to pick the cut." },
+  { sel: ".ed-insp", title: "4 · Direct the shot", body: "Write what happens, then choose shot type, angle, camera move, lens and mood. Drop images here as references." },
+  { sel: ".ed-drawer", title: "5 · Voice & narration", body: "Pick a narrator voice and write the line. It plays as a subtitle here and is voiced when you generate.", panel: "audio" },
+  { sel: ".ed-top", title: "6 · Generate", body: "Generate one shot to test it, or all of them. The price is shown before you pay. Then export the film from the Export panel." },
+];
+
+/** First-visit guide: a welcome with ready-made starters, then a spotlight walk through the editor. */
+function Tour({ step, setStep, onStarter, setPanel }: { step: number; setStep: (n: number | null) => void; onStarter: (s: Starter) => void; setPanel: (p: Panel) => void }) {
+  const [rect, setRect] = useState<DOMRect | null>(null);
+  const done = () => { try { localStorage.setItem(TOUR, "1"); } catch { /* private mode */ } setStep(null); };
+  const cur = step >= 0 ? STEPS[step] : null;
+  useEffect(() => {
+    if (!cur) return;
+    if (cur.panel) setPanel(cur.panel);
+    const find = () => { const el = document.querySelector(cur.sel); setRect(el ? el.getBoundingClientRect() : null); };
+    const id = window.setTimeout(find, 60);
+    window.addEventListener("resize", find);
+    return () => { window.clearTimeout(id); window.removeEventListener("resize", find); };
+  }, [step]);
+  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape") done(); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, []);
+
+  if (!cur) return (
+    <div className="ed-tour-scrim" role="dialog" aria-modal="true" aria-label="Welcome to Yumori Studio">
+      <div className="ed-welcome">
+        <span className="kj">夢森スタジオ</span>
+        <h2>Make an anime scene in three steps</h2>
+        <ol className="ed-how">
+          <li><b>Pick shots</b><span>Drag scene presets onto the timeline. Each one is a directed shot.</span></li>
+          <li><b>Direct them</b><span>Cast your characters, set the camera, cuts and a narrator.</span></li>
+          <li><b>Generate</b><span>Every shot is drawn and animated, then cut together into one film.</span></li>
+        </ol>
+        <p className="ed-hint">Start from an example, or a blank timeline.</p>
+        <div className="ed-starters">
+          {STARTERS.map((st) => (
+            <button key={st.id} className="ed-starter" onClick={() => { onStarter(st); setStep(0); }}>
+              <span className="ed-starter-m">{st.shots.map((x) => <img key={x.preset} src={`/studio/scenes/${x.preset}.jpg`} alt="" />)}</span>
+              <span className="kj">{st.jp}</span><b>{st.title}</b><small>{st.blurb} · {st.shots.length} shots</small>
+            </button>
+          ))}
+        </div>
+        <div className="ed-tour-f"><button className="ed-btn ghost" onClick={done}>Skip, start blank</button><button className="ed-btn lime" onClick={() => setStep(0)}>Show me around →</button></div>
+      </div>
+    </div>
+  );
+
+  const r = rect ?? new DOMRect(window.innerWidth / 2 - 150, window.innerHeight / 2 - 60, 300, 120);
+  const pad = 6;
+  const right = r.right + 340 < window.innerWidth, below = r.bottom + 190 < window.innerHeight;
+  const pos = r.width > window.innerWidth * 0.6
+    ? { left: Math.max(12, r.left + 24), top: below ? r.bottom + 14 : Math.max(12, r.top - 190) }
+    : right ? { left: r.right + 16, top: Math.min(Math.max(12, r.top), window.innerHeight - 200) }
+    : { left: Math.max(12, r.left - 336), top: Math.min(Math.max(12, r.top), window.innerHeight - 200) };
+  return (
+    <div className="ed-tour" role="dialog" aria-modal="true" aria-label={cur.title}>
+      <div className="ed-spot" style={{ left: r.left - pad, top: r.top - pad, width: r.width + pad * 2, height: r.height + pad * 2 }} />
+      <div className="ed-coach" style={pos}>
+        <span className="ed-coach-n num">{step + 1} / {STEPS.length}</span>
+        <b>{cur.title.replace(/^\d · /, "")}</b>
+        <p>{cur.body}</p>
+        <div className="ed-tour-f">
+          <button className="ed-btn ghost" onClick={done}>Skip</button>
+          {step > 0 && <button className="ed-btn ghost" onClick={() => setStep(step - 1)}>Back</button>}
+          <button className="ed-btn lime" onClick={() => (step + 1 < STEPS.length ? setStep(step + 1) : done())}>{step + 1 < STEPS.length ? "Next" : "Start creating"}</button>
+        </div>
+      </div>
+    </div>
+  );
 }
