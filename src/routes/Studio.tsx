@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import "../studio.css";
-import { DEFAULT_SHOT, priceOf, SET_ANGLES, SET_CREDITS, setImage, studioApi, type Line, type Me, type Opt, type Scene, type SceneShot, type Shot, type ShotSettings, type StudioConfig } from "../lib/studio";
+import { DEFAULT_SHOT, priceOf, SET_ANGLES, SET_CREDITS, setImage, studioApi, type Line, type Me, type Opt, type Scene, type SceneShot, type Shot, type ShotSettings, type StudioConfig, SCENE_CATS, SCENE_PRESETS, presetPrompt, type ScenePreset } from "../lib/studio";
 import { short, useWallet } from "../lib/wallet";
 import { WalletModal } from "../components/wallet-modal";
 
@@ -77,7 +77,7 @@ function Look({ s, t, big = false }: { s: ShotSettings; t: number; big?: boolean
 }
 
 const STAGES = ["Storyboard", "Linework", "Colour", "Motion", "Finish"];
-type Sheet = null | "sets" | "angle" | "move" | "lib" | "cast" | "voice";
+type Sheet = null | "sets" | "angle" | "move" | "lib" | "cast" | "voice" | "presets";
 type SettingKey = "time" | "weather" | "fog" | "haze" | "lighting" | "volumetrics" | "particles" | "texture" | "style";
 /** Example of a look preset, pre-rendered on one reference frame so every card is comparable. */
 const presetImg = (group: string, id: string) => `/studio/presets/${group}-${id}.jpg`;
@@ -101,8 +101,29 @@ export default function Studio() {
   const [err, setErr] = useState("");
   const [funds, setFunds] = useState(false);
   const [sound, setSound] = useState(false);
+  const [preset, setPreset] = useState<string | null>(null);
+  const [pcat, setPcat] = useState<(typeof SCENE_CATS)[number] | "All">("All");
+  const [presetText, setPresetText] = useState("");
   const set = <K extends keyof ShotSettings>(k: K, v: ShotSettings[K]) => setS((x) => ({ ...x, [k]: v }));
+  /** Pick a scene preset: its prompt (with the cast's names) and the camera and atmosphere it needs. Looks it does not set go back to neutral. */
+  const applyPreset = (p: ScenePreset) => {
+    setSelected(null);
+    setPreset(p.id);
+    setS((x) => {
+      const names = x.cast.map((id) => cfg?.cast.find((c) => c.id === id)?.name ?? id);
+      const text = presetPrompt(p, names);
+      setPresetText(text);
+      return { ...x, fog: "none", haze: "neutral", volumetrics: "off", lighting: "natural", particles: "none", weather: "clear", texture: "clean", ...p.set, prompt: text };
+    });
+  };
 
+  // When the cast changes and the prompt is still the preset's own text, put the new names in.
+  useEffect(() => {
+    const p = SCENE_PRESETS.find((x) => x.id === preset);
+    if (!p || s.prompt !== presetText) return;
+    const text = presetPrompt(p, s.cast.map((id) => cfg?.cast.find((c) => c.id === id)?.name ?? id));
+    if (text !== s.prompt) { setPresetText(text); setS((x) => ({ ...x, prompt: text })); }
+  }, [s.cast, preset, presetText, s.prompt, cfg]);
   useEffect(() => { document.title = "Yumori Studio"; studioApi.config().then(setCfg).catch((e) => setCfgErr(e.message)); }, []);
   const load = useCallback((m: Me) => {
     setMe(m);
@@ -209,6 +230,7 @@ export default function Studio() {
   const exampleImg = shown ? presetImg(shown.group, shown.id) : "/studio/presets/base.jpg";
   const openLib = (key: string) => { setLib(key); setSheet("lib"); };
   const castNames = s.cast.map((id) => castById[id]?.name ?? id).join(", ");
+  const cur = SCENE_PRESETS.find((x) => x.id === preset);
 
   return (
     <div className="st">
@@ -235,6 +257,12 @@ export default function Studio() {
           <button className="st-model" onClick={() => openLib("styles")}>
             <span className="st-model-ic" />
             <span><b>Yumori Anime</b><small>{label(O.styles, s.style)} · {s.resolution} · {s.duration}s</small></span>
+            <i className="st-chev" />
+          </button>
+
+          <button className="st-preset-pick" onClick={() => setSheet("presets")}>
+            <img src={`/studio/scenes/${cur?.id ?? "showdown"}.jpg`} alt="" />
+            <span><small>Scene preset</small><b>{cur ? <>{cur.name} <em>{cur.jp}</em></> : "Choose a scene"}</b></span>
             <i className="st-chev" />
           </button>
 
@@ -315,7 +343,7 @@ export default function Studio() {
           <div className="st-sheet" role="dialog" aria-label="Options">
             <div className="st-sheet-h">
               <button className="st-back" onClick={() => setSheet(null)} aria-label="Back">‹</button>
-              <b>{{ sets: "Cinematic sets", angle: "Camera angle", move: "Camera move", lib: "Look presets", cast: "Cast", voice: "Dialogue" }[sheet]}</b>
+              <b>{{ sets: "Cinematic sets", angle: "Camera angle", move: "Camera move", lib: "Look presets", cast: "Cast", voice: "Dialogue", presets: "Scene presets" }[sheet]}</b>
               <button className="st-done" onClick={() => setSheet(null)}>Done</button>
             </div>
             {sheet === "lib" && (
@@ -379,6 +407,10 @@ export default function Studio() {
                   </div>
                 </div>
               )}
+              {sheet === "presets" && (<>
+                <CatTabs v={pcat} on={setPcat} />
+                <PresetGrid cat={pcat} current={preset} compact onPick={(p) => { applyPreset(p); setSheet(null); }} />
+              </>)}
               {sheet === "cast" && (<>
                 <p className="st-note">Up to three. Characters stay on model from their key art. Name them in the prompt.</p>
                 <div className="st-castgrid">{cfg.cast.map((c) => {
@@ -424,12 +456,12 @@ export default function Studio() {
             ) : sel?.frameUrl ? (
               <img className="st-stage-img" src={sel.frameUrl} alt="Storyboard frame" />
             ) : !sel && s.location === "custom" ? (
-              <img className="st-stage-img" src={exampleImg} alt="Example of the chosen look" />
+              <img className="st-stage-img" src={cur && s.prompt === presetText ? `/studio/scenes/${cur.id}.jpg` : exampleImg} alt="Example of the chosen scene" />
             ) : (
               <Look s={sel?.settings ?? s} t={t} big />
             )}
             <div className="st-stage-tl">
-              <span className="st-pill">{sel ? (sel.state === "done" ? "Shot" : sel.state === "failed" ? "Failed" : "Rendering") : s.location === "custom" ? "Example look" : "Set preview"}</span>
+              <span className="st-pill">{sel ? (sel.state === "done" ? "Shot" : sel.state === "failed" ? "Failed" : "Rendering") : s.location === "custom" ? (cur && s.prompt === presetText ? `Example · ${cur.name}` : "Example look") : "Set preview"}</span>
               {!sel && <span className="st-pill ghost">{label(O.locations, s.location)} · {label(O.angles, s.angle)} · {label(O.moves, s.move)} · {s.lens}mm</span>}
             </div>
             {sel && (sel.state === "frame" || sel.state === "video") && (
@@ -446,6 +478,14 @@ export default function Studio() {
               {sel?.state === "done" && <button onClick={() => setSound(!sound)}>{sound ? "Mute" : "Sound"}</button>}
               {sel?.videoUrl && <a href={sel.videoUrl} target="_blank" rel="noreferrer">Download</a>}
             </div>
+          </section>
+
+          <section className="st-gallery" aria-label="Scene presets">
+            <div className="st-gallery-h">
+              <div><b>Scene presets</b> <span className="kj">場面</span><small>Pick a shot. The prompt, camera and atmosphere are set for you; change anything after.</small></div>
+              <CatTabs v={pcat} on={setPcat} />
+            </div>
+            <PresetGrid cat={pcat} current={preset} onPick={applyPreset} />
           </section>
 
           <section className="st-feed" aria-label="Your generations">
@@ -597,6 +637,33 @@ function Funds({ cfg, me, onClose, onDone }: { cfg: StudioConfig; me: Me; onClos
           </button>
         </div>
       </div>
+    </div>
+  );
+}
+
+function CatTabs({ v, on }: { v: string; on: (c: (typeof SCENE_CATS)[number] | "All") => void }) {
+  return (
+    <div className="st-cats" role="tablist">
+      {(["All", ...SCENE_CATS] as const).map((c) => (
+        <button key={c} role="tab" aria-selected={v === c} className={v === c ? "on" : ""} onClick={() => on(c)}>{c}</button>
+      ))}
+    </div>
+  );
+}
+
+/** The preset gallery: example frame, name, what it does. Hover plays a slow push-in like a shot. */
+function PresetGrid({ cat, current, onPick, compact = false }: { cat: string; current: string | null; onPick: (p: ScenePreset) => void; compact?: boolean }) {
+  const list = SCENE_PRESETS.filter((p) => cat === "All" || p.cat === cat);
+  return (
+    <div className={`st-pgrid${compact ? " compact" : ""}`}>
+      {list.map((p) => (
+        <button key={p.id} className={`st-pcard${current === p.id ? " on" : ""}`} onClick={() => onPick(p)} aria-pressed={current === p.id}>
+          <span className="st-pcard-img"><img src={`/studio/scenes/${p.id}.jpg`} alt="" loading="lazy" /></span>
+          <span className="st-pcard-jp">{p.jp}</span>
+          {p.cast === 2 && <span className="st-pcard-duo">2 characters</span>}
+          <span className="st-pcard-t"><b>{p.name}</b>{!compact && <small>{p.blurb}</small>}</span>
+        </button>
+      ))}
     </div>
   );
 }
