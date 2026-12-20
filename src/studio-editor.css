@@ -1,7 +1,7 @@
 /* Yumori Studio editor: icon rail + drawer on the left, monitor and inspector in the middle, timeline below.
    Dark editor chrome like a desktop video editor; lime only for the primary action and the playhead. */
 .st.ed {
-  --lime: #c4f233; --rail: 64px; --rail-open: 232px; --drawer: 336px; --tl: 300px;
+  --lime: #c4f233; --rail: 64px; --rail-open: 232px; --drawer: 440px; --tl: 300px;
   --s-bg: #0a0a0b; --s-pn: #111113; --s-el: #19191c; --s-el2: #222226; --s-bd: #242428;
   grid-template-columns: var(--rail) var(--drawer) 1fr; grid-template-rows: 1fr;
 }
@@ -212,7 +212,7 @@
 .ed-head::before { content: ""; position: absolute; top: 0; bottom: 0; left: -1px; width: 2px; background: var(--lime); }
 .ed-head i { position: absolute; top: 0; left: -7px; width: 14px; height: 14px; background: var(--lime); clip-path: polygon(0 0, 100% 0, 100% 55%, 50% 100%, 0 55%); }
 
-@media (max-width: 1280px) { .st.ed { --drawer: 300px; } .ed-mid { grid-template-columns: 1fr 320px; } }
+@media (max-width: 1280px) { .st.ed { --drawer: 380px; } .ed-mid { grid-template-columns: 1fr 320px; } }
 @media (prefers-reduced-motion: reduce) { .ed-rail, .ed-rail-t, .ed-pc-m img { transition: none; } .ed-drawer { animation: none; } }
 
 .ed-scrim { position: fixed; inset: 0; z-index: 59; }
@@ -223,7 +223,7 @@
 .ed-empty .ed-btn { margin-top: 6px; }
 
 /* ── Bento scene presets ── */
-.ed-bento { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 92px; grid-auto-flow: dense; gap: 8px; }
+.ed-bento { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 128px; grid-auto-flow: dense; gap: 8px; }
 .ed-bento .ed-pc { aspect-ratio: auto; height: 100%; border-radius: 12px; }
 .ed-pc.b-xl { grid-column: span 2; grid-row: span 2; }
 .ed-pc.b-wide { grid-column: span 2; }
@@ -289,3 +289,9 @@
 .ed-row-b .ed-icons button { background: var(--s-el2) !important; }
 .ed-sub { font-size: 11px; color: var(--s-mu); margin-top: 2px; }
 .ed-insp > * { flex-shrink: 0; }
+.ed-bento { gap: 10px; }
+.ed-bento .ed-pc-t b { font-size: 15px; } .ed-bento .ed-pc-t small { font-size: 12px; }
+.ed-pc.b-xl .ed-pc-t b { font-size: 20px; }
+.ed-black { position: absolute; inset: 0; background: #000; display: grid; place-content: center; justify-items: center; gap: 6px; text-align: center; }
+.ed-black-k { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--lime); }
+.ed-black span:last-child { font-size: 13px; color: rgba(255,255,255,.45); }

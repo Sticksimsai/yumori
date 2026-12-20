@@ -465,9 +465,11 @@ export default function StudioEditor() {
             <div className={`ed-screen a-${project.aspect.replace(":", "x")}`}>
               {vshot?.state === "done" && vshot.videoUrl
                 ? <Player key={vshot.videoUrl} src={vshot.videoUrl} poster={vshot.frameUrl} playing={playing} at={local} />
-                : view && (thumbOf(view)
-                  ? <img className="ed-sb" src={thumbOf(view)} alt="" style={{ transform: `scale(${1.04 + 0.04 * Math.sin(t * 0.3)})` }} />
-                  : <div className="ed-empty"><b>Shot {clips.indexOf(view) + 1} is empty</b><span>Drag a scene preset or a reference image here, or describe the shot on the right.</span><button className="ed-btn" onClick={() => setPanel("presets")}>Browse scene presets</button></div>)}
+                : view && (shotOf(view)?.frameUrl
+                  ? <img className="ed-sb" src={shotOf(view)!.frameUrl} alt="" style={{ transform: `scale(${1.04 + 0.04 * Math.sin(t * 0.3)})` }} />
+                  : view.preset || view.s.prompt.trim().length > 7
+                    ? <div className="ed-black"><span className="ed-black-k">Shot {clips.indexOf(view) + 1}{view.preset ? ` · ${SCENE_PRESETS.find((p) => p.id === view.preset)?.name}` : ""}</span><span>Not generated yet. Press Generate shot to see it here.</span></div>
+                    : <div className="ed-empty"><b>Shot {clips.indexOf(view) + 1} is empty</b><span>Drag a scene preset or a reference image here, or describe the shot on the right.</span><button className="ed-btn" onClick={() => setPanel("presets")}>Browse scene presets</button></div>)}
               <div className="ed-safe" aria-hidden="true" />
               {view && (
                 <div className="ed-hud">
