@@ -27,6 +27,7 @@ import { createLedger } from "./spend.mjs";
 import { createStory } from "./story.mjs";
 import { createPreviews } from "./preview.mjs";
 import { createStore } from "./store.mjs";
+import { loadEpisodes, withEpisodes } from "./episodes.mjs";
 
 const env = process.env;
 const store = await createStore(env);
@@ -79,6 +80,8 @@ const castEntry = (id) => {
   const c = store.characters.get(id);
   return c ? { id: c.id, name: c.name, look: c.look, keyArtUrl: c.keyArtUrl, world: c.world, direction: c.direction } : id;
 };
+const episodes = loadEpisodes();
+
 function state() {
   return {
     config: {
@@ -90,7 +93,7 @@ function state() {
     },
     characters: [...store.characters.values()].map(({ id, name, kanji, tint, ticker, world, bio, mint, keyArtUrl, launchedAt }) => ({ id, name, kanji, tint, ticker, world, bio, mint, keyArtUrl, avatarUrl: keyArtUrl && apiOrigin ? `${apiOrigin}/pfp/${id}.png` : undefined, launchedAt })),
     arcs: story.arcs(),
-    posts: store.posts,
+    posts: withEpisodes(store.posts, episodes),
   };
 }
 
