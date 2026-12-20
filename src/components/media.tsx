@@ -229,7 +229,7 @@ export function ArcCard({ c }: { c: Character }) {
         })}
       </ol>
       <p className="arc-next"><i /><span>{arc ? <>Next: <b>{next.en}</b> <span className="kj">{next.jp}</span> · {next.made.toLowerCase()}. {next.line}</> : "Their story starts with the origin scene."}</span></p>
-      {(arc?.traits.length || bonds.length > 0) ? (
+      {(arc?.traits.length || bonds.length > 0 || arc?.rivals?.length) ? (
         <div className="arc-facts">
           {arc && arc.traits.length > 0 && (
             <div>
@@ -248,6 +248,12 @@ export function ArcCard({ c }: { c: Character }) {
                   </Link>
                 ))}
               </span>
+            </div>
+          )}
+          {arc?.rivals && arc.rivals.length > 0 && (
+            <div>
+              <span className="arc-lbl">Rivals <span className="kj">宿敵</span></span>
+              {arc.rivals.map((r) => <span key={r.name} className="arc-trait">{r.name} · S{r.season}{r.beaten ? " · beaten" : ""}</span>)}
             </div>
           )}
         </div>

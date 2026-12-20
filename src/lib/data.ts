@@ -39,6 +39,8 @@ export type Arc = {
   log: { ep: number; kind: BeatKind; summary: string; with?: string }[];
   /** Their current look, once their story has changed it. */
   look?: string;
+  /** Opponents they have faced; old ones come back in later seasons. */
+  rivals?: { name: string; season: number; beaten: boolean }[];
 };
 
 export type Character = {
