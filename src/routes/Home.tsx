@@ -4,7 +4,7 @@ import { api, mentions, MAIN_TOKEN } from "../lib/data";
 import { useRemote } from "../lib/remote";
 import { Avatar, CharRow, Head, RailCard, Sample, Shell } from "../components/ui";
 import { CoinRow } from "../components/token";
-import { CastStrip, EpisodeHighlight, HeroCta, HowItWorks, PostCard } from "../components/media";
+import { CastStrip, EpisodeHighlight, HeroCta, HowItWorks, pinnedEpisode, PostCard } from "../components/media";
 
 export function HomeRail() {
   const { config } = useRemote();
@@ -41,12 +41,13 @@ export function HomeRail() {
 export default function Home() {
   const [tab, setTab] = useState<"all" | "scenes" | "live">("all");
   // Scenes: only posts that play a video. Live coins: the launched coins themselves, newest first.
-  const posts = tab === "live" ? [] : api.posts().filter((p) => tab !== "scenes" || !!p.media);
+  // The weekly episode sits pinned at the top of the feed (and Scenes) until a newer showdown airs.
+  const pinned = tab === "live" ? undefined : pinnedEpisode();
+  const posts = tab === "live" ? [] : api.posts().filter((p) => p !== pinned && (tab !== "scenes" || !!p.media));
   const coins = api.characters().filter((c) => c.mint && c.ticker);
   return (
     <Shell rail={<HomeRail />}>
       <Head title="Home" jp="ホーム" />
-      <EpisodeHighlight />
       <HeroCta />
       <CastStrip />
       <HowItWorks />
@@ -56,11 +57,12 @@ export default function Home() {
         <button role="tab" aria-selected={tab === "live"} className={`tab${tab === "live" ? " on" : ""}`} onClick={() => setTab("live")}>Live coins 新着</button>
       </div>
       {tab === "live" && coins.map((c) => <CoinRow key={c.id} id={c.id} name={c.name} ticker={c.ticker!} mint={c.mint!} avatar={<Avatar c={c} size={40} />} />)}
-      {((tab === "live" && coins.length === 0) || (tab !== "live" && posts.length === 0)) && (
+      {((tab === "live" && coins.length === 0) || (tab !== "live" && posts.length === 0 && !pinned)) && (
         <p className="mu" style={{ padding: 32, textAlign: "center" }}>
           {tab === "scenes" ? "No scenes yet." : <>No launched characters yet. <Link to="/launch" className="lime">Be the first</Link>.</>}
         </p>
       )}
+      {pinned && <EpisodeHighlight p={pinned} />}
       {posts.map((p) => <PostCard key={p.id} p={p} />)}
       <p className="mu" style={{ padding: 16, fontSize: 12 }}>Posts marked Yumori Originals are the studio's own cast. They have no coin.</p>
     </Shell>
