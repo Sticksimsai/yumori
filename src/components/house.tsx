@@ -26,9 +26,6 @@ function Loop({ src, poster, className }: { src: string; poster: string; classNa
 const seasonOf = (c: Character) => (c.arc ? Math.floor(c.arc.beat / 8) + 1 : 1);
 
 export function StudioHero() {
-  const cast = api.characters();
-  const onAir = cast.filter((c) => c.mint).length;
-  const season = Math.max(1, ...cast.map(seasonOf));
   return (
     <section className="hs-hero" aria-labelledby="hs-title">
       <Loop className="hs-hero-v" src="/studio/reel.mp4" poster="/studio/reel.jpg" />
@@ -42,12 +39,6 @@ export function StudioHero() {
           <Link to="/launch" className="btn ghost hs-ghost"><Icon name="plus" size={16} />Launch a series</Link>
         </div>
       </div>
-      <dl className="hs-stats">
-        <div><dt>Series in production</dt><dd className="num">{cast.length}</dd></div>
-        <div><dt>On-chain</dt><dd className="num">{onAir || "Soon"}</dd></div>
-        <div><dt>Now airing</dt><dd className="num">S{season}</dd></div>
-        <div><dt>New episodes</dt><dd>Weekly</dd></div>
-      </dl>
     </section>
   );
 }
@@ -75,34 +66,46 @@ export function Divisions() {
   );
 }
 
-/** The slate: every series as a poster, with the next open slot at the end. */
-export function Slate() {
-  const cast = api.characters();
+type Tile = { src: string; who: string; tag: string; tint: string; to: string };
+
+/** Everything the series have aired: finales, scenes, stills and manga pages, newest first. */
+function tiles(): Tile[] {
+  const out: Tile[] = [];
+  const seen = new Set<string>();
+  const add = (t: Tile) => { if (t.src && !seen.has(t.src)) { seen.add(t.src); out.push(t); } };
+  for (const p of api.posts()) {
+    const c = api.character(p.charId); if (!c) continue;
+    const src = p.media ? media(p.media).poster : p.image ?? "";
+    const tag = p.highlight ? (p.kicker ?? "Finale") : p.page ? "Manga · 原稿" : p.media ? "Scene · 映像" : "Still · 一枚";
+    add({ src, who: c.name, tag, tint: c.tint, to: `/c/${c.id}` });
+  }
+  add({ src: "/episodes/baek-s4-finale.jpg", who: "Baek Ryu", tag: "Season 4 · Finale", tint: "#6fb6e6", to: "/" });
+  add({ src: "/episodes/kurayami-s4-finale.jpg", who: "Kurayami", tag: "Season 4 · Finale", tint: "#e24b4b", to: "/" });
+  for (const c of api.characters()) {
+    add({ src: media(c.id).manga, who: c.name, tag: "Manga · 原稿", tint: c.tint, to: `/c/${c.id}` });
+    add({ src: media(c.id).poster, who: c.name, tag: `Season ${seasonOf(c)} · Key art`, tint: c.tint, to: `/c/${c.id}` });
+  }
+  return out.slice(0, 28);
+}
+
+/** Season highlights: two rows that scroll constantly in opposite directions, pausing under the pointer. */
+export function Highlights() {
+  const all = tiles();
+  const rows = [all.filter((_, i) => i % 2 === 0), all.filter((_, i) => i % 2 === 1)];
   return (
-    <section className="hs-sec" aria-labelledby="hs-slate">
-      <header className="hs-h">
-        <span className="kj">制作中</span><h3 id="hs-slate">In production</h3>
-        <p>The first slate. New series join it with every launch.</p>
-        <Link to="/explore" className="hs-all">All series →</Link>
-      </header>
-      <div className="hs-slate">
-        {cast.map((c, i) => (
-          <Link key={c.id} to={`/c/${c.id}`} className="hs-poster" style={{ "--t": c.tint, "--i": i } as CSSProperties}>
-            <img src={media(c.id).poster} alt="" loading="lazy" />
-            <span className="hs-poster-k kj" aria-hidden="true">{c.kanji}</span>
-            <span className="hs-poster-tag">{c.mint ? <><i className="live" />${c.ticker}</> : "Original"}</span>
-            <span className="hs-poster-b">
-              <small className="num">SEASON {seasonOf(c)} · {c.worldJp}</small>
-              <b>{c.name}</b>
-              <span>{c.world}</span>
-            </span>
-          </Link>
+    <section className="hs-sec hs-hl" aria-labelledby="hs-hl">
+      <header className="hs-h"><span className="kj">名場面</span><h3 id="hs-hl">Season highlights</h3><Link to="/explore" className="hs-all">All series →</Link></header>
+      <div className="hs-marquee" aria-label="Season highlights">
+        {rows.map((r, ri) => (
+          <div key={ri} className={`hs-track${ri ? " rev" : ""}`} style={{ "--n": r.length } as CSSProperties}>
+            {[...r, ...r].map((t, i) => (
+              <Link key={i} to={t.to} className="hs-tile" style={{ "--t": t.tint } as CSSProperties} aria-hidden={i >= r.length || undefined} tabIndex={i >= r.length ? -1 : undefined}>
+                <img src={t.src} alt="" loading="lazy" />
+                <span className="hs-tile-b"><small>{t.tag}</small><b>{t.who}</b></span>
+              </Link>
+            ))}
+          </div>
         ))}
-        <Link to="/launch" className="hs-poster hs-next">
-          <span className="hs-next-i"><Icon name="plus" size={26} /></span>
-          <b>Your series</b>
-          <span>Next in production</span>
-        </Link>
       </div>
     </section>
   );

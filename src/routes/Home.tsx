@@ -5,7 +5,7 @@ import { useRemote } from "../lib/remote";
 import { Avatar, CharRow, Head, RailCard, Sample, Shell } from "../components/ui";
 import { CoinRow } from "../components/token";
 import { EpisodeHighlight, HowItWorks, pinnedEpisode, PostCard } from "../components/media";
-import { Divisions, Slate, StudioHero } from "../components/house";
+import { Divisions, Highlights, StudioHero } from "../components/house";
 
 export function HomeRail() {
   const { config } = useRemote();
@@ -51,7 +51,7 @@ export default function Home() {
       <Head title="Yumori Studios" jp="夢森スタジオ" />
       <div className="home">
       <StudioHero />
-      <Slate />
+      <Highlights />
       <Divisions />
       <HowItWorks />
       <header className="hs-h hs-feed-h"><span className="kj">放送中</span><h3>Now airing</h3><p>Episodes, manga pages and posts from every series, as they air.</p></header>
