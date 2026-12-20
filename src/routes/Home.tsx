@@ -4,7 +4,7 @@ import { api, mentions, MAIN_TOKEN } from "../lib/data";
 import { useRemote } from "../lib/remote";
 import { Avatar, CharRow, Head, RailCard, Sample, Shell } from "../components/ui";
 import { CoinRow } from "../components/token";
-import { CastStrip, HeroCta, HowItWorks, PostCard } from "../components/media";
+import { CastStrip, EpisodeHighlight, HeroCta, HowItWorks, PostCard } from "../components/media";
 
 export function HomeRail() {
   const { config } = useRemote();
@@ -46,6 +46,7 @@ export default function Home() {
   return (
     <Shell rail={<HomeRail />}>
       <Head title="Home" jp="ホーム" />
+      <EpisodeHighlight />
       <HeroCta />
       <CastStrip />
       <HowItWorks />

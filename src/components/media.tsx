@@ -175,7 +175,7 @@ export function PostCard({ p }: { p: Post }) {
         </div>
         <p><RichText text={p.text} /></p>
         {p.title && <h3 className="ep-title"><span className="kj" lang="ja">{p.title.jp}</span>{p.title.en}</h3>}
-        {hasScene && <Scene c={c} mediaId={p.media} feat={feat} lines={p.lines} shots={p.shots} tl={label} br={p.length ? `${p.length} · ${p.beat === "episode" ? "日本語 audio" : "audio"}` : undefined} />}
+        {hasScene && <Scene c={c} mediaId={p.media} feat={feat} lines={p.lines} shots={p.shots} tl={label} br={p.length ? `${p.length} · ${p.beat === "episode" ? "日本語 audio" : "audio"}${p.subs === "en" ? " · EN subs" : ""}` : undefined} />}
         {hasScene && p.lines && p.lines.length > 0 && (
           <ol className="lines" aria-label="Dialogue">
             {p.lines.map((l, i) => (
@@ -260,6 +260,50 @@ export function ArcCard({ c }: { c: Character }) {
           )}
         </div>
       ) : null}
+    </section>
+  );
+}
+
+/**
+ * The newest weekly episode, featured at the top of the home page: a full player with the season,
+ * the episode title in Japanese and English, and who it's between. Plays with sound only when asked.
+ */
+export function EpisodeHighlight() {
+  const p = api.posts().find((x) => x.highlight && x.media);
+  const c = p && api.character(p.charId);
+  const [playing, setPlaying] = useState(false);
+  const ref = useRef<HTMLVideoElement>(null);
+  if (!p || !c) return null;
+  const m = media(p.media!);
+  const play = () => { setPlaying(true); requestAnimationFrame(() => ref.current?.play().catch(() => {})); };
+  return (
+    <section className="hl" aria-labelledby="hl-title">
+      <div className="hl-stage">
+        {playing
+          ? <video ref={ref} src={m.video} poster={m.poster} controls playsInline preload="auto" />
+          : (
+            <button className="hl-poster" onClick={play} aria-label={`Play ${p.title?.en ?? "episode"}`}>
+              <img src={m.poster} alt="" />
+              <span className="hl-play" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" fill="currentColor" /></svg></span>
+              {p.length && <span className="hl-len num">{p.length}{p.subs === "en" ? " · EN subs" : ""}</span>}
+            </button>
+          )}
+      </div>
+      <div className="hl-copy">
+        <span className="hl-kicker num"><i />{p.kicker ?? "New episode"} · 今週のエピソード</span>
+        {p.title && (
+          <h2 id="hl-title" className="hl-title">
+            <span className="kj" lang="ja">{p.title.jp}</span>
+            {p.title.en}
+          </h2>
+        )}
+        {p.versus && <p className="hl-vs">{p.versus}</p>}
+        <p className="hl-text">{p.text}</p>
+        <div className="hl-actions">
+          {!playing && <button className="btn" onClick={play}>Watch episode</button>}
+          <Link className="btn ghost" to={`/c/${c.id}`}><Avatar c={c} size={20} /> {c.name}{c.ticker ? ` · $${c.ticker}` : ""}</Link>
+        </div>
+      </div>
     </section>
   );
 }
