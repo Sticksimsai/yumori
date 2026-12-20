@@ -21,7 +21,8 @@ import { createStats } from "./stats.mjs";
 
 let hfKey = { ok: null, reason: "not_checked" };
 import { CAST, createPipeline } from "./pipeline.mjs";
-import { chainReader, confirmLaunch, LaunchError, loadLaunchConfig, prepareLaunch, PRESET, tokenMetadata } from "./launch.mjs";
+import { chainReader, confirmLaunch, LaunchError, loadLaunchConfig, prepareLaunch, PRESET, reclaimVanity, tokenMetadata } from "./launch.mjs";
+import { createVanity } from "./vanity.mjs";
 import { createStory } from "./story.mjs";
 import { createPreviews } from "./preview.mjs";
 import { createStore } from "./store.mjs";
@@ -30,6 +31,13 @@ const env = process.env;
 const store = await createStore(env);
 const launch = loadLaunchConfig(env);
 const chain = launch.config ? chainReader(launch.config) : null;
+// Vanity mint addresses for launches: a background thread keeps a few ready.
+const vanity = launch.config ? createVanity({ store, env }) : null;
+if (vanity) {
+  vanity.start();
+  console.log(JSON.stringify({ event: "vanity_ready", ...vanity.status() }));
+  setInterval(() => reclaimVanity({ store, chain, vanity }).catch((e) => console.warn("vanity_reclaim_failed", e?.message)), 5 * 60_000).unref();
+}
 
 const publish = (posts) => {
   store.posts.unshift(...posts);
@@ -72,7 +80,7 @@ function state() {
   return {
     config: {
       launch: launch.config
-        ? { live: true, quote: "SOL", treasury: launch.config.treasury, treasurySharePct: PRESET.treasuryShareBps / 100, maxDevBuySol: PRESET.maxDevBuySol }
+        ? { live: true, quote: "SOL", treasury: launch.config.treasury, treasurySharePct: PRESET.treasuryShareBps / 100, maxDevBuySol: PRESET.maxDevBuySol, vanity: vanity?.enabled ? vanity.suffix : undefined }
         : { live: false, missing: launch.missing },
       scenes: pipeline.configured,
       durable: store.durable,
@@ -193,10 +201,10 @@ createServer(async (req, res) => {
             keyArt = previews.pick(String(body.previewId), body.direction);
             if (!keyArt) return send(res, 400, { error: "preview_not_ready", detail: "pick one of the finished styles first" });
           }
-          return send(res, 200, await prepareLaunch({ store, cfg: launch.config, chain, input: body, keyArt, reserved: Object.keys(CAST) }));
+          return send(res, 200, await prepareLaunch({ store, cfg: launch.config, chain, input: body, keyArt, reserved: Object.keys(CAST), vanity }));
         }
         if (typeof body.launchId !== "string") return send(res, 400, { error: "launch_id_required" });
-        const out = await confirmLaunch({ store, cfg: launch.config, chain, launchId: body.launchId });
+        const out = await confirmLaunch({ store, cfg: launch.config, chain, launchId: body.launchId, vanity });
         // The opening scene is ordered once, when the coin first goes live, and only inside the daily cap.
         if (out.character && pipeline.configured) {
           await story.begin(out.character.id).catch((e) => console.error("opening_scene_failed", out.id, e instanceof Error ? e.message : e));
