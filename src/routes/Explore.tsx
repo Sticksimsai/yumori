@@ -67,7 +67,7 @@ export default function Explore() {
               const b = beatOf(p.beat);
               return (
                 <div key={p.id} className="ex-clip">
-                  <Scene c={c} mediaId={p.media} tl={p.title ? `${p.title.jp} ${p.title.en}` : b ? `${b.jp} ${b.en}` : undefined} br={`${p.length ?? "0:10"} · audio`} />
+                  <Scene c={c} mediaId={p.media} lines={p.lines} shots={p.shots} tl={p.title ? `${p.title.jp} ${p.title.en}` : b ? `${b.jp} ${b.en}` : undefined} br={`${p.length ?? "0:10"} · audio`} />
                   <Link to={`/c/${c.id}`} className="row" style={{ gap: 6, fontSize: 13 }}>
                     <span style={{ fontWeight: 700 }}>{c.name}</span>
                     {c.mint && <span className="num lime" style={{ fontSize: 12, fontWeight: 700 }}>${c.ticker}</span>}
