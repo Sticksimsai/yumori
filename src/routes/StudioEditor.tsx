@@ -78,6 +78,7 @@ export default function StudioEditor() {
   const [pinned, setPinned] = useState(false);
   const [tour, setTour] = useState<number | null>(() => { try { return localStorage.getItem(TOUR) ? null : -1; } catch { return null; } });
   const [lookTab, setLookTab] = useState("weather");
+  const [openRow, setOpenRow] = useState<string | null>(null);
   const [zoom, setZoom] = useState(28); // pixels per second
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
@@ -488,23 +489,47 @@ export default function StudioEditor() {
           {sel && (
             <div className="ed-insp">
               <div className="ed-insp-h"><b>Shot {clips.indexOf(sel) + 1}</b>{sel.preset && <span className="ed-chip">{SCENE_PRESETS.find((p) => p.id === sel.preset)?.name}</span>}<span className="ed-sp" /><button className="ed-ib" onClick={() => duplicate(sel.key)} title="Duplicate (⌘D)">⧉</button><button className="ed-ib" onClick={() => removeClip(sel.key)} title="Delete">🗑</button></div>
-              <textarea className="ed-ta" maxLength={600} value={sel.s.prompt} onChange={(e) => setS("prompt", e.target.value)} placeholder="What happens in this shot: who, where, the action, the feeling." />
+              <label className="ed-lbl">What happens</label>
+              <textarea className="ed-ta" rows={5} maxLength={600} value={sel.s.prompt} onChange={(e) => setS("prompt", e.target.value)} placeholder="What happens in this shot: who, where, the action, the feeling." />
               <div className="ed-refs" onDragOver={(e) => { e.preventDefault(); setDropAt("refs"); }} onDragLeave={() => setDropAt(null)} onDrop={(e) => onDropClip(e, sel.key)} data-over={dropAt === "refs" || undefined}>
                 {sel.refs.map((r) => <span key={r.key} className="ed-ref"><img src={r.src} alt="" /><button aria-label="Remove reference" onClick={() => patch(sel.key, (c) => ({ ...c, refs: c.refs.filter((x) => x.key !== r.key), shotId: undefined }))}>×</button></span>)}
                 {sel.s.cast.map((id) => <span key={id} className="ed-ref cast"><img src={cfg.cast.find((c) => c.id === id)?.avatar} alt="" /><button aria-label={`Remove ${castName(id)}`} onClick={() => setS("cast", sel.s.cast.filter((x) => x !== id))}>×</button></span>)}
-                {sel.refs.length < 4 && <button className="ed-ref add" onClick={() => setPanel("media")}>+ <small>Ref</small></button>}
+                {sel.refs.length < 4 && <button className="ed-ref add" onClick={() => setPanel("media")}>+ <small>Image</small></button>}
+                {sel.s.cast.length < 3 && <button className="ed-ref add" onClick={() => setPanel("cast")}>+ <small>Cast</small></button>}
+                {!sel.refs.length && !sel.s.cast.length && <span className="ed-refs-h">Add characters and reference images, or drop them here.</span>}
               </div>
-              <Group k="Shot type"><Chips list={FRAMING} v={sel.s.framing ?? "auto"} on={(v) => setS("framing", v)} /></Group>
-              <Group k="Angle"><div className="ed-icons">{O.angles.map(([id, name]) => <button key={id} className={sel.s.angle === id ? "on" : ""} onClick={() => setS("angle", id)} title={name}><AngleIcon id={id} /><small>{name}</small></button>)}</div></Group>
-              <Group k="Camera move"><div className="ed-icons">{O.moves.map(([id, name]) => <button key={id} className={sel.s.move === id ? "on" : ""} onClick={() => setS("move", id)} title={name}><MoveIcon id={id} t={t} /><small>{name}</small></button>)}</div></Group>
-              <Group k={<>Lens <b className="num">{sel.s.lens}mm</b></>}><Seg list={O.lenses} v={sel.s.lens} on={(v) => setS("lens", v)} /></Group>
-              <div className="ed-duo">
-                <Group k="Animation"><Seg list={O.intensity} v={sel.s.intensity} on={(v) => setS("intensity", v)} /></Group>
-                <Group k="Speed"><Seg list={O.speeds} v={sel.s.speed} on={(v) => setS("speed", v)} /></Group>
+              <div className="ed-len"><span>Length</span>{DURATIONS.map((d) => <button key={d} className={sel.s.duration === d ? "on" : ""} onClick={() => setS("duration", d)}>{d}s</button>)}</div>
+              <div className="ed-card">
+                <div className="ed-card-h">Camera</div>
+                <SetRow id="framing" open={openRow} setOpen={setOpenRow} k="Shot type" v={label(FRAMING, sel.s.framing ?? "auto")}>
+                  <Chips list={FRAMING} v={sel.s.framing ?? "auto"} on={(v) => { setS("framing", v); setOpenRow(null); }} />
+                </SetRow>
+                <SetRow id="angle" open={openRow} setOpen={setOpenRow} k="Angle" icon={<AngleIcon id={sel.s.angle} />} v={label(O.angles, sel.s.angle)}>
+                  <div className="ed-icons">{O.angles.map(([id, name]) => <button key={id} className={sel.s.angle === id ? "on" : ""} onClick={() => { setS("angle", id); setOpenRow(null); }} title={name}><AngleIcon id={id} /><small>{name}</small></button>)}</div>
+                </SetRow>
+                <SetRow id="move" open={openRow} setOpen={setOpenRow} k="Camera move" icon={<MoveIcon id={sel.s.move} t={t} />} v={label(O.moves, sel.s.move)}>
+                  <div className="ed-icons">{O.moves.map(([id, name]) => <button key={id} className={sel.s.move === id ? "on" : ""} onClick={() => { setS("move", id); setOpenRow(null); }} title={name}><MoveIcon id={id} t={t} /><small>{name}</small></button>)}</div>
+                </SetRow>
+                <SetRow id="lens" open={openRow} setOpen={setOpenRow} k="Lens" v={`${sel.s.lens}mm · ${Number(sel.s.lens) <= 24 ? "wide" : Number(sel.s.lens) >= 85 ? "tight" : "natural"}`}>
+                  <Seg list={O.lenses} v={sel.s.lens} on={(v) => setS("lens", v)} />
+                </SetRow>
               </div>
-              <Group k="Mood"><Chips list={O.moods} v={sel.s.mood} on={(v) => setS("mood", v)} /></Group>
-              <Group k="Style"><Chips list={O.styles} v={sel.s.style} on={(v) => setS("style", v)} /></Group>
-              {clips.indexOf(sel) > 0 && <Group k="Cut in"><Chips list={O.transitions} v={sel.transition} on={(v) => patch(sel.key, (c) => ({ ...c, transition: v }))} /></Group>}
+              <div className="ed-card">
+                <div className="ed-card-h">Feel</div>
+                <SetRow id="mood" open={openRow} setOpen={setOpenRow} k="Mood" v={label(O.moods, sel.s.mood)}>
+                  <Chips list={O.moods} v={sel.s.mood} on={(v) => { setS("mood", v); setOpenRow(null); }} />
+                </SetRow>
+                <SetRow id="anim" open={openRow} setOpen={setOpenRow} k="Motion" v={`${label(O.intensity, sel.s.intensity)} · ${label(O.speeds, sel.s.speed)}`}>
+                  <div className="ed-sub">Animation</div><Seg list={O.intensity} v={sel.s.intensity} on={(v) => setS("intensity", v)} />
+                  <div className="ed-sub">Speed</div><Seg list={O.speeds} v={sel.s.speed} on={(v) => setS("speed", v)} />
+                </SetRow>
+                <SetRow id="style" open={openRow} setOpen={setOpenRow} k="Style" v={label(O.styles, sel.s.style)}>
+                  <Chips list={O.styles} v={sel.s.style} on={(v) => { setS("style", v); setOpenRow(null); }} />
+                </SetRow>
+                {clips.indexOf(sel) > 0 && <SetRow id="cut" open={openRow} setOpen={setOpenRow} k="Cut from previous" v={label(O.transitions, sel.transition)}>
+                  <Chips list={O.transitions} v={sel.transition} on={(v) => { patch(sel.key, (c) => ({ ...c, transition: v })); setOpenRow(null); }} />
+                </SetRow>}
+              </div>
             </div>
           )}
         </section>
@@ -607,7 +632,6 @@ export default function StudioEditor() {
   );
 }
 
-function Group({ k, children }: { k: ReactNode; children: ReactNode }) { return <div className="ed-g"><div className="ed-k">{k}</div>{children}</div>; }
 function Chips({ list, v, on }: { list: Opt[]; v: string; on: (v: string) => void }) {
   return <div className="ed-chips">{list.map(([id, name]) => <button key={id} className={v === id ? "on" : ""} onClick={() => on(id)}>{name}</button>)}</div>;
 }
@@ -717,6 +741,21 @@ function Tour({ step, setStep, onStarter, setPanel }: { step: number; setStep: (
           <button className="ed-btn lime" onClick={() => (step + 1 < STEPS.length ? setStep(step + 1) : done())}>{step + 1 < STEPS.length ? "Next" : "Start creating"}</button>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** One inspector setting: a compact row showing the current value; click to open its picker beneath. */
+function SetRow({ id, open, setOpen, k, v, icon, children }: { id: string; open: string | null; setOpen: (s: string | null) => void; k: string; v: string; icon?: ReactNode; children: ReactNode }) {
+  const on = open === id;
+  return (
+    <div className={`ed-row${on ? " open" : ""}`}>
+      <button className="ed-row-h" onClick={() => setOpen(on ? null : id)} aria-expanded={on}>
+        <span className="ed-row-k">{k}</span>
+        <span className="ed-row-v">{icon && <span className="ed-row-ic">{icon}</span>}{v}</span>
+        <span className="ed-row-c" aria-hidden="true">›</span>
+      </button>
+      {on && <div className="ed-row-b">{children}</div>}
     </div>
   );
 }
