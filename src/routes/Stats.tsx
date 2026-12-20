@@ -21,6 +21,7 @@ type Stats = {
   days: Day[];
   hours?: Hour[];
   note: string;
+  spend?: { higgsfieldUsd: number; writerUsd: number; writerCalls: number; adjustUsd: number; since: string | null };
 };
 
 const TREASURY = "FxtU3BwFyRC6qGtTd1nvfdBbUjJ94rDkT2iP25A3R6es";
@@ -229,7 +230,7 @@ export default function Stats() {
               <div className="sx-fig">
                 <span>API spend <span className="kj">制作費</span></span>
                 <b className="num"><Count value={t.spendUsd} format={(n) => usd(n, true)} /></b>
-                <em>estimated · Higgsfield API</em>
+                <em>{s.spend ? `${usd(s.spend.higgsfieldUsd)} art & video · ${usd(s.spend.writerUsd)} story writer` : "estimated · Higgsfield API"}</em>
               </div>
             </div>
             <Cover earnedUsd={s.fees.earnedUsd} spendUsd={t.spendUsd} />
