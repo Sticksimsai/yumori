@@ -20,6 +20,12 @@ export const FORMATS = {
     page: "Japanese action manga page, sharp diagonal panel borders, heavy inks, screentone shading, speed lines, dramatic cinematic angles",
     still: "dramatic low angle, strong rim light, cinematic colour grade",
   },
+  fight: {
+    shots: [1, 4],
+    cut: "A real fight cut like a shonen anime: fast hard cuts, impact frames, debris and shockwaves, smear frames, the camera shaking on every hit. End on a frozen impact frame.",
+    page: "shonen fight manga page, explosive diagonal panels, huge impact panel, heavy speed lines, debris, screentone shadows",
+    still: "mid-fight impact frame, bodies in full motion, speed lines and smear effects, debris and shockwave in the air, intense expressions, dynamic composition, never posed or resting",
+  },
   quiet: {
     shots: [1, 3],
     cut: "Slow and still: long held shots with a gentle camera drift, soft natural light, small gestures, nobody fights. Warm colour, lived-in backgrounds. End on a quiet held frame.",
@@ -132,9 +138,9 @@ export function episodePrompt(cast, shots, sound, lines = [], seconds = 30) {
 }
 
 /** One finished frame: a still post, or a character's new look after their story changes them. */
-export function stillPrompt(cast, shot, name = "quiet") {
+export function stillPrompt(cast, shot, name = "quiet", look = "") {
   const [b] = checkShots([shot], "keyart");
-  return `High-budget modern TV anime frame, ${format(name).still}. Characters exactly on model from the reference images: ${everyone(cast)} ${b} ${LINE} No text, no logos, no watermark.`;
+  return `High-budget modern TV anime frame, ${format(name).still}${look ? `, ${look.slice(0, 160)}` : ""}. Characters exactly on model from the reference images: ${everyone(cast)} ${b} ${LINE} No text, no logos, no watermark.`;
 }
 
 const DIRECTION = {

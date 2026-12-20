@@ -88,7 +88,7 @@ export default function Character() {
       </div>
       {tab === "episodes" && latest && (
         <div style={{ padding: 16, borderBottom: "1px solid var(--bd)" }}>
-          <Scene c={c} mediaId={latest.media} tl={`LATEST${beatOf(latest.beat) ? ` · ${beatOf(latest.beat)!.jp} ${beatOf(latest.beat)!.en}` : ""}`} br={`${latest.length ?? "0:10"} · audio`} />
+          <Scene c={c} mediaId={latest.media} lines={latest.lines} shots={latest.shots} tl={`LATEST${beatOf(latest.beat) ? ` · ${beatOf(latest.beat)!.jp} ${beatOf(latest.beat)!.en}` : ""}`} br={`${latest.length ?? "0:10"} · audio`} />
         </div>
       )}
       {tab === "episodes" && log.length === 0 && (

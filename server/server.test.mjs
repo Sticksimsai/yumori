@@ -632,3 +632,25 @@ test("stats: spend counts only finished paid steps, by model and resolution; fee
   assert.equal(out.coins[0].earnedSol, 0.5);
   assert.equal(out.fees.earnedUsd, 30);
 });
+
+test("side posts rotate moods, cameras and partners; partner posts feature and bond", async () => {
+  const off = async () => ({ ok: false });
+  let t = Date.parse("2026-01-01T12:00:00Z");
+  const hf = fakeHiggsfield();
+  const store = { characters: new Map([["mika", { ...mika, story: { beat: 1, traits: [], forms: [], bonds: { oni: 2 }, log: [], at: "2026-01-01T11:00:00Z" } }]]), posts: [], meta: {}, save: async () => {} };
+  let story;
+  const pipeline = createPipeline({ env: { ...env, DAILY_SCENE_CAP: "999" }, fetcher: hf.fetcher, onChange: (p) => store.posts.unshift(...story.settle(p)) });
+  story = createStory({ store, pipeline, env: {}, fetcher: off, now: () => new Date(t) });
+  const c = story.roster().find((x) => x.id === "mika");
+  const moods = [];
+  for (let i = 0; i < 3; i++) {
+    const piece = await story.moment(c);
+    moods.push(piece.meta.mood);
+    for (let k = 0; k < 4; k++) { hf.finishAll(); await pipeline.advanceAll(); }
+    t += 60_000;
+  }
+  assert.deepEqual(moods, ["fight", "bond", "training"]);
+  const bond = store.posts.find((p) => p.charId === "mika" && p.feat.length);
+  assert.deepEqual(bond.feat, ["oni"]);
+  assert.equal(c.story.bonds.oni, 3);
+});

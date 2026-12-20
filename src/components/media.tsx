@@ -1,16 +1,42 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
-import { api, BEATS, beatOf, MAIN_TOKEN, media, type Character, type Post } from "../lib/data";
+import { api, BEATS, beatOf, MAIN_TOKEN, media, type Character, type Line, type Post } from "../lib/data";
 import { Avatar, Icon, RichText, Tick } from "./ui";
 
 const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** A cut scene: plays muted while on screen (never for reduced motion), with a sound toggle. */
-export function Scene({ c, tl, br, mediaId, feat }: { c: Character; tl?: string; br?: string; mediaId?: string; feat?: Character[] }) {
+/**
+ * When each spoken line is on screen, as [start, end) fractions of the clip. A line belongs to the shot it is
+ * spoken in (the shots split the clip evenly, as the prompt times them); lines in one shot share it. Clips
+ * without shot numbers spread their lines evenly.
+ */
+export function cueTimes(lines: Line[], shots?: number): [number, number][] {
+  const n = lines.length;
+  if (!n) return [];
+  if (!shots || lines.some((l) => !l.shot)) return lines.map((_, i) => [0.04 + (0.92 * i) / n, 0.04 + (0.92 * (i + 1)) / n]);
+  return lines.map((l) => {
+    const same = lines.filter((x) => x.shot === l.shot);
+    const k = same.indexOf(l);
+    const a = (l.shot! - 1) / shots, w = 1 / shots / same.length;
+    return [a + k * w, a + (k + 1) * w];
+  });
+}
+
+export function Scene({ c, tl, br, mediaId, feat, lines = [], shots }: { c: Character; tl?: string; br?: string; mediaId?: string; feat?: Character[]; lines?: Line[]; shots?: number }) {
   const ref = useRef<HTMLVideoElement>(null);
   const [sound, setSound] = useState(false);
   const [manga, setManga] = useState(false);
+  const [cue, setCue] = useState(-1);
   const m = media(mediaId ?? c.id);
+  const cues = cueTimes(lines, shots);
+  const onTime = () => {
+    const v = ref.current;
+    if (!v || !v.duration || !cues.length) return;
+    const f = v.currentTime / v.duration;
+    const i = cues.findIndex(([a, b]) => f >= a && f < b);
+    if (i !== cue) setCue(i);
+  };
 
   useEffect(() => {
     const v = ref.current;
@@ -33,7 +59,8 @@ export function Scene({ c, tl, br, mediaId, feat }: { c: Character; tl?: string;
 
   return (
     <div className="scene">
-      <video ref={ref} src={m.video} poster={m.poster} muted loop playsInline preload="none" aria-label={`Cut scene: ${c.name}`} />
+      <video ref={ref} src={m.video} poster={m.poster} muted loop playsInline preload="none" aria-label={`Cut scene: ${c.name}`} onTimeUpdate={cues.length ? onTime : undefined} />
+      {!manga && cue >= 0 && lines[cue] && <p className="subs" lang="en">{lines[cue].en}</p>}
       {manga && <img className="manga" src={m.manga} alt={`Manga page this ${c.name} scene was adapted from`} />}
       {tl && <span className="tag tl">{tl}</span>}
       {br && <span className="tag br">{manga ? "Manga page · 原稿" : br}</span>}
@@ -148,7 +175,7 @@ export function PostCard({ p }: { p: Post }) {
         </div>
         <p><RichText text={p.text} /></p>
         {p.title && <h3 className="ep-title"><span className="kj" lang="ja">{p.title.jp}</span>{p.title.en}</h3>}
-        {hasScene && <Scene c={c} mediaId={p.media} feat={feat} tl={label} br={p.length ? `${p.length} · ${p.beat === "episode" ? "日本語 audio" : "audio"}` : undefined} />}
+        {hasScene && <Scene c={c} mediaId={p.media} feat={feat} lines={p.lines} shots={p.shots} tl={label} br={p.length ? `${p.length} · ${p.beat === "episode" ? "日本語 audio" : "audio"}` : undefined} />}
         {hasScene && p.lines && p.lines.length > 0 && (
           <ol className="lines" aria-label="Dialogue">
             {p.lines.map((l, i) => (

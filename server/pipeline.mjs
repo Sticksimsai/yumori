@@ -57,7 +57,7 @@ export function createPipeline({ env = process.env, fetcher = fetch, now = () =>
   const urls = (refs) => refs.map((r) => r.url);
 
   const startManga = (s) => submit(imageModel, image(mangaPrompt(s.people, s.shots, s.format), urls(castRefs(s.people))), `${s.id}-manga`, opts);
-  const startStill = (s) => submit(imageModel, image(stillPrompt(s.people, s.shots[0], s.format), urls(castRefs(s.people))), `${s.id}-still`, opts);
+  const startStill = (s) => submit(imageModel, image(stillPrompt(s.people, s.shots[0], s.format, s.look), urls(castRefs(s.people))), `${s.id}-still`, opts);
   function startVideo(s) {
     const refs = [...(s.mangaUrl ? [{ url: s.mangaUrl, for: "page" }] : []), ...castRefs(s.people)];
     return submit(
@@ -87,7 +87,7 @@ export function createPipeline({ env = process.env, fetcher = fetch, now = () =>
    * shot descriptions; `format` picks the film grammar. Throws on bad input or
    * when the daily cap is hit, before anything is billed.
    */
-  async function create({ kind = "scene", format = "action", cast, beats, shots = beats, sound, lines = [], meta, viaPage = true, seconds: length } = {}) {
+  async function create({ kind = "scene", format = "action", cast, beats, shots = beats, sound, lines = [], meta, viaPage = true, seconds: length, look } = {}) {
     if (!KINDS.has(kind)) throw new HiggsfieldError("bad_cast", "kind must be scene, page or still");
     if (!Array.isArray(cast) || cast.length < 1 || cast.length > 3) throw new HiggsfieldError("bad_cast", "cast must be one to three characters");
     const people = cast.map(resolve);
@@ -101,7 +101,7 @@ export function createPipeline({ env = process.env, fetcher = fetch, now = () =>
     if (madeToday >= dailyCap) throw new HiggsfieldError("daily_cap", `already made ${madeToday} pieces today`);
 
     const id = randomUUID();
-    const s = { id, kind, format, viaPage, state: "keyart", people, shots: checked, sound, lines: kind === "scene" || kind === "episode" ? lines.filter((l) => l.shot >= 1 && l.shot <= checked.length).slice(0, kind === "episode" ? 6 : 4) : [], meta, seconds: kind === "episode" ? Math.min(45, Math.max(3, Math.round(Number(length) || episodeSeconds))) : Math.min(15, Math.max(4, Number(length) || seconds)), createdAt: now().toISOString() };
+    const s = { id, kind, format, viaPage, state: "keyart", people, shots: checked, sound, lines: kind === "scene" || kind === "episode" ? lines.filter((l) => l.shot >= 1 && l.shot <= checked.length).slice(0, kind === "episode" ? 6 : 4) : [], meta, look: typeof look === "string" ? look.slice(0, 160) : undefined, seconds: kind === "episode" ? Math.min(45, Math.max(3, Math.round(Number(length) || episodeSeconds))) : Math.min(15, Math.max(4, Number(length) || seconds)), createdAt: now().toISOString() };
     s.job = needsArt.length ? await submit(imageModel, image(keyArtPrompt(people[0], people[0].world, people[0].direction), []), `${id}-keyart`, opts) : await begin(s);
     scenes.set(id, s);
     await onChange(s);
