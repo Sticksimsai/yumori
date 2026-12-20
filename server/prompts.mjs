@@ -7,6 +7,8 @@ const LINE = "Sharp clean line art, detailed cel shading with hard-edged shadows
  * The house look, from the references the studio wants to match: theatrical anime film and game-cutscene
  * quality. Environment and macro inserts, shallow depth of field, real atmosphere, big hand-drawn effects.
  */
+/** How the long cuts flow, learned from the best anime clips: one continuous move rather than separate shots. */
+const FLOW = "Edit it as one continuous piece: every shot leaves in motion and the next shot picks up that motion (match on action), the scale keeps escalating, one consistent colour scheme throughout, huge wides cut against extreme macro inserts of eyes and hands, faces act with big readable expressions, and the last shot echoes the first.";
 const CINEMA = "Theatrical anime film quality, like a feature film or a AAA game cutscene: deliberate cinematography with a motivated camera, shallow depth of field and rack focus, volumetric light and atmosphere (rain, mist, dust, drifting particles, embers), richly detailed painted environments, macro inserts of small details (water drops, hands, eyes, fabric in the wind), and dense hand-drawn effects animation (crackling lightning, fire, flowing energy, shockwaves, debris) with smear frames on fast motion.";
 const NO_TEXT = "No dialogue, no subtitles, no text, no logos, no watermark.";
 const NO_TEXT_SPOKEN = "No subtitles, no on-screen text, no logos, no watermark.";
@@ -135,7 +137,7 @@ export function episodePrompt(cast, shots, sound, lines = [], seconds = 30) {
   const t = (x) => `${Math.round(x)}s`;
   return (
     "A full-colour TV anime episode, starting exactly from the opening frame. Keep every character on model in every shot, exactly as in the opening frame. " +
-    `${everyone(cast)} ${FORMATS.episode.cut} Anime film cinematography: atmospheric inserts, shallow depth of field, volumetric light, drifting particles, hand-drawn effects animation. ` +
+    `${everyone(cast)} ${FORMATS.episode.cut} Anime film cinematography: atmospheric inserts, shallow depth of field, volumetric light, drifting particles, hand-drawn effects animation. ${FLOW} ` +
     b.map((shot, i) => `Shot ${i + 1} (${t(i * step)}-${t((i + 1) * step)}): ${shot}`).join(" ") +
     (lines.length ? ` ${voiceLines(cast, lines)} All dialogue is spoken aloud in Japanese by Japanese anime voice actors, emotional and natural, lips in sync.` : "") +
     ` ${LINE} Sound: ${(sound || "ambient sound that changes with the time of day and a gentle anime score").slice(0, 200)}${lines.length ? ", every spoken line clear and in Japanese" : ""}. ${lines.length ? NO_TEXT_SPOKEN : NO_TEXT}`
