@@ -262,7 +262,7 @@ const text = (v, max) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().
  * character from their sheet and their history, so two characters never get
  * the same episode. Anything that does not validate falls back to the template.
  */
-export async function writeBeat({ env = process.env, fetcher = fetch, character: c, partner: p, beat, trait, log = [], recent = [], continuity }) {
+export async function writeBeat({ env = process.env, fetcher = fetch, character: c, partner: p, beat, trait, log = [], recent = [], continuity, ledger }) {
   if (!env.ANTHROPIC_API_KEY) return null;
   const [min, max] = FORMATS[beat.type === "still" ? "keyart" : beat.format].shots;
   const long = beat.kind === "episode";
@@ -314,7 +314,9 @@ export async function writeBeat({ env = process.env, fetcher = fetch, character:
       console.warn("writer_http", c.id, beat.kind, res.status);
       return null;
     }
-    const raw = (await res.json()).content?.find((b) => b.type === "text")?.text ?? "";
+    const json = await res.json();
+    ledger?.llm(json.usage); // every call is paid for, whether or not its answer is used
+    const raw = json.content?.find((b) => b.type === "text")?.text ?? "";
     const out = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1));
     // Too many shots are trimmed; too few, or no caption or summary, and the template is used instead.
     const shots = (Array.isArray(out.shots) ? out.shots.map((s) => text(s, 280)).filter(Boolean) : []).slice(0, max);
@@ -348,7 +350,7 @@ async function writeOrRetry(args) {
 
 const fresh = () => ({ beat: 0, traits: [], forms: [], bonds: {}, log: [] });
 
-export function createStory({ store, pipeline, env = process.env, fetcher = fetch, now = () => new Date() }) {
+export function createStory({ store, pipeline, env = process.env, fetcher = fetch, now = () => new Date(), ledger = null }) {
   store.meta.samples ??= {};
   const seconds = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
@@ -452,7 +454,7 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
     const recent = all.flatMap((o) => [...o.story.log, ...(o.story.moments ?? [])].map((l) => ({ at: l.at, s: `${o.name}: ${l.summary}${l.setting ? ` [${l.setting}]` : ""}` })))
       .sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).map((x) => x.s);
     const continuity = continuityFor(c, beat.kind, season);
-    const written = await writeOrRetry({ env, fetcher, character: subject, partner, beat: shape, trait, log: c.story.log, recent, continuity });
+    const written = await writeOrRetry({ env, fetcher, ledger, character: subject, partner, beat: shape, trait, log: c.story.log, recent, continuity });
     if (written?.bible && !c.story.bible) c.story.bible = written.bible;
     const templates = TEMPLATES[solo === beat ? beat.kind : "origin"];
     const recall = !written && beat.kind === "flashback" && continuity?.earlier_seasons?.length ? continuity.earlier_seasons.at(-1) : undefined;
@@ -489,7 +491,7 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
     const beat = { ...MOMENT, format: kind.format, direction: kind.direction, camera: `${camera}, ${light}` };
     const season = Math.floor(c.story.beat / ARC.length);
     const continuity = kind.mood === "fight" ? continuityFor(c, "fight", season) : undefined;
-    const written = await writeOrRetry({ env, fetcher, character: subject, partner, beat, log: c.story.log, recent, continuity });
+    const written = await writeOrRetry({ env, fetcher, ledger, character: subject, partner, beat, log: c.story.log, recent, continuity });
     if (written?.bible && !c.story.bible) c.story.bible = written.bible;
     const brief = written ?? pick(MOOD_TEMPLATES[kind.mood] ?? TEMPLATES.quiet, hash(c.id) + n)(subject, partner);
     const piece = await pipeline.create({
@@ -512,7 +514,7 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
     const subject = { ...c, traits: c.story.traits, bible: c.story.bible };
     const recent = all.flatMap((o) => [...o.story.log, ...(o.story.moments ?? [])].map((l) => ({ at: l.at, s: `${o.name}: ${l.summary}${l.setting ? ` [${l.setting}]` : ""}` })))
       .sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).map((x) => x.s);
-    const written = await writeOrRetry({ env, fetcher, character: subject, partner, beat: EPISODE, log: c.story.log, recent });
+    const written = await writeOrRetry({ env, fetcher, ledger, character: subject, partner, beat: EPISODE, log: c.story.log, recent });
     if (written?.bible && !c.story.bible) c.story.bible = written.bible;
     const brief = written ?? TEMPLATES.episode[0](subject, partner);
     const n = (c.story.episodes ?? 0) + 1;

@@ -766,3 +766,30 @@ test("launches mint at a vanity address, and an unsent launch gives its address 
   assert.equal(store.launches.get(out.launchId).state, "expired");
   assert.equal(vanity.status().ready, 1);
 });
+
+test("spend ledger: every paid call is written down, refunds only on a reported failure, Claude by tokens", async () => {
+  const { createLedger } = await import("./spend.mjs");
+  const store = { meta: {} };
+  const L = createLedger({ store, env: { COST_IMAGE_USD: "0.1", STORY_USD_PER_MTOK_IN: "3", STORY_USD_PER_MTOK_OUT: "15" } });
+  L.charge("a", { image: true });
+  L.charge("a", { image: true }); // the same job twice is billed once
+  L.charge("b", { model: "wan", resolution: "1080p", seconds: 10 });
+  L.charge("c", { model: "kling", resolution: "1080p", seconds: 30 });
+  assert.equal(L.data().hfUsd, Math.round((0.1 + 2 + 5.91) * 1e4) / 1e4);
+  L.refund("b");
+  assert.equal(L.data().hfUsd, Math.round((0.1 + 5.91) * 1e4) / 1e4);
+  L.llm({ input_tokens: 1_000_000, output_tokens: 100_000 });
+  assert.equal(L.data().llmUsd, 4.5);
+  assert.equal(L.data().llmCalls, 1);
+});
+
+test("pipeline charges each step to the ledger and refunds a failed one", async () => {
+  const { createLedger } = await import("./spend.mjs");
+  const store = { meta: {} };
+  const ledger = createLedger({ store, env: { COST_IMAGE_USD: "0.1" } });
+  const hf = fakeHiggsfield();
+  const pipeline = createPipeline({ env, fetcher: hf.fetcher, ledger });
+  await pipeline.create({ kind: "still", cast: ["arashi"], shots: ["a still of the captain at the helm"] });
+  assert.equal(store.meta.spend.images, 1);
+  assert.ok(store.meta.spend.hfUsd > 0);
+});

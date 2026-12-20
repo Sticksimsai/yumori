@@ -23,6 +23,7 @@ let hfKey = { ok: null, reason: "not_checked" };
 import { CAST, createPipeline } from "./pipeline.mjs";
 import { chainReader, confirmLaunch, LaunchError, loadLaunchConfig, prepareLaunch, PRESET, reclaimVanity, tokenMetadata } from "./launch.mjs";
 import { createVanity } from "./vanity.mjs";
+import { createLedger } from "./spend.mjs";
 import { createStory } from "./story.mjs";
 import { createPreviews } from "./preview.mjs";
 import { createStore } from "./store.mjs";
@@ -58,14 +59,16 @@ async function onSceneChange(scene) {
   }
   await store.save();
 }
-const pipeline = createPipeline({ env, scenes: store.scenes, onChange: onSceneChange });
-const story = createStory({ store, pipeline, env });
-const previews = createPreviews({ env, previews: store.previews, onChange: () => store.save() });
+// Every paid call (Higgsfield jobs, Claude writer calls) is written to the spend ledger as it is made.
+const ledger = createLedger({ store, env });
+const pipeline = createPipeline({ env, scenes: store.scenes, onChange: onSceneChange, ledger });
+const story = createStory({ store, pipeline, env, ledger });
+const previews = createPreviews({ env, previews: store.previews, onChange: () => store.save(), ledger });
 const site = pipeline.settings.site;
 const apiOrigin = (process.env.PUBLIC_API_URL || "").replace(/\/$/, "");
 const pfp = createPfp();
 const coins = createCoinStats({ rpcUrl: launch.config?.rpcUrl });
-const stats = createStats({ store, pipeline, characters: () => [...store.characters.values()], rpcUrl: launch.config?.rpcUrl, coins, env });
+const stats = createStats({ store, pipeline, characters: () => [...store.characters.values()], rpcUrl: launch.config?.rpcUrl, coins, env, ledger });
 const visitor = (req) => String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").split(",")[0].trim();
 // ALLOWED_ORIGIN may list several origins, comma separated (the custom domain and the onrender one).
 const origins = (env.ALLOWED_ORIGIN || site).split(",").map((o) => o.trim().replace(/\/$/, "")).filter(Boolean);

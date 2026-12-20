@@ -13,15 +13,8 @@ import { CAST } from "./pipeline.mjs";
 import { createRequire } from "node:module";
 const pump = createRequire(import.meta.url)("@pump-fun/pump-sdk");
 
-/** USD per output second of video, by model and resolution; USD per image. */
-export function rates(env = process.env) {
-  const n = (k, d) => (Number.isFinite(Number(env[k])) && env[k] !== "" && env[k] != null ? Number(env[k]) : d);
-  return {
-    image: n("COST_IMAGE_USD", 0.08),
-    wan: { "480p": n("COST_WAN_480_USD", 0.05), "720p": n("COST_WAN_720_USD", 0.1), "1080p": n("COST_WAN_1080_USD", 0.2) },
-    kling: { "480p": n("COST_KLING_480_USD", 0.049), "1080p": n("COST_KLING_1080_USD", 0.197) },
-  };
-}
+import { rates } from "./spend.mjs";
+export { rates };
 
 const day = (iso) => String(iso).slice(0, 10);
 
@@ -36,7 +29,7 @@ export function pieceCost(p, r, { resolution = "1080p", episodeResolution = "108
   return { images, videoSeconds: p.videoUrl ? p.seconds || 0 : 0, usd: images * r.image + video };
 }
 
-export function createStats({ store, pipeline, characters, rpcUrl, conn = rpcUrl ? new Connection(rpcUrl, "confirmed") : null, coins, env = process.env, now = () => Date.now(), ttlMs = 60_000 }) {
+export function createStats({ store, pipeline, characters, rpcUrl, conn = rpcUrl ? new Connection(rpcUrl, "confirmed") : null, coins, env = process.env, now = () => Date.now(), ttlMs = 60_000, ledger = null }) {
   store.meta.fees ??= {}; // per mint: { lastLamports, paidLamports }
   let cache = null;
 
@@ -113,6 +106,51 @@ export function createStats({ store, pipeline, characters, rpcUrl, conn = rpcUrl
     totals.images += previewImages;
     totals.spendUsd += previewImages * r.image;
 
+    // Spend from the ledger. Pieces made before the ledger existed are counted from the per-piece estimate
+    // above (taken once and kept, so clearing old previews or pieces cannot lower it); everything since comes
+    // from the ledger, which writes down each paid call as it is made.
+    let spend = { higgsfieldUsd: totals.spendUsd, writerUsd: 0, writerCalls: 0, writerTokens: 0, adjustUsd: r.adjust ?? 0, since: null, refunds: 0 };
+    if (ledger) {
+      const L = ledger.data();
+      if (!L.baseline) {
+        const cut = Date.parse(L.since);
+        const before = pieces.filter((p) => Date.parse(p.createdAt) < cut);
+        const days = {};
+        let usd = previewImages * r.image;
+        for (const p of before) {
+          const c = pieceCost(p, r, opts);
+          usd += c.usd;
+          days[day(p.createdAt)] = (days[day(p.createdAt)] ?? 0) + c.usd;
+        }
+        L.baseline = { usd: Math.round(usd * 100) / 100, days, hours: Object.fromEntries([...byHour.entries()].filter(([k]) => Date.parse(`${k}:00:00Z`) < cut).map(([k, h]) => [k, h.spendUsd])) };
+      }
+      spend = {
+        higgsfieldUsd: L.baseline.usd + L.hfUsd,
+        writerUsd: L.llmUsd,
+        writerCalls: L.llmCalls,
+        writerTokens: L.llmIn + L.llmOut,
+        adjustUsd: r.adjust ?? 0,
+        since: L.since,
+        refunds: L.refunds,
+      };
+      totals.spendUsd = spend.higgsfieldUsd + spend.writerUsd + spend.adjustUsd;
+      // Days and hours: the baseline before the ledger, the ledger after.
+      byDay.clear();
+      for (const [d, usd] of Object.entries(L.baseline.days)) byDay.set(d, { day: d, spendUsd: usd, images: 0, videos: 0 });
+      for (const [d, b] of Object.entries(L.days)) {
+        const e = byDay.get(d) ?? { day: d, spendUsd: 0, images: 0, videos: 0 };
+        e.spendUsd += b.hfUsd + b.llmUsd; e.images += b.images; e.videos += b.videos;
+        byDay.set(d, e);
+      }
+      byHour.clear();
+      for (const [k, usd] of Object.entries(L.baseline.hours)) byHour.set(k, { hour: `${k}:00:00Z`, spendUsd: usd, images: 0, videos: 0 });
+      for (const [k, b] of Object.entries(L.hours)) {
+        const e = byHour.get(k) ?? { hour: `${k}:00:00Z`, spendUsd: 0, images: 0, videos: 0 };
+        e.spendUsd += b.hfUsd + b.llmUsd; e.images += b.images; e.videos += b.videos;
+        byHour.set(k, e);
+      }
+    }
+
     const launched = characters().filter((c) => c.mint);
     const [onChain, market] = await Promise.all([
       chain(launched),
@@ -129,6 +167,7 @@ export function createStats({ store, pipeline, characters, rpcUrl, conn = rpcUrl
     await store.save?.();
     return {
       updatedAt: new Date(now()).toISOString(),
+      spend,
       totals: { ...totals, previewImages, posts: store.posts?.length ?? 0, characters: characters().length + Object.keys(CAST).length, launched: launched.length },
       fees: { earnedSol, unclaimedSol, treasurySol: onChain.treasurySol, solUsd, earnedUsd: solUsd ? earnedSol * solUsd : null },
       coins: coinRows,
@@ -139,7 +178,7 @@ export function createStats({ store, pipeline, characters, rpcUrl, conn = rpcUrl
         return byHour.get(k) ?? { hour: `${k}:00:00Z`, spendUsd: 0, images: 0, videos: 0 };
       }),
       rates: r,
-      note: "API spend is estimated from Higgsfield's published API rates for each finished step. Fees are read on chain from each coin's creator-fee vault.",
+      note: "Spend is written down as each paid call is made: Higgsfield jobs at its published API rates (refunded if Higgsfield reports a job failed) and every Claude writer call from its token counts. Fees are read on chain from each coin's creator-fee vault.",
     };
   }
 
