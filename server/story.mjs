@@ -364,7 +364,7 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
       setback: back ? `${back.name} returns from season ${back.season + 1}, stronger than before, and beats them. Use the same name and look (give it in foe).` : "Introduce a new opponent who beats them (give it in foe).",
       training: back ? `They train specifically to answer ${back.name}'s return.` : undefined,
       change: "The change comes from something that happened in an earlier season; show the callback.",
-      showdown: back ? `Season finale: a rematch with ${back.name}, who has returned from season ${back.season + 1}. Their ally fights beside them and this time they win (give the opponent in foe).` : undefined,
+      showdown: back ? `Season finale: a rematch with ${back.name}, who has returned from season ${back.season + 1}. Their ally fights beside them and this time they win (give the opponent in foe).` : "Season finale against a named original opponent tied to something from an earlier season (give it in foe), so they can return later.",
       fight: back ? `${back.name} from season ${back.season + 1} shows up again (give it in foe).` : "Introduce a named original opponent (give it in foe).",
     };
     return { season: season + 1, earlier_seasons: earlier, rivals, instruction: by[kind] };
