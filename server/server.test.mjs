@@ -654,3 +654,37 @@ test("side posts rotate moods, cameras and partners; partner posts feature and b
   assert.deepEqual(bond.feat, ["oni"]);
   assert.equal(c.story.bonds.oni, 3);
 });
+
+test("later seasons cut back to earlier ones and bring old opponents back", async () => {
+  const briefs = [];
+  const writer = async (_url, init) => {
+    const body = JSON.parse(init.body);
+    const brief = JSON.parse(body.messages[0].content);
+    briefs.push(brief);
+    const shots = Array.from({ length: brief.beat === "showdown" ? 2 : brief.beat === "setback" ? 3 : brief.beat === "flashback" ? 1 : 4 }, (_, i) => `shot ${i + 1} of the scene`);
+    const foe = ["setback", "showdown"].includes(brief.beat) ? { name: "Gravel King", look: "a hulking stone guardian with moss shoulders" } : undefined;
+    return { ok: true, json: async () => ({ content: [{ type: "text", text: JSON.stringify({ setting: "a ridge at dusk", shots, sound: "wind", caption: "it happened", summary: `${brief.beat} happened`, foe }) }] }) };
+  };
+  let t = Date.parse("2026-01-01T12:00:00Z");
+  const hf = fakeHiggsfield();
+  const store = { characters: new Map([["mika", { ...mika }]]), posts: [], meta: {}, save: async () => {} };
+  let story;
+  const pipeline = createPipeline({ env: { ...env, DAILY_SCENE_CAP: "999" }, fetcher: hf.fetcher, onChange: (p) => store.posts.unshift(...story.settle(p)) });
+  story = createStory({ store, pipeline, env: { ANTHROPIC_API_KEY: "k", VIDEO_EVERY_MIN: "0" }, fetcher: writer, now: () => new Date(t) });
+  // Two full seasons plus the start of the third.
+  for (let i = 0; i < 20; i++) {
+    await story.tick("mika");
+    for (let k = 0; k < 4; k++) { hf.finishAll(); await pipeline.advanceAll(); }
+    t += 60_000;
+  }
+  const s1setback = briefs.find((b) => b.beat === "setback");
+  assert.match(s1setback.continuity.instruction, /Introduce/);
+  const s2 = briefs.filter((b) => b.continuity?.season === 2);
+  assert.match(s2.find((b) => b.beat === "origin").continuity.instruction, /Season 2 begins/);
+  assert.match(s2.find((b) => b.beat === "flashback").continuity.instruction, /Cut back to this moment from an earlier season/);
+  assert.match(s2.find((b) => b.beat === "setback").continuity.instruction, /Gravel King returns from season 1/);
+  assert.match(s2.find((b) => b.beat === "showdown").continuity.instruction, /rematch with Gravel King/);
+  const arc = story.arcs().mika;
+  assert.equal(arc.season, 3);
+  assert.deepEqual(arc.rivals, [{ name: "Gravel King", season: 1, beaten: true }]);
+});
