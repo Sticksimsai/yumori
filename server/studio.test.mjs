@@ -1,0 +1,180 @@
+// Yumori Studio tests: offline, with a fake Higgsfield and a fake chain.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { generateKeyPairSync, sign as edSign } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { existsSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import bs58 from "bs58";
+import { Keypair, Transaction } from "@solana/web3.js";
+import { buildDeposit, createStudio, createStudioStore, depositAmount, exportScene, framePrompt, normaliseShot, setRender, pricing, quote, shotPrompt, USDC_MINT, verifySignature } from "./studio.mjs";
+
+const env = { HF_API_KEY_ID: "id", HF_API_KEY_SECRET: "secret", TREASURY_WALLET: "FxtU3BwFyRC6qGtTd1nvfdBbUjJ94rDkT2iP25A3R6es" };
+const oni = { id: "oni", name: "Oni", look: "a brawler with red horns", keyArtUrl: "https://example.test/cast/oni.jpg" };
+const kura = { id: "kurayami", name: "Kurayami", look: "a demon noblewoman", keyArtUrl: "https://cdn.test/kura.png" };
+const castLookup = (id) => ({ oni, kurayami: kura })[id];
+const base = { prompt: "Oni bows before Kurayami on her candlelit throne", cast: ["oni", "kurayami"], location: "classroom", time: "night", angle: "low", move: "dolly_zoom", lens: "85", duration: 5, resolution: "720p" };
+
+function fakeHf() {
+  const calls = [], jobs = new Map();
+  const fetcher = async (url, init = {}) => {
+    calls.push({ url, init });
+    const json = (b) => ({ ok: true, status: 200, json: async () => b });
+    if (init.method === "POST") { const id = `job${jobs.size + 1}`; jobs.set(id, { status: "queued", video: url.includes("happy-wan") }); return json({ request_id: id }); }
+    const job = jobs.get(url.split("/").at(-2));
+    if (job.status !== "completed") return json({ status: job.status });
+    return json(job.video ? { status: "completed", video: { url: "https://cdn.test/v.mp4" } } : { status: "completed", images: [{ url: "https://cdn.test/frame.png" }] });
+  };
+  return { fetcher, calls, finishAll: (st = "completed") => jobs.forEach((j) => j.status === "queued" && (j.status = st)) };
+}
+function wallet() {
+  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+  const raw = publicKey.export({ format: "der", type: "spki" }).subarray(-32);
+  return { address: bs58.encode(raw), sign: (msg) => bs58.encode(edSign(null, Buffer.from(msg), privateKey)) };
+}
+async function signedIn(studio) {
+  const w = wallet();
+  const { message } = studio.nonce(w.address);
+  const { token } = await studio.session(w.address, message, w.sign(message));
+  return { w, token, me: studio.auth(token) };
+}
+
+test("a shot is validated, priced and compiled into film language", () => {
+  const s = normaliseShot(base);
+  assert.equal(s.lens, "85"); assert.equal(s.style, "cel"); assert.equal(s.aspect, "16:9");
+  assert.throws(() => normaliseShot({ prompt: "hi" }), /prompt_too_short|describe/);
+  assert.throws(() => normaliseShot({ ...base, lines: [{ speaker: "tsuki", jp: "こんにちは" }] }), /not in this shot/);
+  // Defaults: $0.40/s at 720p (x2 at 1080p), $0.35 frame, $0.35 voice: at least 4x cost.
+  assert.equal(quote(s, pricing({})), 2_350_000);
+  assert.equal(quote(normaliseShot({ ...base, resolution: "1080p", lines: [{ speaker: "oni", jp: "借りは返す。" }] }), pricing({})), 4_700_000);
+  assert.equal(quote(s, pricing({ STUDIO_USD_PER_SECOND: "0.5" })), 2_850_000); // configurable upwards
+  // ...but never below a 300% markup on cost, whatever is set.
+  assert.equal(quote(s, pricing({ STUDIO_USD_PER_SECOND: "0.1", STUDIO_FRAME_USD: "0.01" })), 2_320_000);
+  const fp = framePrompt(s, [oni, kura]);
+  assert.match(fp, /low angle/); assert.match(fp, /85mm/); assert.match(fp, /classroom/);
+  assert.doesNotMatch(fp, /previz render/); // no layout reference without a site URL
+  // Preset sets: the render for set, light and angle is the frame's layout reference.
+  assert.equal(setRender(s, "https://yumori.studio/"), "https://yumori.studio/studio/sets/classroom-night-low.jpg");
+  assert.equal(setRender(normaliseShot({ ...base, time: "dawn", angle: "closeup" }), "https://y.s"), "https://y.s/studio/sets/classroom-day-eye.jpg");
+  assert.equal(setRender(normaliseShot({ ...base, location: "custom" }), "https://y.s"), null);
+  assert.match(framePrompt(s, [oni, kura], true), /previz render of the set/);
+  const air = normaliseShot({ ...base, fog: "dense", haze: "violet", volumetrics: "rays", lighting: "candle", texture: "grain", particles: "embers" });
+  assert.match(framePrompt(air, []), /dense fog.*violet haze.*god rays.*candlelight.*embers.*film grain/);
+  assert.match(shotPrompt(air, []), /Atmosphere, kept consistent/);
+  assert.equal(normaliseShot({ ...base, fog: "lots" }).fog, "none");
+  const sp = shotPrompt(normaliseShot({ ...base, lines: [{ speaker: "kurayami", jp: "立ちなさい。", emotion: "cold" }] }), [oni, kura]);
+  assert.match(sp, /@Image1 as the first frame/); assert.match(sp, /Kurayami \(@Image3\)/); assert.match(sp, /dolly zoom vertigo/);
+  assert.match(sp, /in a cold voice.*「立ちなさい。」/); assert.match(sp, /Lip sync/);
+});
+
+test("sign-in needs a valid signature over a fresh message", async () => {
+  const db = await createStudioStore({});
+  const studio = createStudio({ env, db, castLookup, fetcher: fakeHf().fetcher });
+  const w = wallet(), other = wallet();
+  const { message } = studio.nonce(w.address);
+  assert.equal(verifySignature(w.address, message, w.sign(message)), true);
+  await assert.rejects(studio.session(w.address, message, other.sign(message)), /bad_signature/);
+  await assert.rejects(studio.session(w.address, message + "x", w.sign(message + "x")), /new sign-in/);
+  const { token } = await studio.session(w.address, message, w.sign(message));
+  assert.equal(studio.auth(token), w.address);
+  await assert.rejects(studio.session(w.address, message, w.sign(message)), /new sign-in/); // nonce is single use
+  assert.throws(() => studio.auth("nope"), /sign in again/);
+});
+
+test("a shot is charged up front, made frame then video, and refunded if it fails", async () => {
+  const hf = fakeHf();
+  const db = await createStudioStore({});
+  const studio = createStudio({ env, db, castLookup, fetcher: hf.fetcher });
+  const { me } = await signedIn(studio);
+  await assert.rejects(studio.order(me, base), /top up/);
+  await studio.grant(me, 5);
+  const shot = await studio.order(me, base);
+  assert.equal(shot.state, "frame"); assert.equal(shot.usd, 2.35);
+  assert.equal(studio.me(me).usd, 2.65);
+  const frame = JSON.parse(hf.calls[0].init.body);
+  assert.deepEqual(frame.image_urls, [oni.keyArtUrl, kura.keyArtUrl]);
+  hf.finishAll();
+  assert.equal((await studio.getShot(me, shot.id)).state, "video");
+  const video = JSON.parse(hf.calls.find((c) => c.url.includes("happy-wan")).init.body);
+  assert.deepEqual(video.image_urls, ["https://cdn.test/frame.png", oni.keyArtUrl, kura.keyArtUrl]);
+  assert.equal(video.duration, 5); assert.equal(video.resolution, "720p");
+  hf.finishAll();
+  const done = await studio.getShot(me, shot.id);
+  assert.equal(done.state, "done"); assert.equal(done.videoUrl, "https://cdn.test/v.mp4");
+  // A failed shot gives the money back once.
+  const bad = await studio.order(me, base);
+  hf.finishAll("failed");
+  const f = await studio.getShot(me, bad.id);
+  assert.equal(f.state, "failed"); assert.equal(f.refunded, true);
+  await studio.getShot(me, bad.id);
+  assert.equal(studio.me(me).usd, 2.65);
+  // Someone else cannot read the shot.
+  const { me: other } = await signedIn(studio);
+  await assert.rejects(studio.getShot(other, shot.id), /not_found/);
+});
+
+test("deposits credit only USDC that moved from the wallet to the treasury, once", async () => {
+  const db = await createStudioStore({});
+  let w;
+  const tx = (sent, received, mint = USDC_MINT, owner) => ({
+    meta: {
+      err: null,
+      preTokenBalances: [{ mint, owner: owner ?? w, uiTokenAmount: { amount: "50000000" } }, { mint, owner: env.TREASURY_WALLET, uiTokenAmount: { amount: "0" } }],
+      postTokenBalances: [{ mint, owner: owner ?? w, uiTokenAmount: { amount: String(50_000_000 - sent) } }, { mint, owner: env.TREASURY_WALLET, uiTokenAmount: { amount: String(received) } }],
+    },
+  });
+  const txs = {};
+  const chain = { getTransaction: async (sig) => txs[sig] ?? null, getLatestBlockhash: async () => ({ blockhash: Keypair.generate().publicKey.toBase58(), lastValidBlockHeight: 1 }) };
+  const studio = createStudio({ env, db, castLookup, chain, fetcher: fakeHf().fetcher });
+  const s = await signedIn(studio); w = s.me;
+  const sig = (n) => bs58.encode(Buffer.alloc(64, n));
+  txs[sig(1)] = tx(20_000_000, 20_000_000);
+  assert.deepEqual(await studio.confirmDeposit(w, sig(1)), { usd: 20, credited: 20 });
+  assert.equal((await studio.confirmDeposit(w, sig(1))).already, true);
+  assert.equal(studio.me(w).usd, 20);
+  txs[sig(2)] = tx(5_000_000, 5_000_000, "So11111111111111111111111111111111111111112");
+  await assert.rejects(studio.confirmDeposit(w, sig(2)), /did not send USDC/);
+  txs[sig(3)] = tx(5_000_000, 5_000_000, USDC_MINT, Keypair.generate().publicKey.toBase58()); // someone else's transfer
+  await assert.rejects(studio.confirmDeposit(w, sig(3)), /did not send USDC/);
+  assert.equal(depositAmount({ meta: { err: { x: 1 } } }, { wallet: w, treasury: env.TREASURY_WALLET }), 0);
+  // The prepared transfer is a real unsigned transaction paying the treasury's USDC account.
+  await assert.rejects(studio.prepareDeposit(w, 1), /deposit between/);
+  const { transaction } = await studio.prepareDeposit(w, 25);
+  const t = Transaction.from(Buffer.from(transaction, "base64"));
+  assert.equal(t.feePayer.toBase58(), w);
+  assert.equal(t.instructions.length, 3);
+});
+
+test("a scene of finished shots exports to one mp4 with transitions", { timeout: 120_000 }, async () => {
+  const ffmpeg = (await import("ffmpeg-static")).default;
+  const dir = tmpdir();
+  const clip = (name, color, audio) => {
+    const f = join(dir, name);
+    execFileSync(ffmpeg, ["-y", "-f", "lavfi", "-i", `color=c=${color}:s=640x360:d=1.5:r=24`, ...(audio ? ["-f", "lavfi", "-i", "sine=f=440:d=1.5", "-shortest"] : []), "-pix_fmt", "yuv420p", f], { stdio: "ignore" });
+    return f;
+  };
+  const files = [clip("a.mp4", "red", true), clip("b.mp4", "blue", false), clip("c.mp4", "green", true)];
+  const out = join(dir, "scene-test.mp4");
+  await exportScene({ files, transitions: ["fade", "cut"], out, ffmpeg });
+  assert.ok(existsSync(out) && statSync(out).size > 5000);
+  const info = (() => { try { execFileSync(ffmpeg, ["-i", out], { stdio: "pipe" }); } catch (e) { return String(e.stderr); } })();
+  const [, m, s] = /Duration: \d+:(\d+):([\d.]+)/.exec(info);
+  const dur = Number(m) * 60 + Number(s);
+  assert.ok(dur > 3.9 && dur < 4.4, `duration ${dur}`); // 4.5s minus a 0.4s fade and a tiny cut
+  assert.match(info, /Audio/);
+});
+
+test("shots take a shot size, a narrator and reference images", async () => {
+  const { normaliseShot, shotPrompt, framePrompt, quote, pricing } = await import("./studio.mjs");
+  const s = normaliseShot({ prompt: "a fighter leaps across rooftops", framing: "ecu", narrator: { voice: "storyteller", text: "その夜、彼は走った。" }, refs: ["ref:not-a-uuid", "https://evil.example/x.jpg"] });
+  assert.equal(s.framing, "ecu");
+  assert.equal(s.narrator.voice, "storyteller");
+  assert.match(shotPrompt(s, []), /extreme close-up/);
+  assert.match(shotPrompt(s, []), /Narration: voice-over by an old storyteller/);
+  assert.match(framePrompt(s, []), /extreme close-up/);
+  const plain = normaliseShot({ prompt: "a fighter leaps across rooftops" });
+  assert.equal(plain.narrator, null);
+  assert.ok(quote(s, pricing({})) > quote(plain, pricing({})));
+  assert.equal(normaliseShot({ prompt: "a fighter leaps", narrator: { voice: "nope", text: "hi" } }).narrator, null);
+});

@@ -110,3 +110,15 @@ export async function signAndSend(transactions: string[], onStep?: (i: number) =
 }
 
 export const short = (a: string) => `${a.slice(0, 4)}…${a.slice(-4)}`;
+
+/** Sign a plain-text message (used to sign in to Yumori Studio). Returns the signature in base58. */
+export async function signMessage(message: string) {
+  if (!current) throw new Error("Connect your wallet first.");
+  const feature = current.wallet.features["solana:signMessage"] as
+    | { signMessage: (...inputs: { account: unknown; message: Uint8Array }[]) => Promise<{ signature: Uint8Array }[]> }
+    | undefined;
+  if (!feature) throw new Error(`${current.wallet.name} cannot sign messages. Try another wallet.`);
+  const [out] = await feature.signMessage({ account: current.account, message: new TextEncoder().encode(message) });
+  if (!out?.signature) throw new Error("The wallet did not sign the message.");
+  return bs58.encode(out.signature);
+}

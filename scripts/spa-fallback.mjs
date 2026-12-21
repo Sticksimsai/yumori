@@ -3,7 +3,7 @@
 // (and to 404.html) so deep links work without one.
 import { cpSync, mkdirSync, readFileSync } from "node:fs";
 
-const routes = ["explore", "launch", "docs", "stats"];
+const routes = ["explore", "launch", "docs", "studio", "stats"];
 const data = readFileSync("src/lib/data.ts", "utf8");
 for (const m of data.matchAll(/^\s*id: "([a-z0-9-]+)", name:/gm)) routes.push(`c/${m[1]}`);
 

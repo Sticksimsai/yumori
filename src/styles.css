@@ -1153,6 +1153,20 @@ button.wall-tile:disabled { opacity: 0.6; cursor: default; }
 .hl-text { margin: 0; line-height: 1.5; }
 .hl-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
 @media (prefers-reduced-motion: reduce) { .hl-kicker i { animation: none; } }
+.nav-item.soon { opacity: .45; cursor: default; }
+.nav-item.soon:hover { background: none; }
+.soon-tag { margin-left: auto; font: 700 9.5px var(--mono, ui-monospace); letter-spacing: .14em; color: var(--p); border: 1px solid rgba(194,244,51,.35); border-radius: 99px; padding: 2px 7px; }
+.docs-how { margin-bottom: 28px; }
+.price-table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 14px; }
+.price-table th, .price-table td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--bd); }
+.price-table th { font-size: 12px; color: var(--mu); font-weight: 600; }
+.price-table td.num { color: var(--fg); }
+.docs-how > * { margin-left: 0 !important; margin-right: 0 !important; }
+.yume-feats { list-style: none; padding: 0; margin: 14px 0 6px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.yume-feats li { display: flex; flex-direction: column; gap: 4px; padding: 14px; border: 1px solid var(--bd); border-radius: 12px; background: rgba(255,255,255,.02); }
+.yume-feats li b { font-size: 14px; }
+.yume-feats li span { font-size: 13px; color: var(--mu); line-height: 1.5; }
+@media (max-width: 640px) { .yume-feats { grid-template-columns: 1fr; } }
 .reply-to{font-size:13px;margin:2px 0 -2px}
 .post.is-reply{padding-left:44px;border-top-color:transparent;position:relative}
 .post.is-reply::before{content:"";position:absolute;left:39px;top:-14px;height:30px;width:2px;background:var(--bd)}
