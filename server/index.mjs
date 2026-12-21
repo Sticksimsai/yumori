@@ -83,7 +83,7 @@ function studioCast() {
   const live = [...store.characters.values()].filter((c) => c.keyArtUrl).map((c) => ({ id: c.id, name: c.name, look: c.look, keyArtUrl: c.keyArtUrl, avatar: apiOrigin ? `${apiOrigin}/pfp/${c.id}.png` : c.keyArtUrl, kind: "launched", ticker: c.ticker }));
   return [...live, ...ex];
 }
-const studio = createStudio({ env, db: studioDb, chain: studioChain, ffmpeg: ffmpegPath, castLookup: (id) => studioCast().find((c) => c.id === id), holderMints: () => [...store.characters.values()].map((c) => c.mint).filter(Boolean) });
+const studio = createStudio({ env, db: studioDb, chain: studioChain, ffmpeg: ffmpegPath, castLookup: (id) => studioCast().find((c) => c.id === id) });
 const bearer = (req) => (req.headers.authorization || "").replace(/^Bearer /, "");
 const stats = createStats({ store, pipeline, characters: () => [...store.characters.values()], rpcUrl: launch.config?.rpcUrl, coins, env, ledger });
 const visitor = (req) => String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").split(",")[0].trim();

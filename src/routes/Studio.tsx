@@ -625,7 +625,7 @@ export function HolderClaim({ me, onDone }: { me: Me; onDone: (usd: number) => v
       <span className="st-holder-k kj">夢</span>
       <div className="st-holder-t">
         <b>{state === "done" ? "Holder credit claimed" : `Holders get ${fmt(h.credit ?? 5)} free`}</b>
-        <span>{state === "done" ? (msg || `${fmt(h.claimedUsd || h.credit || 5)} was added to this wallet.`) : msg || `For wallets that held ${(h.min ?? 0).toLocaleString("en-US")}+ of a Yumori character coin at the snapshot. Once per wallet.`}</span>
+        <span>{state === "done" ? (msg || `${fmt(h.claimedUsd || h.credit || 5)} was added to this wallet.`) : msg || `For wallets that held ${(h.min ?? 0).toLocaleString("en-US")}+ $YUMORI at the snapshot. Once per wallet.`}</span>
       </div>
       {state !== "done" && <button className="st-gen" onClick={claim} disabled={state === "busy"}>{state === "busy" ? "Checking…" : "Claim"}</button>}
     </div>
