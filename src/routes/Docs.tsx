@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Link } from "react-router-dom";
 import { BEATS, media } from "../lib/data";
-import { API, useRemote } from "../lib/remote";
-import { short } from "../lib/wallet";
+
 import { Head, RailCard, Shell } from "../components/ui";
 import { Crossovers, Multiverse, OnAir } from "../components/about";
+import { HowItWorks } from "../components/media";
 
 // Happy Wan list price on the Higgsfield API is $0.05 to $0.20 per second across
 // 480p to 1080p (checked Dec 2026). The 720p figure is our midpoint estimate.
@@ -72,8 +71,6 @@ const FAQ = [
 ];
 
 export default function Docs() {
-  const { config, loaded } = useRemote();
-  const launch = config?.launch;
   const [fee, setFee] = useState(FEE_DEFAULT);
   const FEE_PCT = fee;
   const [spend, setSpend] = useState(100);
@@ -92,16 +89,11 @@ export default function Docs() {
   const volumePerEpisode = spend > 0 ? episodeCost / ((FEE_PCT / 100) * (spend / 100)) : Infinity;
   const art = media("arashi");
 
-  const checks = [
-    { label: "Treasury wallet", ok: !!launch?.live || (!!launch && !launch.missing?.includes("TREASURY_WALLET")), value: launch?.treasury ? short(launch.treasury) : undefined },
-    { label: "Solana connection", ok: !!launch?.live || (!!launch && !launch.missing?.includes("SOLANA_RPC_URL")) },
-    { label: "Higgsfield API key", ok: !!config?.scenes },
-  ];
 
   const rail = (
     <>
       <RailCard title="On this page">
-        {[["#loop", "The money loop"], ["#status", "Launch status"], ["#launch", "What a launch does"], ["#arc", "How a character develops"], ["#preset", "What you sign"], ["#costs", "What a scene costs"], ["#calculator", "Calculator"], ["#pipeline", "Manga to anime"], ["#guards", "Safety"], ["#faq", "Questions"]].map(([href, label]) => (
+        {[["#how", "How it works"], ["#yume", "YUME 1.0 studio"], ["#loop", "The money loop"], ["#launch", "What a launch does"], ["#arc", "How a character develops"], ["#preset", "What you sign"], ["#costs", "What a scene costs"], ["#calculator", "Calculator"], ["#pipeline", "Manga to anime"], ["#guards", "Safety"], ["#faq", "Questions"]].map(([href, label]) => (
           <a key={href} href={href} className="mu" style={{ fontSize: 13 }}>{label}</a>
         ))}
       </RailCard>
@@ -118,6 +110,7 @@ export default function Docs() {
     <Shell rail={rail}>
       <Head title="Docs" jp="資料" />
       <article className="docs">
+        <section id="how" className="docs-how"><HowItWorks /></section>
         <section className="docs-hero">
           <span className="eyebrow">How Yumori works · 仕組み</span>
           <h2 className="docs-big kj"><span><i>Trading pays</i></span><span><i>for the anime.</i></span></h2>
@@ -126,6 +119,35 @@ export default function Docs() {
             treasury pays Higgsfield to draw the next scene. Creators pay nothing for the videos.
           </p>
         </section>
+
+
+        <Reveal id="yume" className="card calc">
+          <span className="eyebrow">YUME 1.0 · 夢 · coming soon</span>
+          <h2 className="docs-h" style={{ marginTop: 6 }}>The studio: direct your own anime</h2>
+          <p>
+            YUME 1.0 is Yumori's anime studio for anyone, coin or no coin. You build a scene shot by shot on a timeline: pick a
+            scene preset, cast characters, set the shot type, angle, camera move and lens, choose how each shot cuts into the next,
+            and add a narrator or Japanese dialogue. Each shot is drawn as a storyboard frame, then animated, then the shots are cut
+            together into one film you can download.
+          </p>
+          <ul className="yume-feats">
+            <li><b>Scene presets</b><span>Directed shots to start from: fight showdown, impact clash, power-up, stand-off, rooftop chase, eye close-up, rain confession, crane reveal.</span></li>
+            <li><b>Camera</b><span>Shot type from extreme wide to extreme close-up, eight angles, camera moves like orbit, crane and crash zoom, and lenses from 24mm to 135mm.</span></li>
+            <li><b>Timeline</b><span>Drag shots in, stretch them to 4, 5, 8 or 10 seconds, reorder them, and pick one of eight cuts between them.</span></li>
+            <li><b>Voice</b><span>Narrator voices and Japanese dialogue with English subtitles and lip sync.</span></li>
+          </ul>
+          <h3 className="docs-h" style={{ fontSize: 18 }}>Pricing</h3>
+          <p className="mu">Pay as you go in USDC on Solana: top up, and each shot shows its price before you generate it. No subscription. A failed shot is refunded.</p>
+          <table className="price-table">
+            <thead><tr><th>Per shot</th><th>480p</th><th>720p</th><th>1080p</th></tr></thead>
+            <tbody>
+              <tr><td>Video, per second</td><td className="num">$0.20</td><td className="num">$0.40</td><td className="num">$0.80</td></tr>
+              <tr><td>5-second shot</td><td className="num">$1.35</td><td className="num">$2.35</td><td className="num">$4.35</td></tr>
+              <tr><td>10-second shot</td><td className="num">$2.35</td><td className="num">$4.35</td><td className="num">$8.35</td></tr>
+            </tbody>
+          </table>
+          <p className="mu" style={{ fontSize: 13 }}>Every shot includes its storyboard frame ($0.35). Narration or dialogue adds $0.35 a shot. A 45-second scene of nine 5-second shots at 1080p with voice is about $42.</p>
+        </Reveal>
 
         <Multiverse />
         <Crossovers />
@@ -144,30 +166,6 @@ export default function Docs() {
             ))}
           </div>
           <p className="mu">A coin that trades gets more story. A coin nobody trades costs almost nothing.</p>
-        </Reveal>
-
-        <Reveal id="status" className="card calc">
-          <h2 className="docs-h" style={{ marginTop: 0 }}>Launch status</h2>
-          {!API && <p className="mu">This build of the site is not connected to the Yumori service, so it shows the Yumori Originals only.</p>}
-          {API && !loaded && <p className="mu">Checking…</p>}
-          {API && loaded && !config && <p className="mu">The Yumori service is not answering right now.</p>}
-          {API && config && (
-            <>
-              <p className={launch?.live ? "lime" : "mu"} style={{ fontWeight: 700 }}>
-                {launch?.live ? "Launches are open." : `Launches open as soon as everything below is set.`}
-              </p>
-              <ul className="checks">
-                {checks.map((c) => (
-                  <li key={c.label} className={c.ok ? "ok" : ""}>
-                    <span className="tick" aria-hidden="true">{c.ok ? "✓" : "…"}</span>
-                    <span>{c.label}</span>
-                    <span className="num mu right">{c.value ?? (c.ok ? "set" : "waiting")}</span>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-          <Link to="/launch" className="btn" style={{ alignSelf: "flex-start" }}>Create a character</Link>
         </Reveal>
 
         <Reveal id="launch">

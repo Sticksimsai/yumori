@@ -45,10 +45,12 @@ test("a shot is validated, priced and compiled into film language", () => {
   assert.equal(s.lens, "85"); assert.equal(s.style, "cel"); assert.equal(s.aspect, "16:9");
   assert.throws(() => normaliseShot({ prompt: "hi" }), /prompt_too_short|describe/);
   assert.throws(() => normaliseShot({ ...base, lines: [{ speaker: "tsuki", jp: "こんにちは" }] }), /not in this shot/);
-  // Defaults: $0.20/s at 720p, $0.05 frame, $0.10 voice.
-  assert.equal(quote(s, pricing({})), 1_050_000);
-  assert.equal(quote(normaliseShot({ ...base, resolution: "1080p", lines: [{ speaker: "oni", jp: "借りは返す。" }] }), pricing({})), 2_150_000);
-  assert.equal(quote(s, pricing({ STUDIO_USD_PER_SECOND: "0.3" })), 1_550_000); // configurable
+  // Defaults: $0.40/s at 720p (x2 at 1080p), $0.35 frame, $0.35 voice: at least 4x cost.
+  assert.equal(quote(s, pricing({})), 2_350_000);
+  assert.equal(quote(normaliseShot({ ...base, resolution: "1080p", lines: [{ speaker: "oni", jp: "借りは返す。" }] }), pricing({})), 4_700_000);
+  assert.equal(quote(s, pricing({ STUDIO_USD_PER_SECOND: "0.5" })), 2_850_000); // configurable upwards
+  // ...but never below a 300% markup on cost, whatever is set.
+  assert.equal(quote(s, pricing({ STUDIO_USD_PER_SECOND: "0.1", STUDIO_FRAME_USD: "0.01" })), 2_320_000);
   const fp = framePrompt(s, [oni, kura]);
   assert.match(fp, /low angle/); assert.match(fp, /85mm/); assert.match(fp, /classroom/);
   assert.doesNotMatch(fp, /previz render/); // no layout reference without a site URL
@@ -88,8 +90,8 @@ test("a shot is charged up front, made frame then video, and refunded if it fail
   await assert.rejects(studio.order(me, base), /top up/);
   await studio.grant(me, 5);
   const shot = await studio.order(me, base);
-  assert.equal(shot.state, "frame"); assert.equal(shot.usd, 1.05);
-  assert.equal(studio.me(me).usd, 3.95);
+  assert.equal(shot.state, "frame"); assert.equal(shot.usd, 2.35);
+  assert.equal(studio.me(me).usd, 2.65);
   const frame = JSON.parse(hf.calls[0].init.body);
   assert.deepEqual(frame.image_urls, [oni.keyArtUrl, kura.keyArtUrl]);
   hf.finishAll();
@@ -106,7 +108,7 @@ test("a shot is charged up front, made frame then video, and refunded if it fail
   const f = await studio.getShot(me, bad.id);
   assert.equal(f.state, "failed"); assert.equal(f.refunded, true);
   await studio.getShot(me, bad.id);
-  assert.equal(studio.me(me).usd, 3.95);
+  assert.equal(studio.me(me).usd, 2.65);
   // Someone else cannot read the shot.
   const { me: other } = await signedIn(studio);
   await assert.rejects(studio.getShot(other, shot.id), /not_found/);

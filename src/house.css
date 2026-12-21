@@ -127,3 +127,6 @@
 .hs-hero-copy { gap: 18px; padding: 34px 32px 34px; }
 .hs-soon { opacity: .55; font-size: 14px; color: var(--mu); pointer-events: none; padding: 0 6px; align-self: center; }
 .hs-caret { width: .06em; }
+.hs-title { font-size: clamp(38px, 4.8vw, 58px); margin: 0 0 0 -0.045em; line-height: 1; }
+.hs-sub { font-size: 16px; line-height: 1.5; max-width: 520px; }
+.hs-hero-copy { gap: 14px; }

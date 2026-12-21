@@ -154,14 +154,27 @@ export const OPTIONS = {
 };
 const pick = (list, id) => list.find((x) => x[0] === id);
 
-/** Price list from the environment. Everything is in USD (paid in USDC). */
+/** What each part of a shot costs us to make, in USD. Overridable, used as the floor for prices. */
+export function costs(env = process.env) {
+  const n = (k, d) => (Number.isFinite(Number(env[k])) && Number(env[k]) >= 0 ? Number(env[k]) : d);
+  return { perSecond: { "480p": n("STUDIO_COST_480P", 0.05), "720p": n("STUDIO_COST_720P", 0.1), "1080p": n("STUDIO_COST_1080P", 0.2) }, frame: n("STUDIO_COST_FRAME", 0.08), voice: n("STUDIO_COST_VOICE", 0.08) };
+}
+
+/**
+ * Price list from the environment. Everything is in USD (paid in USDC). Every price is held at no less
+ * than STUDIO_MIN_MULTIPLE (default 4, a 300% markup) times what that part costs us, whatever is configured.
+ */
 export function pricing(env = process.env) {
   const n = (k, d) => (Number.isFinite(Number(env[k])) && Number(env[k]) >= 0 ? Number(env[k]) : d);
+  const c = costs(env), m = Math.max(1, n("STUDIO_MIN_MULTIPLE", 4));
+  const perSecond = Math.max(n("STUDIO_USD_PER_SECOND", 0.4), c.perSecond["720p"] * m); // at 720p
+  const mult = (r, d) => Math.max(n(`STUDIO_${r.toUpperCase()}_MULT`, d), (c.perSecond[r] * m) / perSecond);
   return {
-    perSecond: n("STUDIO_USD_PER_SECOND", 0.2), // at 720p
-    resolution: { "480p": n("STUDIO_480P_MULT", 0.5), "720p": 1, "1080p": n("STUDIO_1080P_MULT", 2) },
-    frame: n("STUDIO_FRAME_USD", 0.05),
-    voice: n("STUDIO_VOICE_USD", 0.1),
+    perSecond,
+    resolution: { "480p": mult("480p", 0.5), "720p": 1, "1080p": mult("1080p", 2) },
+    frame: Math.max(n("STUDIO_FRAME_USD", 0.35), c.frame * m),
+    voice: Math.max(n("STUDIO_VOICE_USD", 0.35), c.voice * m),
+    minMultiple: m,
     minDeposit: n("STUDIO_MIN_DEPOSIT_USD", 5),
     maxDeposit: n("STUDIO_MAX_DEPOSIT_USD", 500),
   };
