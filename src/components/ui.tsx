@@ -165,7 +165,7 @@ export function PoweredBy() {
 
 const nav = [
   { to: "/", icon: "home", en: "Home", jp: "ホーム" },
-  { to: "/studio", icon: "film", en: "Studio", jp: "スタジオ" },
+  { to: "/studio", icon: "film", en: "YUME 1.0", jp: "夢" },
   { to: "/explore", icon: "search", en: "Explore", jp: "探索" },
   { to: "/stats", icon: "chart", en: "Stats", jp: "統計" },
   { to: "/docs", icon: "doc", en: "Docs", jp: "資料" },

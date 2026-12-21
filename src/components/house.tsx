@@ -35,7 +35,7 @@ export function StudioHero() {
         <h2 id="hs-title" className="hs-title">An anime studio<br /><em>that never stops airing.</em></h2>
         <p className="hs-sub"><span className="kj" lang="ja">止まらないアニメスタジオ</span>Original series, weekly showdowns, and a studio anyone can direct in. Every new character becomes a new series.</p>
         <div className="hs-ctas">
-          <Link to="/studio" className="btn hs-btn"><Icon name="film" size={16} />Open the Studio</Link>
+          <Link to="/studio" className="btn hs-btn"><Icon name="film" size={16} />Open YUME 1.0</Link>
           <Link to="/launch" className="btn ghost hs-ghost"><Icon name="plus" size={16} />Launch a series</Link>
         </div>
       </div>
@@ -44,7 +44,7 @@ export function StudioHero() {
 }
 
 const DIVISIONS = [
-  { to: "/studio", n: "01", jp: "スタジオ", en: "The Studio", line: "Direct your own scenes: presets, camera, cuts and narration, rendered into one film.", video: "/studio/scenes/showdown.mp4", poster: "/studio/scenes/showdown.jpg", cta: "Open the Studio" },
+  { to: "/studio", n: "01", jp: "夢", en: "YUME 1.0", line: "Our anime studio: direct your own scenes with presets, camera, cuts and narration, rendered into one film.", video: "/studio/scenes/showdown.mp4", poster: "/studio/scenes/showdown.jpg", cta: "Open YUME 1.0" },
   { to: "/explore", n: "02", jp: "作品", en: "The Series", line: "Every character gets a running series: manga pages, stills and a weekly showdown.", video: "/studio/scenes/powerup.mp4", poster: "/studio/scenes/powerup.jpg", cta: "Browse the slate" },
   { to: "/launch", n: "03", jp: "発射台", en: "The Launchpad", line: "New characters launch as coins on Pump.fun. Their creator fees fund their episodes.", video: "/studio/scenes/chase.mp4", poster: "/studio/scenes/chase.jpg", cta: "Launch a character" },
 ];

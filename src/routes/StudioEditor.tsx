@@ -92,7 +92,7 @@ export default function StudioEditor() {
   const t = useTick(true);
   const fileIn = useRef<HTMLInputElement>(null);
 
-  useEffect(() => { document.title = "Yumori Studio"; studioApi.config().then(setCfg).catch((e) => setCfgErr(e.message)); }, []);
+  useEffect(() => { document.title = "YUME 1.0 · Yumori"; studioApi.config().then(setCfg).catch((e) => setCfgErr(e.message)); }, []);
   useEffect(() => { try { localStorage.setItem(STORE, JSON.stringify(project)); } catch { /* full */ } }, [project]);
   useEffect(() => { try { localStorage.setItem(MEDIA, JSON.stringify(media.slice(0, 40))); } catch { /* full */ } }, [media]);
   const load = useCallback((m: Me) => { setMe(m); setShots(Object.fromEntries(m.shots.map((x) => [x.id, x]))); }, []);
@@ -312,7 +312,7 @@ export default function StudioEditor() {
     <div className={`st ed${wide ? " rail-open" : ""}${panel ? "" : " no-drawer"}`}>
       {/* ── Rail: icons that expand into labels ── */}
       <nav className="ed-rail" onMouseEnter={() => setRailOpen(true)} onMouseLeave={() => setRailOpen(false)} aria-label="Studio">
-        <Link to="/" className="ed-rail-logo">{ICONS.logo}<span className="ed-rail-t"><b>Yumori</b> Studio</span></Link>
+        <Link to="/" className="ed-rail-logo">{ICONS.logo}<span className="ed-rail-t"><b>YUME</b> 1.0</span></Link>
         {PANELS.map((p) => (
           <button key={p.id} className={`ed-rail-i${panel === p.id ? " on" : ""}`} onClick={() => { setPanel(panel === p.id ? null : p.id); setRailOpen(false); }} title={p.name}>
             <span className="ed-rail-ic">{ICONS[p.id]}</span><span className="ed-rail-t">{p.name}<em>{p.jp}</em></span>
@@ -700,9 +700,9 @@ function Tour({ step, setStep, onStarter, setPanel }: { step: number; setStep: (
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape") done(); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, []);
 
   if (!cur) return (
-    <div className="ed-tour-scrim" role="dialog" aria-modal="true" aria-label="Welcome to Yumori Studio">
+    <div className="ed-tour-scrim" role="dialog" aria-modal="true" aria-label="Welcome to YUME 1.0">
       <div className="ed-welcome">
-        <span className="kj">夢森スタジオ</span>
+        <span className="kj">夢 YUME 1.0 · 夢森</span>
         <h2>Make an anime scene in three steps</h2>
         <ol className="ed-how">
           <li><b>Pick shots</b><span>Drag scene presets onto the timeline. Each one is a directed shot.</span></li>

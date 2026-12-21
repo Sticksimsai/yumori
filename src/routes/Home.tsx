@@ -34,7 +34,7 @@ export function HomeRail() {
           );
         })}
       </RailCard>
-      <p className="mu" style={{ fontSize: 11, lineHeight: 1.5 }}>Made in Yumori Studio with Higgsfield. Original characters only.</p>
+      <p className="mu" style={{ fontSize: 11, lineHeight: 1.5 }}>Made with YUME 1.0. Original characters only.</p>
     </>
   );
 }
