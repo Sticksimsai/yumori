@@ -22,7 +22,7 @@ export type ShotSettings = {
   fog: string; haze: string; volumetrics: string; lighting: string; texture: string; particles: string;
   framing?: string; narrator?: { voice: string; text: string } | null; refs?: string[];
 };
-export type Shot = { id: string; settings: ShotSettings; state: "frame" | "video" | "done" | "failed"; frameUrl?: string; videoUrl?: string; usd: number; error?: string; createdAt: string; refunded: boolean };
+export type Shot = { id: string; settings: ShotSettings; state: "frame" | "video" | "done" | "failed"; frameUrl?: string; videoUrl?: string; usd: number; error?: string; reason?: { code: string; title: string; tip: string }; createdAt: string; stageAt?: string; refunded: boolean };
 export type SceneShot = { id: string; transition: string };
 export type Scene = { id: string; title: string; aspect: string; updatedAt: string; shots: SceneShot[]; export: { state: string; error?: string } };
 export type HolderStatus = { on: boolean; credit?: number; min?: number; mints?: string[]; claimed?: boolean; claimedUsd?: number; snapshot?: string | null; inSnapshot?: boolean | null; open?: boolean };

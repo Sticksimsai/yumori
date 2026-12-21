@@ -301,6 +301,26 @@ export function verifySignature(wallet, message, signatureB58) {
   }
 }
 
+// ── Why a shot failed, in words a user can act on ─────────────────
+/** Turn the art service's raw error into a short reason and a next step. */
+export function failReason(raw = "") {
+  const e = String(raw).toLowerCase();
+  const r = (code, title, tip) => ({ code, title, tip });
+  if (/nsfw|moderat|safety|policy|content|prohibit|celebrit|copyright|trademark|likeness/.test(e))
+    return r("content", "Blocked by the content filter", "The prompt or a reference looked like copyrighted characters, a real person or unsafe content. Use an original character and describe the scene in your own words.");
+  if (/timed out|no answer|timeout/.test(e))
+    return r("timeout", "The render took too long", "The art service didn't finish in time. Try again; shorter shots and 720p finish faster.");
+  if (/credit|balance|quota|limit|429|402|rate|busy|capacity|grace/.test(e))
+    return r("capacity", "The render service is busy", "It's at capacity right now, nothing was wrong with your shot. Try again in a few minutes.");
+  if (/image|url|reference|download|fetch|decode|format|resolution|size/.test(e))
+    return r("reference", "A reference image couldn't be used", "One of the images couldn't be read. Try a different reference (JPEG or PNG, under 10 MB).");
+  if (/canceled|cancelled/.test(e))
+    return r("canceled", "The render was cancelled", "The art service cancelled the job. Try again.");
+  if (/422|invalid|validation|prompt/.test(e))
+    return r("prompt", "The shot settings were rejected", "Try a simpler description or different camera settings.");
+  return r("service", "The render service had an error", "Something went wrong on the art service's side. Try again; if it keeps failing, tell us.");
+}
+
 // ── Storage ────────────────────────────────────────────────────────────────
 /** Studio data in its own row, so it never bloats the launchpad state. */
 export async function createStudioStore(env = process.env, pool = null) {
@@ -492,7 +512,7 @@ export function createStudio({ env = process.env, db, fetcher = fetch, now = () 
     return { id, ref: `ref:${id}`, url: apiUrl ? `${apiUrl}/v1/studio/refs/${id}.jpg` : null };
   }
   const refImage = (id) => { const r = d.refs[id]; return r ? Buffer.from(r.data, "base64") : null; };
-  const viewShot = ({ id, settings, state, frameUrl, videoUrl, micro, error, createdAt, refunded }) => ({ id, settings, state, frameUrl, videoUrl, usd: usd(micro), error, createdAt, refunded: Boolean(refunded) });
+  const viewShot = ({ id, settings, state, frameUrl, videoUrl, micro, error, reason, createdAt, refunded, stageAt }) => ({ id, settings, state, frameUrl, videoUrl, usd: usd(micro), error, reason: reason ?? (state === "failed" ? failReason(error) : undefined), createdAt, stageAt, refunded: Boolean(refunded) });
 
   function me(wallet) {
     const a = account(wallet);
@@ -527,8 +547,11 @@ export function createStudio({ env = process.env, db, fetcher = fetch, now = () 
     return viewShot(s);
   }
   function fail(s, why) {
+    const stage = s.state;
     s.state = "failed";
     s.error = String(why).slice(0, 200);
+    s.reason = failReason(s.error);
+    console.log(JSON.stringify({ event: "studio_shot_failed", id: s.id, stage, reason: s.reason.code, error: s.error }));
     if (!s.refunded) { s.refunded = true; book(s.wallet, s.micro, "refund", s.id); }
   }
   async function advance(id) {
@@ -555,6 +578,7 @@ export function createStudio({ env = process.env, db, fetcher = fetch, now = () 
           resolution: s.settings.resolution, aspect_ratio: s.settings.aspect, duration: s.settings.duration, generate_audio: true,
         }, `${s.id}-video`, opts);
         s.state = "video";
+        s.stageAt = now().toISOString();
       } catch (e) { fail(s, e instanceof Error ? e.message : String(e)); }
     } else {
       s.videoUrl = r.url;

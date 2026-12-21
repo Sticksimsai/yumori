@@ -62,6 +62,15 @@ const ago = (iso: string) => {
   return `${Math.round(h / 24)}d ago`;
 };
 const LEDGER: Record<string, string> = { welcome: "Free test credit", holder: "Holder credit", deposit: "USDC deposit", shot: "Shot", refund: "Refund", export: "Film render", grant: "Credit added", admin: "Adjustment" };
+/** Rough progress for a shot still rendering, from how long each stage usually takes (the art service gives no percentage). */
+function progressOf(x: Shot, nowMs: number) {
+  if (x.state === "done" || x.state === "failed") return 100;
+  const since = (iso?: string) => Math.max(0, (nowMs - Date.parse(iso ?? x.createdAt)) / 1000);
+  const ease = (sec: number, expected: number) => 1 - Math.exp(-sec / expected * 1.6);
+  if (x.state === "frame") return Math.min(34, Math.round(34 * ease(since(), 60)));
+  const expected = 60 + x.settings.duration * 18 * (x.settings.resolution === "1080p" ? 1.6 : 1);
+  return Math.min(97, Math.round(35 + 62 * ease(since(x.stageAt), expected)));
+}
 const PANELS: { id: Panel; name: string; jp: string }[] = [
   { id: "mine", name: "My generations", jp: "作品" },
   { id: "presets", name: "Scene presets", jp: "場面" },
@@ -116,6 +125,7 @@ export default function StudioEditor() {
 
   // Poll shots still being made.
   const active = Object.values(shots).filter((x) => x.state === "frame" || x.state === "video");
+  useEffect(() => { if (!active.length) return; const i = window.setInterval(() => setNowMs(Date.now()), 1000); return () => window.clearInterval(i); }, [active.length]);
   useEffect(() => {
     if (!active.length) return;
     const id = window.setInterval(async () => {
@@ -227,6 +237,7 @@ export default function StudioEditor() {
   // Generating: check every shot, show the price and balance for a yes, then order and follow progress.
   const [viewing, setViewing] = useState<string | null>(null);
   const [profile, setProfile] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [copied, setCopied] = useState(false);
   /** Put a finished shot from My generations on the timeline, linked so it plays and exports. */
   function useShot(x: Shot) {
@@ -452,7 +463,7 @@ export default function StudioEditor() {
                     {running.map((x) => (
                       <div key={x.id} className={`ed-gen-row ${x.state}`}>
                         {x.frameUrl ? <img src={x.frameUrl} alt="" /> : <span className="ed-gen-ph kj">夢</span>}
-                        <span className="ed-gen-t"><b>{x.settings.prompt.slice(0, 48) || "Shot"}</b><span>{x.state === "frame" ? "Drawing storyboard…" : "Animating…"} · {ago(x.createdAt)}</span><span className="ed-tray-bar"><i style={{ width: x.state === "frame" ? "33%" : "66%" }} /></span></span>
+                        <span className="ed-gen-t"><b>{x.settings.prompt.slice(0, 48) || "Shot"}</b><span>{x.state === "frame" ? "Drawing storyboard" : "Animating"} · {progressOf(x, nowMs)}% · {ago(x.createdAt)}</span><span className="ed-tray-bar"><i style={{ width: `${progressOf(x, nowMs)}%` }} /></span></span>
                       </div>
                     ))}
                   </>)}
@@ -462,7 +473,7 @@ export default function StudioEditor() {
                       {finished.map((x) => (
                         <button key={x.id} className={`ed-gen ${x.state}`} onClick={() => setViewing(x.id)} draggable={!!x.frameUrl} onDragStart={(e) => x.frameUrl && setDrag(e, { kind: "ref", src: x.frameUrl, value: x.frameUrl, name: "frame" })}>
                           {x.state === "done" && x.videoUrl ? <video src={x.videoUrl} poster={x.frameUrl} muted loop playsInline preload="none" onMouseEnter={(e) => e.currentTarget.play().catch(() => {})} onMouseLeave={(e) => e.currentTarget.pause()} /> : x.frameUrl ? <img src={x.frameUrl} alt="" /> : <span className="ed-gen-ph kj">夢</span>}
-                          <span className="ed-gen-b">{x.state === "failed" ? "Failed · refunded" : `${x.settings.duration}s · ${x.settings.resolution}`}</span>
+                          <span className="ed-gen-b">{x.state === "failed" ? (x.reason?.title ?? "Failed · refunded") : `${x.settings.duration}s · ${x.settings.resolution}`}</span>
                           <span className="ed-gen-d">{ago(x.createdAt)}</span>
                         </button>
                       ))}
@@ -614,6 +625,27 @@ export default function StudioEditor() {
                   : view.preset || view.s.prompt.trim().length > 7
                     ? <div className="ed-black"><span className="ed-black-k">Shot {clips.indexOf(view) + 1}{view.preset ? ` · ${SCENE_PRESETS.find((p) => p.id === view.preset)?.name}` : ""}</span><span>Not generated yet. Press Generate shot to see it here.</span></div>
                     : <div className="ed-empty"><b>Shot {clips.indexOf(view) + 1} is empty</b><span>Drag a scene preset or a reference image here, or describe the shot on the right.</span><button className="ed-btn" onClick={() => setPanel("presets")}>Browse scene presets</button></div>)}
+              {vshot && (vshot.state === "frame" || vshot.state === "video") && (() => {
+                const pct = progressOf(vshot, nowMs);
+                return (
+                  <div className={`ed-render${vshot.frameUrl ? " has-frame" : ""}`} aria-live="polite">
+                    <div className="ed-render-scan" aria-hidden="true" />
+                    <div className="ed-ring" style={{ ["--p" as string]: `${pct}` }}><b className="num">{pct}%</b></div>
+                    <b className="ed-render-t">{vshot.state === "frame" ? "Drawing the storyboard frame" : "Animating your shot"}</b>
+                    <span className="ed-render-s">{vshot.state === "frame" ? "Step 1 of 2 · locking the look and the cast" : "Step 2 of 2 · camera, motion and sound"} · {ago(vshot.createdAt).replace(" ago", "")} so far</span>
+                    <span className="ed-render-h">You can keep editing or leave; it's saved in My generations.</span>
+                  </div>
+                );
+              })()}
+              {vshot?.state === "failed" && (
+                <div className="ed-render failed" role="alert">
+                  <span className="ed-render-x" aria-hidden="true">!</span>
+                  <b className="ed-render-t">{vshot.reason?.title ?? "This shot failed"}</b>
+                  <span className="ed-render-s">{vshot.reason?.tip ?? "Try again."}</span>
+                  <span className="ed-render-h num">{fmt(vshot.usd)} refunded to your studio credit</span>
+                  {view && <button className="ed-btn lime" onClick={() => { patch(view.key, (k) => ({ ...k, shotId: undefined })); }}>Edit and try again</button>}
+                </div>
+              )}
               <div className="ed-safe" aria-hidden="true" />
               {view && (
                 <div className="ed-hud">
@@ -777,6 +809,7 @@ export default function StudioEditor() {
           <div className="st-modal" role="dialog" aria-modal="true" aria-label="Generation" onClick={() => setViewing(null)}>
             <div className="st-modal-in ed-view" onClick={(e) => e.stopPropagation()}>
               {x.videoUrl ? <video src={x.videoUrl} poster={x.frameUrl} controls autoPlay playsInline /> : x.frameUrl ? <img src={x.frameUrl} alt="" /> : null}
+              {x.state === "failed" && <div className="ed-why"><b>{x.reason?.title ?? "This shot failed"}</b><span>{x.reason?.tip}</span><span className="num">{fmt(x.usd)} refunded to your studio credit</span></div>}
               <p className="ed-view-p">{x.settings.prompt}</p>
               <p className="mu num" style={{ fontSize: 12 }}>{x.settings.duration}s · {x.settings.resolution} · {x.settings.aspect} · {fmt(x.usd)} · {new Date(x.createdAt).toLocaleString()}{x.state === "failed" ? ` · failed, ${fmt(x.usd)} refunded` : ""}</p>
               <div className="st-modal-r">
@@ -826,12 +859,12 @@ export default function StudioEditor() {
           {tray.ids.map((id) => {
             const x = shots[id]; const c = clips.find((k) => k.shotId === id);
             const st = x?.state ?? "frame";
-            const step = st === "frame" ? 1 : st === "video" ? 2 : 3;
-            return (
+                        return (
               <button key={id} className={`ed-tray-row ${st}`} onClick={() => c && setSelKey(c.key)}>
                 <span className="ed-tray-n">{c ? `Shot ${clips.indexOf(c) + 1}` : "Shot"}</span>
-                <span className="ed-tray-s">{st === "frame" ? "Drawing storyboard…" : st === "video" ? "Animating…" : st === "done" ? "Ready ✓" : "Failed · refunded"}</span>
-                <span className="ed-tray-bar"><i style={{ width: st === "failed" ? "100%" : `${(step / 3) * 100}%` }} /></span>
+                <span className="ed-tray-s">{st === "frame" ? `Drawing storyboard… ${x ? progressOf(x, nowMs) : 0}%` : st === "video" ? `Animating… ${x ? progressOf(x, nowMs) : 0}%` : st === "done" ? "Ready ✓" : "Failed · refunded"}</span>
+                <span className="ed-tray-bar"><i style={{ width: st === "failed" || st === "done" ? "100%" : `${x ? progressOf(x, nowMs) : 2}%` }} /></span>
+                {st === "failed" && x?.reason && <span className="ed-tray-why"><b>{x.reason.title}.</b> {x.reason.tip}</span>}
               </button>
             );
           })}

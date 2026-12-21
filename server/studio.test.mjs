@@ -210,3 +210,11 @@ test("holders at the snapshot can claim free credit once, and only while still h
   const off = createStudio({ env, db: await createStudioStore({}), castLookup, fetcher: fakeHf().fetcher, chain });
   assert.equal(off.me(a).holder.on, false);
 });
+
+test("failReason gives a readable reason", async () => {
+  const { failReason } = await import("./studio.mjs");
+  assert.equal(failReason("frame nsfw").code, "content");
+  assert.equal(failReason("HTTP 429 rate limited").code, "capacity");
+  assert.equal(failReason("timed out").code, "timeout");
+  assert.equal(failReason("weird").code, "service");
+});
