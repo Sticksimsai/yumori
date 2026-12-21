@@ -1153,3 +1153,6 @@ button.wall-tile:disabled { opacity: 0.6; cursor: default; }
 .hl-text { margin: 0; line-height: 1.5; }
 .hl-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
 @media (prefers-reduced-motion: reduce) { .hl-kicker i { animation: none; } }
+.nav-item.soon { opacity: .45; cursor: default; }
+.nav-item.soon:hover { background: none; }
+.soon-tag { margin-left: auto; font: 700 9.5px var(--mono, ui-monospace); letter-spacing: .14em; color: var(--p); border: 1px solid rgba(194,244,51,.35); border-radius: 99px; padding: 2px 7px; }

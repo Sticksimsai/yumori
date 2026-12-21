@@ -35,16 +35,16 @@ export function StudioHero() {
         <h2 id="hs-title" className="hs-title">An anime studio<br /><em>that never stops airing.</em></h2>
         <p className="hs-sub"><span className="kj" lang="ja">止まらないアニメスタジオ</span>Original series, weekly showdowns, and a studio anyone can direct in. Every new character becomes a new series.</p>
         <div className="hs-ctas">
-          <Link to="/studio" className="btn hs-btn"><Icon name="film" size={16} />Open YUME 1.0</Link>
-          <Link to="/launch" className="btn ghost hs-ghost"><Icon name="plus" size={16} />Launch a series</Link>
+          <Link to="/launch" className="btn hs-btn"><Icon name="plus" size={16} />Launch a series</Link>
+          <span className="btn ghost hs-ghost hs-soon" aria-disabled="true"><Icon name="film" size={16} />YUME 1.0<i>Coming soon · 近日公開</i></span>
         </div>
       </div>
     </section>
   );
 }
 
-const DIVISIONS = [
-  { to: "/studio", n: "01", jp: "夢", en: "YUME 1.0", line: "Our anime studio: direct your own scenes with presets, camera, cuts and narration, rendered into one film.", video: "/studio/scenes/showdown.mp4", poster: "/studio/scenes/showdown.jpg", cta: "Open YUME 1.0" },
+const DIVISIONS: { to: string; n: string; jp: string; en: string; line: string; video: string; poster: string; cta: string; soon?: boolean }[] = [
+  { to: "/studio", n: "01", jp: "夢", en: "YUME 1.0", line: "Our anime studio: direct your own scenes with presets, camera, cuts and narration, rendered into one film.", video: "/studio/scenes/showdown.mp4", poster: "/studio/scenes/showdown.jpg", cta: "Open YUME 1.0", soon: true },
   { to: "/explore", n: "02", jp: "作品", en: "The Series", line: "Every character gets a running series: manga pages, stills and a weekly showdown.", video: "/studio/scenes/powerup.mp4", poster: "/studio/scenes/powerup.jpg", cta: "Browse the slate" },
   { to: "/launch", n: "03", jp: "発射台", en: "The Launchpad", line: "New characters launch as coins on Pump.fun. Their creator fees fund their episodes.", video: "/studio/scenes/chase.mp4", poster: "/studio/scenes/chase.jpg", cta: "Launch a character" },
 ];
@@ -54,7 +54,13 @@ export function Divisions() {
     <section className="hs-sec" aria-labelledby="hs-div">
       <header className="hs-h"><span className="kj">部門</span><h3 id="hs-div">Inside the studio</h3></header>
       <div className="hs-divs">
-        {DIVISIONS.map((d) => (
+        {DIVISIONS.map((d) => d.soon ? (
+          <div key={d.n} className="hs-div hs-div-soon" aria-label={`${d.en}, coming soon`}>
+            <Loop className="hs-div-m" src={d.video} poster={d.poster} />
+            <span className="hs-div-n num">{d.n}</span><span className="hs-soon-chip">COMING SOON · 近日公開</span>
+            <span className="hs-div-t"><span className="kj">{d.jp}</span><b>{d.en}</b><small>{d.line}</small></span>
+          </div>
+        ) : (
           <Link key={d.n} to={d.to} className="hs-div">
             <Loop className="hs-div-m" src={d.video} poster={d.poster} />
             <span className="hs-div-n num">{d.n}</span>

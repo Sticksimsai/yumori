@@ -165,7 +165,7 @@ export function PoweredBy() {
 
 const nav = [
   { to: "/", icon: "home", en: "Home", jp: "ホーム" },
-  { to: "/studio", icon: "film", en: "YUME 1.0", jp: "夢" },
+  { to: "/studio", icon: "film", en: "YUME 1.0", jp: "夢", soon: true },
   { to: "/explore", icon: "search", en: "Explore", jp: "探索" },
   { to: "/stats", icon: "chart", en: "Stats", jp: "統計" },
   { to: "/docs", icon: "doc", en: "Docs", jp: "資料" },
@@ -214,7 +214,11 @@ export function Shell({ children, rail, wide }: { children: ReactNode; rail?: Re
         <Link to="/" className="brand"><Logo /></Link>
         <span className="side-lbl"><span className="kj">メニュー</span>Menu</span>
         <nav aria-label="Main navigation" className="side-nav">
-          {nav.map((n) => (
+          {nav.map((n) => "soon" in n ? (
+            <span key={n.to} className="nav-item soon" aria-disabled="true" title="Coming soon">
+              <span className="nav-ic"><Icon name={n.icon} /></span><span>{n.en}</span><span className="soon-tag">SOON</span>
+            </span>
+          ) : (
             <NavLink key={n.to} to={n.to} end className={({ isActive }) => `nav-item${isActive ? " active" : ""}`}>
               <span className="nav-ic"><Icon name={n.icon} /></span><span>{n.en}</span><span className="jp">{n.jp}</span>
             </NavLink>
@@ -237,7 +241,7 @@ export function Shell({ children, rail, wide }: { children: ReactNode; rail?: Re
       {rail && <aside className="rail">{rail}</aside>}
       <WalletModal />
       <nav className="mobile-nav" aria-label="Mobile navigation">
-        {nav.map((n) => (
+        {nav.filter((n) => !("soon" in n)).map((n) => (
           <NavLink key={n.to} to={n.to} end aria-label={n.en} className={({ isActive }) => (isActive ? "active" : "")}>
             <Icon name={n.icon} size={22} />
           </NavLink>

@@ -34,7 +34,7 @@ export function HomeRail() {
           );
         })}
       </RailCard>
-      <p className="mu" style={{ fontSize: 11, lineHeight: 1.5 }}>Made with YUME 1.0. Original characters only.</p>
+      <p className="mu" style={{ fontSize: 11, lineHeight: 1.5 }}>Made by Yumori Studios. Original characters only.</p>
     </>
   );
 }
@@ -48,7 +48,7 @@ export default function Home() {
   const coins = api.characters().filter((c) => c.mint && c.ticker);
   return (
     <Shell rail={<HomeRail />}>
-      <Head title="Yumori Studios" jp="夢森スタジオ" />
+      <Head title="夢森 Yumori" jp="Anime Studio · アニメスタジオ" />
       <div className="home">
       <StudioHero />
       <Highlights />
