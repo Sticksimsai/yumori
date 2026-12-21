@@ -8,14 +8,14 @@ import { Link } from "react-router-dom";
 import "../studio.css";
 import "../studio-editor.css";
 import { DEFAULT_SHOT, priceOf, SCENE_PRESETS, presetPrompt, studioApi, type Line, type Me, type Opt, type Scene, type ScenePreset, type Shot, type ShotSettings, type StudioConfig } from "../lib/studio";
-import { short, useWallet } from "../lib/wallet";
+import { reconnectLast, short, useWallet } from "../lib/wallet";
 import { WalletModal } from "../components/wallet-modal";
 import { AngleIcon, Funds, MoveIcon, Seg, fmt, label, presetImg, useTick } from "./Studio";
 
 type Ref = { key: string; src: string; value?: string; pending?: string; name: string };
 type Clip = { key: string; s: ShotSettings; preset?: string; refs: Ref[]; transition: string; shotId?: string };
 type Project = { title: string; aspect: string; resolution: string; clips: Clip[] };
-type Panel = "presets" | "looks" | "cast" | "media" | "audio" | "export";
+type Panel = "mine" | "presets" | "looks" | "cast" | "media" | "audio" | "export";
 type Drag = { kind: "preset"; id: string } | { kind: "ref"; src: string; value?: string; name: string } | { kind: "cast"; id: string } | { kind: "clip"; key: string };
 
 const STORE = "yumori.studio.project.v1";
@@ -51,8 +51,18 @@ const ICONS: Record<Panel | "logo", ReactNode> = {
   media: <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5" /><circle cx="9" cy="10" r="2" /><path d="M3.5 18l5.5-5 4 3.5 3-2.5 4.5 4" /></svg>,
   audio: <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></svg>,
   export: <svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 20h16" /></svg>,
+  mine: <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5" /><path d="M10 9.5v5l4.5-2.5z" className="f" /><path d="M7 5V3.5M17 5V3.5" /></svg>,
+};
+const ago = (iso: string) => {
+  const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+  if (m < 1) return "just now";
+  if (m < 60) return `${m}m ago`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `${h}h ago`;
+  return `${Math.round(h / 24)}d ago`;
 };
 const PANELS: { id: Panel; name: string; jp: string }[] = [
+  { id: "mine", name: "My generations", jp: "作品" },
   { id: "presets", name: "Scene presets", jp: "場面" },
   { id: "looks", name: "Looks", jp: "質感" },
   { id: "cast", name: "Cast", jp: "出演" },
@@ -95,8 +105,11 @@ export default function StudioEditor() {
   useEffect(() => { document.title = "YUME 1.0 · Yumori"; studioApi.config().then(setCfg).catch((e) => setCfgErr(e.message)); }, []);
   useEffect(() => { try { localStorage.setItem(STORE, JSON.stringify(project)); } catch { /* full */ } }, [project]);
   useEffect(() => { try { localStorage.setItem(MEDIA, JSON.stringify(media.slice(0, 40))); } catch { /* full */ } }, [media]);
+  useEffect(() => { reconnectLast().catch(() => {}); }, []);
   const load = useCallback((m: Me) => { setMe(m); setShots(Object.fromEntries(m.shots.map((x) => [x.id, x]))); }, []);
-  useEffect(() => { if (wallet && !me) studioApi.me().then(load).catch(() => {}); }, [wallet, me, load]);
+  // A different wallet (or none) means a different account: clear what's shown, then load that wallet's balance and generations.
+  useEffect(() => { setMe((m) => (m && m.wallet !== wallet ? null : m)); if (!wallet) setShots({}); }, [wallet]);
+  useEffect(() => { if (wallet && (!me || me.wallet !== wallet)) studioApi.me().then(load).catch(() => {}); }, [wallet, me, load]);
 
   // Poll shots still being made.
   const active = Object.values(shots).filter((x) => x.state === "frame" || x.state === "video");
@@ -209,6 +222,19 @@ export default function StudioEditor() {
   const todoPrice = todo.reduce((n, c) => n + priceOfClip(c), 0);
 
   // Generating: check every shot, show the price and balance for a yes, then order and follow progress.
+  const [viewing, setViewing] = useState<string | null>(null);
+  /** Put a finished shot from My generations on the timeline, linked so it plays and exports. */
+  function useShot(x: Shot) {
+    const c = addClip();
+    patch(c.key, (k) => ({ ...k, s: { ...k.s, ...x.settings }, shotId: x.id }));
+    setSelKey(c.key);
+  }
+  /** Copy a shot's settings into a new clip to generate again. */
+  function reuseShot(x: Shot) {
+    const c = addClip();
+    patch(c.key, (k) => ({ ...k, s: { ...k.s, ...x.settings }, shotId: undefined }));
+    setSelKey(c.key);
+  }
   const [confirm, setConfirm] = useState<{ list: Clip[]; cost: number; balance: number } | null>(null);
   const [tray, setTray] = useState<{ ids: string[]; charged: number; balance: number } | null>(null);
   async function generate(list: Clip[]) {
@@ -341,7 +367,7 @@ export default function StudioEditor() {
         <Link to="/" className="ed-rail-logo">{ICONS.logo}<span className="ed-rail-t"><b>YUME</b> 1.0</span></Link>
         {PANELS.map((p) => (
           <button key={p.id} className={`ed-rail-i${panel === p.id ? " on" : ""}`} onClick={() => { setPanel(panel === p.id ? null : p.id); setRailOpen(false); }} title={p.name}>
-            <span className="ed-rail-ic">{ICONS[p.id]}</span><span className="ed-rail-t">{p.name}<em>{p.jp}</em></span>
+            <span className="ed-rail-ic">{ICONS[p.id]}{p.id === "mine" && active.length > 0 && <i className="ed-badge">{active.length}</i>}</span><span className="ed-rail-t">{p.name}<em>{p.jp}</em></span>
           </button>
         ))}
         <div className="ed-rail-sp" />
@@ -360,6 +386,50 @@ export default function StudioEditor() {
         <aside className="ed-drawer">
           <div className="ed-drawer-h"><b>{PANELS.find((p) => p.id === panel)!.name}</b><span className="kj">{PANELS.find((p) => p.id === panel)!.jp}</span><button className="ed-x" onClick={() => setPanel(null)} aria-label="Close panel">×</button></div>
           <div className="ed-drawer-b">
+            {panel === "mine" && (<>
+              {!me ? (
+                <div className="ed-mine-empty">
+                  <b>Your shots and films live here</b>
+                  <p>Everything you generate is saved to your wallet, so it's still here after you disconnect, refresh or switch device.</p>
+                  <button className="ed-btn lime" onClick={() => ensureSignedIn().catch((e) => setErr(e.message))}>{wallet ? "Sign in to see them" : "Connect wallet"}</button>
+                </div>
+              ) : (() => {
+                const all = Object.values(shots).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+                const running = all.filter((x) => x.state === "frame" || x.state === "video");
+                const finished = all.filter((x) => x.state === "done" || x.state === "failed");
+                const films = me.scenes;
+                return (<>
+                  {running.length > 0 && (<>
+                    <span className="ed-k">Generating now · {running.length}</span>
+                    {running.map((x) => (
+                      <div key={x.id} className={`ed-gen-row ${x.state}`}>
+                        {x.frameUrl ? <img src={x.frameUrl} alt="" /> : <span className="ed-gen-ph kj">夢</span>}
+                        <span className="ed-gen-t"><b>{x.settings.prompt.slice(0, 48) || "Shot"}</b><span>{x.state === "frame" ? "Drawing storyboard…" : "Animating…"} · {ago(x.createdAt)}</span><span className="ed-tray-bar"><i style={{ width: x.state === "frame" ? "33%" : "66%" }} /></span></span>
+                      </div>
+                    ))}
+                  </>)}
+                  <span className="ed-k">Shots · {finished.length}</span>
+                  {finished.length === 0 ? <p className="ed-hint">No finished shots yet. Generate one and it appears here.</p> : (
+                    <div className="ed-gen-grid">
+                      {finished.map((x) => (
+                        <button key={x.id} className={`ed-gen ${x.state}`} onClick={() => setViewing(x.id)} draggable={!!x.frameUrl} onDragStart={(e) => x.frameUrl && setDrag(e, { kind: "ref", src: x.frameUrl, value: x.frameUrl, name: "frame" })}>
+                          {x.state === "done" && x.videoUrl ? <video src={x.videoUrl} poster={x.frameUrl} muted loop playsInline preload="none" onMouseEnter={(e) => e.currentTarget.play().catch(() => {})} onMouseLeave={(e) => e.currentTarget.pause()} /> : x.frameUrl ? <img src={x.frameUrl} alt="" /> : <span className="ed-gen-ph kj">夢</span>}
+                          <span className="ed-gen-b">{x.state === "failed" ? "Failed · refunded" : `${x.settings.duration}s · ${x.settings.resolution}`}</span>
+                          <span className="ed-gen-d">{ago(x.createdAt)}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <span className="ed-k">Films · {films.length}</span>
+                  {films.length === 0 ? <p className="ed-hint">Render a scene from Export and the film is kept here.</p> : films.map((f) => (
+                    <div key={f.id} className="ed-film-row">
+                      <span className="ed-gen-t"><b>{f.title}</b><span>{f.shots.length} shots · {f.aspect} · {ago(f.updatedAt)}</span></span>
+                      {f.export.state === "done" ? <a className="ed-btn lime" href={studioApi.exportUrl(f.id)}>Download</a> : <span className="ed-hint" style={{ margin: 0 }}>{f.export.state === "rendering" ? "Rendering…" : f.export.state === "failed" ? "Render failed" : "Not rendered"}</span>}
+                    </div>
+                  ))}
+                </>);
+              })()}
+            </>)}
             {panel === "presets" && (<>
               <p className="ed-hint">Hover to preview. Click to use it for the selected shot, or drag it onto the timeline to add a new shot.</p>
               <div className="ed-bento">
@@ -652,6 +722,24 @@ export default function StudioEditor() {
             {O.transitions.map(([id, name]) => <button key={id} role="menuitem" className={c.transition === id ? "on" : ""} onClick={() => { patch(c.key, (x) => ({ ...x, transition: id })); setTrMenu(null); }}><span className={`ed-trm-ic t-${id}`} />{name}</button>)}
           </div>
         </>);
+      })()}
+      {viewing && shots[viewing] && (() => {
+        const x = shots[viewing];
+        return (
+          <div className="st-modal" role="dialog" aria-modal="true" aria-label="Generation" onClick={() => setViewing(null)}>
+            <div className="st-modal-in ed-view" onClick={(e) => e.stopPropagation()}>
+              {x.videoUrl ? <video src={x.videoUrl} poster={x.frameUrl} controls autoPlay playsInline /> : x.frameUrl ? <img src={x.frameUrl} alt="" /> : null}
+              <p className="ed-view-p">{x.settings.prompt}</p>
+              <p className="mu num" style={{ fontSize: 12 }}>{x.settings.duration}s · {x.settings.resolution} · {x.settings.aspect} · {fmt(x.usd)} · {new Date(x.createdAt).toLocaleString()}{x.state === "failed" ? ` · failed, ${fmt(x.usd)} refunded` : ""}</p>
+              <div className="st-modal-r">
+                <button className="st-ghost" onClick={() => setViewing(null)}>Close</button>
+                {x.videoUrl && <a className="st-ghost" href={x.videoUrl} target="_blank" rel="noreferrer" download>Download</a>}
+                {x.state === "done" && <button className="st-gen" style={{ height: 44 }} onClick={() => { useShot(x); setViewing(null); }}>Add to timeline</button>}
+                {x.state === "failed" && <button className="st-gen" style={{ height: 44 }} onClick={() => { reuseShot(x); setViewing(null); }}>Try again with these settings</button>}
+              </div>
+            </div>
+          </div>
+        );
       })()}
       {confirm && (
         <div className="st-modal" role="dialog" aria-modal="true" aria-label="Confirm generation" onClick={() => setConfirm(null)}>

@@ -494,7 +494,7 @@ export function createStudio({ env = process.env, db, fetcher = fetch, now = () 
 
   function me(wallet) {
     const a = account(wallet);
-    const shots = Object.values(d.shots).filter((s) => s.wallet === wallet).sort((x, y) => y.createdAt.localeCompare(x.createdAt)).slice(0, 100).map(viewShot);
+    const shots = Object.values(d.shots).filter((s) => s.wallet === wallet).sort((x, y) => y.createdAt.localeCompare(x.createdAt)).slice(0, 300).map(viewShot);
     const scenes = Object.values(d.scenes).filter((s) => s.wallet === wallet).sort((x, y) => y.updatedAt.localeCompare(x.updatedAt)).map(viewScene);
     return { wallet, usd: usd(a.micro), ledger: a.ledger.slice(0, 30).map((l) => ({ ...l, usd: usd(l.micro) })), shots, scenes, holder: holderStatus(wallet) };
   }

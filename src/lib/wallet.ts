@@ -50,9 +50,32 @@ export async function connectWith(wallet: Wallet) {
   return account.address;
 }
 
+/** On page load, quietly reconnect the wallet used last time if it already trusts this site (no popup), so the studio picks up where it left off. */
+let tried = false;
+export async function reconnectLast() {
+  if (tried || current) return;
+  tried = true;
+  const last = lastWallet();
+  if (!last) return;
+  const { getWallets } = await import("@wallet-standard/app");
+  const api = getWallets();
+  const attempt = async (w: Wallet) => {
+    if (current || w.name !== last || !isSolana(w)) return false;
+    try {
+      const { accounts } = await (w.features["standard:connect"] as StandardConnectFeature["standard:connect"]).connect({ silent: true });
+      if (accounts[0] && !current) { current = { wallet: w, account: accounts[0] }; emit(); }
+    } catch { /* not trusted yet: the user connects by hand */ }
+    return true;
+  };
+  for (const w of api.get()) if (await attempt(w)) return;
+  const off = api.on("register", (...ws) => { for (const w of ws) attempt(w).then((hit) => hit && off()); });
+  setTimeout(off, 4000);
+}
+
 export async function disconnect() {
   const w = current?.wallet;
   current = null;
+  try { localStorage.removeItem(LAST); } catch { /* storage can be off */ }
   emit();
   const off = w?.features["standard:disconnect"] as StandardDisconnectFeature["standard:disconnect"] | undefined;
   await off?.disconnect().catch(() => {});
