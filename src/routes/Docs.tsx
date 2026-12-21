@@ -150,6 +150,7 @@ export default function Docs() {
               <tr><td>10-second shot</td><td className="num">$2.35</td><td className="num">$4.35</td><td className="num">$8.35</td></tr>
             </tbody>
           </table>
+          <p className="mu" style={{ fontSize: 13 }}><b style={{ color: "var(--fg)" }}>Holders get $5 free.</b> Wallets holding 1,000,000+ of a Yumori character coin ($BAEK, $KURA and every new launch) at the snapshot can claim $5 of studio credit once, from Add funds.</p>
           <p className="mu" style={{ fontSize: 13 }}>Every shot includes its storyboard frame ($0.35). Narration or dialogue adds $0.35 a shot. A 45-second scene of nine 5-second shots at 1080p with voice is about $42.</p>
         </Reveal>
 

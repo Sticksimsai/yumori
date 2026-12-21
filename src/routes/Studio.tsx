@@ -609,6 +609,29 @@ export function MoveIcon({ id, t }: { id: string; t: number }) {
   return <svg viewBox="0 0 96 62" aria-hidden="true">{body[id]}</svg>;
 }
 
+/** "Holders get $5 free": shown in Add funds while this wallet can still claim its holder credit. */
+export function HolderClaim({ me, onDone }: { me: Me; onDone: (usd: number) => void }) {
+  const h = me.holder;
+  const [state, setState] = useState<"idle" | "busy" | "done" | "error">(h?.claimed ? "done" : "idle");
+  const [msg, setMsg] = useState("");
+  if (!h?.on || (!h.open && !h.claimed)) return null;
+  async function claim() {
+    setState("busy"); setMsg("");
+    try { const r = await studioApi.claimHolder(); onDone(r.usd); setState("done"); setMsg(`${fmt(r.credited)} added to your balance.`); }
+    catch (e) { setState("error"); setMsg((e as Error).message); }
+  }
+  return (
+    <div className={`st-holder${state === "done" ? " done" : ""}`}>
+      <span className="st-holder-k kj">夢</span>
+      <div className="st-holder-t">
+        <b>{state === "done" ? "Holder credit claimed" : `Holders get ${fmt(h.credit ?? 5)} free`}</b>
+        <span>{state === "done" ? (msg || `${fmt(h.claimedUsd || h.credit || 5)} was added to this wallet.`) : msg || `For wallets that held ${(h.min ?? 0).toLocaleString("en-US")}+ of a Yumori character coin at the snapshot. Once per wallet.`}</span>
+      </div>
+      {state !== "done" && <button className="st-gen" onClick={claim} disabled={state === "busy"}>{state === "busy" ? "Checking…" : "Claim"}</button>}
+    </div>
+  );
+}
+
 export function Funds({ cfg, me, onClose, onDone }: { cfg: StudioConfig; me: Me; onClose: () => void; onDone: (usd: number) => void }) {
   const [amt, setAmt] = useState(25);
   const [state, setState] = useState<"idle" | "signing" | "done" | "error">("idle");
@@ -623,6 +646,7 @@ export function Funds({ cfg, me, onClose, onDone }: { cfg: StudioConfig; me: Me;
   return (
     <div className="st-modal" role="dialog" aria-modal="true" aria-label="Add funds" onClick={onClose}>
       <div className="st-modal-in" onClick={(e) => e.stopPropagation()}>
+        <HolderClaim me={me} onDone={onDone} />
         <div className="st-k">Add funds · USDC on Solana</div>
         <h2>Pay per shot. No subscription.</h2>
         <p className="mu">Balance <b className="num" style={{ color: "var(--fg)" }}>{fmt(me.usd)}</b>. Send USDC from your wallet to the Yumori treasury and it is added to your balance as soon as the transfer confirms.</p>
