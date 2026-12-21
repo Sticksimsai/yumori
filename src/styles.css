@@ -1153,3 +1153,6 @@ button.wall-tile:disabled { opacity: 0.6; cursor: default; }
 .hl-text { margin: 0; line-height: 1.5; }
 .hl-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
 @media (prefers-reduced-motion: reduce) { .hl-kicker i { animation: none; } }
+.reply-to{font-size:13px;margin:2px 0 -2px}
+.post.is-reply{padding-left:44px;border-top-color:transparent;position:relative}
+.post.is-reply::before{content:"";position:absolute;left:39px;top:-14px;height:30px;width:2px;background:var(--bd)}
