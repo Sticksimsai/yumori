@@ -8,7 +8,7 @@ import { Link } from "react-router-dom";
 import "../studio.css";
 import "../studio-editor.css";
 import { DEFAULT_SHOT, priceOf, SCENE_PRESETS, presetPrompt, studioApi, type Line, type Me, type Opt, type Scene, type ScenePreset, type Shot, type ShotSettings, type StudioConfig } from "../lib/studio";
-import { reconnectLast, short, useWallet } from "../lib/wallet";
+import { disconnect, reconnectLast, short, useWallet } from "../lib/wallet";
 import { WalletModal } from "../components/wallet-modal";
 import { AngleIcon, Funds, MoveIcon, Seg, fmt, label, presetImg, useTick } from "./Studio";
 
@@ -61,6 +61,7 @@ const ago = (iso: string) => {
   if (h < 24) return `${h}h ago`;
   return `${Math.round(h / 24)}d ago`;
 };
+const LEDGER: Record<string, string> = { welcome: "Free test credit", holder: "Holder credit", deposit: "USDC deposit", shot: "Shot", refund: "Refund", export: "Film render", grant: "Credit added", admin: "Adjustment" };
 const PANELS: { id: Panel; name: string; jp: string }[] = [
   { id: "mine", name: "My generations", jp: "作品" },
   { id: "presets", name: "Scene presets", jp: "場面" },
@@ -106,10 +107,12 @@ export default function StudioEditor() {
   useEffect(() => { try { localStorage.setItem(STORE, JSON.stringify(project)); } catch { /* full */ } }, [project]);
   useEffect(() => { try { localStorage.setItem(MEDIA, JSON.stringify(media.slice(0, 40))); } catch { /* full */ } }, [media]);
   useEffect(() => { reconnectLast().catch(() => {}); }, []);
+  // The server dropped this session: show signed-out instead of a stale account; the next action signs in again.
+  useEffect(() => { const h = () => setMe(null); window.addEventListener("yumori:signed-out", h); return () => window.removeEventListener("yumori:signed-out", h); }, []);
   const load = useCallback((m: Me) => { setMe(m); setShots(Object.fromEntries(m.shots.map((x) => [x.id, x]))); }, []);
   // A different wallet (or none) means a different account: clear what's shown, then load that wallet's balance and generations.
   useEffect(() => { setMe((m) => (m && m.wallet !== wallet ? null : m)); if (!wallet) setShots({}); }, [wallet]);
-  useEffect(() => { if (wallet && (!me || me.wallet !== wallet)) studioApi.me().then(load).catch(() => {}); }, [wallet, me, load]);
+  useEffect(() => { if (wallet && (!me || me.wallet !== wallet)) studioApi.quietMe().then((m) => m && load(m)).catch(() => {}); }, [wallet, me, load]);
 
   // Poll shots still being made.
   const active = Object.values(shots).filter((x) => x.state === "frame" || x.state === "video");
@@ -223,6 +226,8 @@ export default function StudioEditor() {
 
   // Generating: check every shot, show the price and balance for a yes, then order and follow progress.
   const [viewing, setViewing] = useState<string | null>(null);
+  const [profile, setProfile] = useState(false);
+  const [copied, setCopied] = useState(false);
   /** Put a finished shot from My generations on the timeline, linked so it plays and exports. */
   function useShot(x: Shot) {
     const c = addClip();
@@ -375,11 +380,54 @@ export default function StudioEditor() {
           <span className="ed-rail-ic ed-coin">$</span>
           <span className="ed-rail-t">{me ? <>{fmt(me.usd)} <em>{me.holder?.on && !me.holder.claimed && me.holder.open && me.holder.inSnapshot !== false ? `Claim $${me.holder.credit} free` : "Add funds"}</em></> : wallet ? "Sign in" : "Connect wallet"}</span>
         </button>
-        {wallet && <div className="ed-rail-w num"><span className="ed-rail-t">{short(wallet)}</span></div>}
+        <button className={`ed-rail-i ed-acct${profile ? " on" : ""}`} onClick={() => (wallet ? setProfile(!profile) : ensureSignedIn().catch((e) => setErr(e.message)))} title="Account">
+          <span className="ed-rail-ic"><span className={`ed-av${me ? " in" : ""}`}>{wallet ? wallet.slice(0, 2) : "?"}</span></span>
+          <span className="ed-rail-t">{wallet ? <>{short(wallet)}<em>{me ? "Signed in" : "Not signed in"}</em></> : "Connect wallet"}</span>
+        </button>
         <button className="ed-rail-i ed-pin" onClick={() => setPinned(!pinned)} title={pinned ? "Collapse menu" : "Keep menu open"}>
           <span className="ed-rail-ic">{pinned ? "«" : "»"}</span><span className="ed-rail-t">{pinned ? "Collapse" : "Keep open"}</span>
         </button>
       </nav>
+
+      {profile && wallet && (
+        <div className="ed-pop-bg" onClick={() => setProfile(false)}>
+          <div className="ed-profile" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Account">
+            <div className="ed-pf-h">
+              <span className={`ed-av lg${me ? " in" : ""}`}>{wallet.slice(0, 2)}</span>
+              <div className="ed-pf-w"><b className="num">{short(wallet)}</b><span className={me ? "ok" : ""}>{me ? "● Signed in" : "○ Not signed in"}</span></div>
+              <button className="ed-x" onClick={() => setProfile(false)} aria-label="Close">×</button>
+            </div>
+            <button className="ed-pf-copy num" onClick={() => { navigator.clipboard?.writeText(wallet).catch(() => {}); setCopied(true); setTimeout(() => setCopied(false), 1200); }}>{copied ? "Copied ✓" : `${wallet.slice(0, 10)}…${wallet.slice(-8)} · copy`}</button>
+            {me ? (<>
+              <div className="ed-pf-stats">
+                <div><span>Studio credit</span><b className="num">{fmt(me.usd)}</b></div>
+                <div><span>Shots</span><b className="num">{me.shots.filter((x) => x.state === "done").length}</b></div>
+                <div><span>Generating</span><b className="num">{active.length}</b></div>
+                <div><span>Films</span><b className="num">{me.scenes.length}</b></div>
+              </div>
+              <div className="ed-pf-acts">
+                <button className="ed-btn lime" onClick={() => { setProfile(false); setFunds(true); }}>Add funds</button>
+                <button className="ed-btn" onClick={() => { setProfile(false); setPanel("mine"); }}>My generations</button>
+              </div>
+              {me.ledger.length > 0 && (<>
+                <span className="ed-k">Recent activity</span>
+                <div className="ed-pf-ledger">
+                  {me.ledger.slice(0, 5).map((l, i) => (
+                    <div key={i}><span>{LEDGER[l.why] ?? l.why}</span><b className={`num ${l.usd >= 0 ? "plus" : ""}`}>{l.usd >= 0 ? "+" : "−"}{fmt(Math.abs(l.usd))}</b></div>
+                  ))}
+                </div>
+              </>)}
+            </>) : (
+              <div className="ed-pf-acts"><button className="ed-btn lime" onClick={() => ensureSignedIn().catch((e) => setErr(e.message))}>Sign in · one signature, no fee</button></div>
+            )}
+            <div className="ed-pf-foot">
+              {me && <button onClick={() => { studioApi.signOut(); setMe(null); setShots({}); setProfile(false); }}>Sign out</button>}
+              <button onClick={async () => { studioApi.signOut(); setMe(null); setShots({}); setProfile(false); await disconnect(); }}>Disconnect wallet</button>
+            </div>
+            <p className="ed-hint">Your shots and credit stay with this wallet. Connect it again on any device to pick up where you left off.</p>
+          </div>
+        </div>
+      )}
 
       {/* ── Drawer: the panel picked in the rail ── */}
       {panel && (

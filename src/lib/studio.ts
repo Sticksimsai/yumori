@@ -44,12 +44,35 @@ export const setImage = (location: string, time: string, angle: string) =>
 const KEY = "yumori.studio.token.";
 export const token = () => { const w = connectedWallet()?.address; try { return w ? localStorage.getItem(KEY + w) : null; } catch { return null; } };
 
-async function authed<T>(path: string, body?: unknown): Promise<T> {
+/** Sign a fresh login message with the connected wallet and keep the session token for that wallet. */
+let signing: Promise<void> | null = null;
+function freshSession(wallet: string) {
+  return (signing ??= (async () => {
+    try {
+      const { message } = await post<{ message: string }>("/v1/studio/nonce", { wallet });
+      const signature = await signMessage(message);
+      const out = await post<{ token: string }>("/v1/studio/session", { wallet, message, signature });
+      try { localStorage.setItem(KEY + wallet, out.token); } catch { /* private mode */ }
+    } finally { signing = null; }
+  })());
+}
+export const forgetSession = (wallet?: string | null) => { const w = wallet ?? connectedWallet()?.address; try { if (w) localStorage.removeItem(KEY + w); } catch { /* private mode */ } };
+
+// Only actions the user takes (POSTs) may ask the wallet to sign; background reads never pop anything up.
+async function authed<T>(path: string, body?: unknown, retry = body !== undefined): Promise<T> {
   const t = token();
+  const wallet = connectedWallet()?.address;
+  // No session yet, or the server forgot it (expired, or the service restarted): ask the wallet to sign once and carry on.
+  if (!t && wallet && retry) { await freshSession(wallet); return authed<T>(path, body, false); }
   const res = await fetch(`${API}${path}`, body === undefined
     ? { headers: { authorization: `Bearer ${t}` } }
     : { method: "POST", headers: { authorization: `Bearer ${t}`, "content-type": "application/json" }, body: JSON.stringify(body) });
   const json = await res.json().catch(() => ({}));
+  if (res.status === 401) { forgetSession(wallet); window.dispatchEvent(new Event("yumori:signed-out")); }
+  if (res.status === 401 && wallet && retry) {
+    await freshSession(wallet);
+    return authed<T>(path, body, false);
+  }
   if (!res.ok) throw Object.assign(new Error(json.detail ?? json.error ?? `HTTP ${res.status}`), { code: json.error });
   return json as T;
 }
@@ -59,15 +82,13 @@ export const studioApi = {
   /** Connect if needed, then sign in with a signed message (once per wallet, per week). */
   async signIn() {
     const wallet = connectedWallet()?.address ?? (await connectWallet("Connect a wallet to use Yumori Studio."));
-    if (token()) {
-      try { return await authed<Me>("/v1/studio/me"); } catch { /* expired: sign in again */ }
-    }
-    const { message } = await post<{ message: string }>("/v1/studio/nonce", { wallet });
-    const signature = await signMessage(message);
-    const out = await post<{ token: string }>("/v1/studio/session", { wallet, message, signature });
-    try { localStorage.setItem(KEY + wallet, out.token); } catch { /* private mode */ }
+    if (!token()) await freshSession(wallet);
     return authed<Me>("/v1/studio/me");
   },
+  /** Sign out of the studio on this browser (the wallet stays connected unless you also disconnect it). */
+  signOut: () => forgetSession(),
+  /** Only reads the account if a session already exists; never asks the wallet to sign. */
+  async quietMe() { return token() ? authed<Me>("/v1/studio/me", undefined, false) : null; },
   me: () => authed<Me>("/v1/studio/me"),
   order: (shot: ShotSettings) => authed<Shot>("/v1/studio/shots", { shot }),
   /** Upload a reference image (already a small JPEG data URL) for this wallet's shots. */
