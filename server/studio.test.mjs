@@ -89,6 +89,8 @@ test("a shot is charged up front, made frame then video, and refunded if it fail
   const { me } = await signedIn(studio);
   await assert.rejects(studio.order(me, base), /top up/);
   await studio.grant(me, 5);
+  await assert.rejects(studio.order(me, { ...base, cast: [] }), /character or a reference image/);
+  await assert.rejects(studio.order(me, { ...base, cast: [], refs: ["https://evil.example/x.png"] }), /character or a reference image/);
   const shot = await studio.order(me, base);
   assert.equal(shot.state, "frame"); assert.equal(shot.usd, 2.35);
   assert.equal(studio.me(me).usd, 2.65);
