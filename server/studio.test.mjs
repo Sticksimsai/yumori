@@ -217,4 +217,5 @@ test("failReason gives a readable reason", async () => {
   assert.equal(failReason("HTTP 429 rate limited").code, "capacity");
   assert.equal(failReason("timed out").code, "timeout");
   assert.equal(failReason("weird").code, "service");
+  assert.equal(failReason("frame failed: Your credit balance is too low to complete this request. Please top up your balance and try again.").code, "paused");
 });

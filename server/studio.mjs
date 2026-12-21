@@ -310,6 +310,8 @@ export function failReason(raw = "") {
     return r("content", "Blocked by the content filter", "The prompt or a reference looked like copyrighted characters, a real person or unsafe content. Use an original character and describe the scene in your own words.");
   if (/timed out|no answer|timeout/.test(e))
     return r("timeout", "The render took too long", "The art service didn't finish in time. Try again; shorter shots and 720p finish faster.");
+  if (/credit balance is too low|top up your balance|insufficient (credits|funds)/.test(e))
+    return r("paused", "Rendering is paused", "The studio's render account needs topping up. This is on our side, not your shot. Your credit was refunded; try again later.");
   if (/credit|balance|quota|limit|429|402|rate|busy|capacity|grace/.test(e))
     return r("capacity", "The render service is busy", "It's at capacity right now, nothing was wrong with your shot. Try again in a few minutes.");
   if (/image|url|reference|download|fetch|decode|format|resolution|size/.test(e))
