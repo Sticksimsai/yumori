@@ -171,7 +171,7 @@ export function HowItWorks() {
       <div className="hw-head">
         <div className="col" style={{ gap: 6 }}>
           <span className="eyebrow">How it works · 仕組み</span>
-          <p className="hw-title" id="hw-title">From one line of text to an anime with its own coin.</p>
+          <p className="hw-title" id="hw-title">From one line of text to a living anime series.</p>
         </div>
         <div className="hw-ctl">
           <button type="button" onClick={() => go(step - 1)} aria-label="Previous step">‹</button>

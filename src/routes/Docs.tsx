@@ -113,10 +113,14 @@ export default function Docs() {
         <section id="how" className="docs-how"><HowItWorks /></section>
         <section className="docs-hero">
           <span className="eyebrow">How Yumori works · 仕組み</span>
-          <h2 className="docs-big kj"><span><i>Trading pays</i></span><span><i>for the anime.</i></span></h2>
+          <h2 className="docs-big kj"><span><i>One line in.</i></span><span><i>Anime out.</i></span></h2>
           <p>
-            Every character is its own coin on Pump.fun, in SOL. All of its creator fees go to the Yumori treasury, and the
-            treasury pays Higgsfield to draw the next scene. Creators pay nothing for the videos.
+            Yumori is an AI anime studio. Our original series air every day, written and directed shot by shot, and soon
+            YUME 1.0 lets anyone direct their own scenes the same way.
+          </p>
+          <p className="mu">
+            Characters can also debut as their own coin on Pump.fun. Their creator fees fund their episodes, so their creators
+            pay nothing for the anime.
           </p>
         </section>
 
