@@ -100,7 +100,9 @@ const episodes = loadEpisodes();
 
 /** Posts taken down by hand: HIDDEN_POSTS is a comma-separated list of post ids. Replies to a hidden post go with it. */
 const hidden = new Set((env.HIDDEN_POSTS ?? "").split(",").map((s) => s.trim()).filter(Boolean));
-const visible = (posts) => (hidden.size ? posts.filter((p) => !hidden.has(p.id) && !hidden.has(p.replyTo) && !hidden.has(p.id.replace(/-reply$/, ""))) : posts);
+// An entry may be a full id or its first 8+ characters.
+const isHidden = (id) => !!id && [...hidden].some((h) => h.length >= 8 && id.startsWith(h));
+const visible = (posts) => (hidden.size ? posts.filter((p) => !isHidden(p.id) && !isHidden(p.replyTo)) : posts);
 
 function state() {
   return {
