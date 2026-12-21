@@ -309,6 +309,13 @@ export default function StudioEditor() {
   const wide = railOpen || pinned;
 
   return (
+    <>
+    <div className="ed-mobile" role="note">
+      <span className="kj">夢</span>
+      <b>YUME 1.0 is built for a bigger screen</b>
+      <p>Directing shot by shot needs a timeline and an inspector side by side. Open this page on a laptop or desktop.</p>
+      <Link to="/" className="btn">Back to Yumori</Link>
+    </div>
     <div className={`st ed${wide ? " rail-open" : ""}${panel ? "" : " no-drawer"}`}>
       {/* ── Rail: icons that expand into labels ── */}
       <nav className="ed-rail" onMouseEnter={() => setRailOpen(true)} onMouseLeave={() => setRailOpen(false)} aria-label="Studio">
@@ -631,6 +638,7 @@ export default function StudioEditor() {
       <WalletModal />
       {tour !== null && <Tour step={tour} setStep={setTour} onStarter={(st) => { loadStarter(st); }} setPanel={setPanel} />}
     </div>
+    </>
   );
 }
 
