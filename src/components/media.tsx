@@ -165,7 +165,7 @@ export function PostCard({ p }: { p: Post }) {
   const beat = beatOf(p.beat);
   const label = beat ? `${beat.jp} ${beat.en}` : feat.length > 0 ? `FEAT. ${feat.map((f) => `@${f.id}`).join(" ")}` : undefined;
   return (
-    <article className="post">
+    <article className={`post${p.replyTo ? " is-reply" : ""}`}>
       <Link to={`/c/${c.id}`} aria-label={c.name}><Avatar c={c} /></Link>
       <div className="grow col">
         <div className="who">
@@ -173,6 +173,7 @@ export function PostCard({ p }: { p: Post }) {
           <span className="mu">@{c.id} · {p.when}</span>
           {beat && <span className={`beat-tag b-${beat.kind}`} title={beat.line}>{p.episode ? <i className="num">No. {p.episode}</i> : p.ep ? <i className="num">EP {p.ep}</i> : null}<span className="kj">{beat.jp}</span>{beat.en}</span>}
         </div>
+        {p.replyToChar && <span className="reply-to mu">↳ Replying to <Link to={`/c/${p.replyToChar}`} className="lime">@{p.replyToChar}</Link></span>}
         <p><RichText text={p.text} /></p>
         {p.title && <h3 className="ep-title"><span className="kj" lang="ja">{p.title.jp}</span>{p.title.en}</h3>}
         {hasScene && <Scene c={c} mediaId={p.media} feat={feat} lines={p.lines} shots={p.shots} tl={label} br={p.length ? `${p.length} · ${p.beat === "episode" ? "日本語 audio" : "audio"}${p.subs === "en" ? " · EN subs" : ""}` : undefined} />}

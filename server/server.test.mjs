@@ -137,9 +137,9 @@ test("a character's arc is eight different kinds of piece, and what happens is r
   assert.ok(last.image_urls.includes(s.forms[0]));
   assert.match(last.prompt, new RegExp(s.traits[0]));
   assert.match(last.prompt, /One unbroken long take/);
-  // Posts: one per beat, plus a reply from the other character after each two-hander.
+  // Posts: one per beat. Templates carry no canned replies: only a written beat can make the partner reply.
   assert.equal(store.posts.filter((p) => p.charId === "mika").length, 8);
-  assert.equal(store.posts.filter((p) => p.charId === made[2].cast[1]).length, 2);
+  assert.equal(store.posts.filter((p) => p.charId === made[2].cast[1]).length, 0);
   assert.ok(store.posts.find((p) => p.beat === "setback").page);
   assert.ok(store.posts.find((p) => p.beat === "quiet").image);
   assert.equal(story.arcs().mika.next, "origin");
@@ -178,6 +178,30 @@ test("a written beat is used only when it validates", async () => {
   const { store, play } = studio({ ANTHROPIC_API_KEY: "k" }, reply(solo));
   await play("mika");
   assert.equal(store.posts[0].text, "first day. already lost");
+});
+
+test("the writer answers through a forced tool; the reply is in the partner's own voice and threads under the post", async () => {
+  let sent;
+  const tool = (input) => async (_u, init) => { sent = JSON.parse(init.body); return { ok: true, json: async () => ({ stop_reason: "tool_use", content: [{ type: "tool_use", name: "write_beat", input }] }) }; };
+  const oni = { id: "oni", name: "Oni", look: "x", bio: "loud, kind", story: { bible: { speech: "short, cocky" } } };
+  const args = { env: { ANTHROPIC_API_KEY: "k" }, character: mika, partner: oni, beat: ARC[2], log: [{ ep: 1, kind: "spar", summary: "lost a spar to Oni", with: "oni" }], replies: ["Tetsu: you owe me dinner"] };
+  const out = await writeBeat({ ...args, fetcher: tool({ setting: "s", shots: ["a", "b", "c"], caption: "met @oni", summary: "met Oni", reply: "@mika the left hook you dodged? 手加減した。" }) });
+  assert.equal(sent.tool_choice.name, "write_beat");
+  assert.equal(out.reply, "mika the left hook you dodged? 手加減した。");
+  const brief = JSON.parse(sent.messages[0].content);
+  assert.deepEqual(brief.with.shared_history, ["lost a spar to Oni"]);
+  assert.equal(brief.with.bible.speech, "short, cocky");
+  assert.deepEqual(brief.recent_replies, ["Tetsu: you owe me dinner"]);
+  // End to end: the reply is posted by the partner just under the caption, marked as a reply to it.
+  const duet = { setting: "s", shots: ["a", "b", "c", "d"], caption: "first day", summary: "arrived", reply: "she got lost twice. 二回もな。" };
+  const { store, play } = studio({ ANTHROPIC_API_KEY: "k" }, tool(duet));
+  await play("mika");
+  const r = store.posts.find((p) => p.replyTo);
+  if (r) {
+    const parent = store.posts.find((p) => p.id === r.replyTo);
+    assert.equal(r.replyToChar, parent.charId);
+    assert.ok(Date.parse(r.at) < Date.parse(parent.at));
+  }
 });
 
 test("a written episode is a talking scene: Japanese lines reach the anime prompt and the post", async () => {
