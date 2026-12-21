@@ -649,7 +649,7 @@ export function Funds({ cfg, me, onClose, onDone }: { cfg: StudioConfig; me: Me;
         <HolderClaim me={me} onDone={onDone} />
         <div className="st-k">Add funds · USDC on Solana</div>
         <h2>Pay per shot. No subscription.</h2>
-        <p className="mu">Balance <b className="num" style={{ color: "var(--fg)" }}>{fmt(me.usd)}</b>. Send USDC from your wallet to the Yumori treasury and it is added to your balance as soon as the transfer confirms.</p>
+        <p className="mu">Studio credit <b className="num" style={{ color: "var(--fg)" }}>{fmt(me.usd)}</b>. Send USDC from your wallet to the Yumori treasury and it is added to your studio credit as soon as the transfer confirms. Your wallet itself is only charged when you add funds.</p>
         <div className="st-seg st-amt">{[10, 25, 50, 100].map((a) => <button key={a} className={amt === a ? "on" : ""} onClick={() => setAmt(a)}>${a}</button>)}</div>
         <label className="st-amt-in">Custom <input type="number" min={p.minDeposit} max={p.maxDeposit} value={amt} onChange={(e) => setAmt(Math.max(0, Number(e.target.value)))} /> USDC</label>
         <p className="mu num" style={{ fontSize: 12 }}>≈ {shotsFor} five-second 720p shots · treasury {cfg.treasury.slice(0, 4)}…{cfg.treasury.slice(-4)}</p>
