@@ -328,7 +328,7 @@ export default function StudioEditor() {
         <div className="ed-rail-sp" />
         <button className="ed-rail-i" onClick={() => (me ? setFunds(true) : ensureSignedIn().catch((e) => setErr(e.message)))}>
           <span className="ed-rail-ic ed-coin">$</span>
-          <span className="ed-rail-t">{me ? <>{fmt(me.usd)} <em>Add funds</em></> : wallet ? "Sign in" : "Connect wallet"}</span>
+          <span className="ed-rail-t">{me ? <>{fmt(me.usd)} <em>{me.holder?.on && !me.holder.claimed && me.holder.open && me.holder.inSnapshot !== false ? `Claim $${me.holder.credit} free` : "Add funds"}</em></> : wallet ? "Sign in" : "Connect wallet"}</span>
         </button>
         {wallet && <div className="ed-rail-w num"><span className="ed-rail-t">{short(wallet)}</span></div>}
         <button className="ed-rail-i ed-pin" onClick={() => setPinned(!pinned)} title={pinned ? "Collapse menu" : "Keep menu open"}>

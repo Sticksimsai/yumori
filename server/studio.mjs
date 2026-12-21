@@ -411,7 +411,7 @@ export async function exportScene({ files, transitions, out, ffmpeg, aspect = "1
 }
 
 // ── The studio service ─────────────────────────────────────────────────────
-export function createStudio({ env = process.env, db, fetcher = fetch, now = () => new Date(), castLookup, chain = null, ffmpeg = null, download = null } = {}) {
+export function createStudio({ env = process.env, db, fetcher = fetch, now = () => new Date(), castLookup, chain = null, ffmpeg = null, download = null, holderMints = () => [] } = {}) {
   const d = db.data;
   const price = () => pricing(env);
   const imageModel = env.HF_IMAGE_MODEL || "marketing-studio/image";
@@ -492,7 +492,7 @@ export function createStudio({ env = process.env, db, fetcher = fetch, now = () 
     const a = account(wallet);
     const shots = Object.values(d.shots).filter((s) => s.wallet === wallet).sort((x, y) => y.createdAt.localeCompare(x.createdAt)).slice(0, 100).map(viewShot);
     const scenes = Object.values(d.scenes).filter((s) => s.wallet === wallet).sort((x, y) => y.updatedAt.localeCompare(x.updatedAt)).map(viewScene);
-    return { wallet, usd: usd(a.micro), ledger: a.ledger.slice(0, 30).map((l) => ({ ...l, usd: usd(l.micro) })), shots, scenes };
+    return { wallet, usd: usd(a.micro), ledger: a.ledger.slice(0, 30).map((l) => ({ ...l, usd: usd(l.micro) })), shots, scenes, holder: holderStatus(wallet) };
   }
 
   // Shots
@@ -659,16 +659,97 @@ export function createStudio({ env = process.env, db, fetcher = fetch, now = () 
     return { wallet, usd: usd(bal) };
   }
 
+  // Holder credit: wallets that held a qualifying coin at the snapshot get free studio credit, once.
+  // Who qualifies is fixed by a snapshot of every holder, taken once per STUDIO_HOLDER_SNAPSHOT label, so moving
+  // the same tokens to new wallets afterwards cannot claim it again. The wallet must still hold the minimum to claim.
+  d.holder ??= { snap: null, claims: {} };
+  const TOKEN_PROGRAMS = ["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"];
+  function holderCfg() {
+    // STUDIO_HOLDER_MINTS lists the coins that count; without it, every launched character coin counts.
+    const mints = (env.STUDIO_HOLDER_MINTS ? env.STUDIO_HOLDER_MINTS.split(",") : holderMints()).map((m) => String(m).trim()).filter((m) => BASE58.test(m));
+    const n = (k, def) => (Number.isFinite(Number(env[k])) && env[k] !== "" && env[k] != null ? Number(env[k]) : def);
+    return {
+      on: mints.length > 0 && env.STUDIO_HOLDER_CREDIT !== "off",
+      mints, min: n("STUDIO_HOLDER_MIN", 1_000_000), credit: n("STUDIO_HOLDER_CREDIT_USD", 5),
+      budget: n("STUDIO_HOLDER_BUDGET_USD", 500), label: env.STUDIO_HOLDER_SNAPSHOT || "launch",
+    };
+  }
+  /** Every wallet holding at least `min` (UI amount) of any of the mints, from the chain. */
+  async function takeSnapshot(h) {
+    const { PublicKey } = await import("@solana/web3.js");
+    const wallets = {};
+    for (const mint of h.mints) {
+      for (const prog of TOKEN_PROGRAMS) {
+        const accs = await chain.getParsedProgramAccounts(new PublicKey(prog), { filters: [{ memcmp: { offset: 0, bytes: mint } }] }).catch(() => []);
+        for (const { account } of accs) {
+          const info = account.data?.parsed?.info;
+          const amt = Number(info?.tokenAmount?.uiAmount ?? 0);
+          if (info?.owner && amt >= h.min) wallets[info.owner] = Math.max(wallets[info.owner] ?? 0, amt);
+        }
+      }
+    }
+    return { label: h.label, at: now().toISOString(), mints: h.mints, min: h.min, wallets };
+  }
+  let snapping = null;
+  async function snapshot(h) {
+    if (d.holder.snap?.label === h.label) return d.holder.snap;
+    snapping ??= takeSnapshot(h).then(async (snap) => {
+      d.holder.snap = snap; await db.save();
+      console.log(JSON.stringify({ event: "holder_snapshot", label: snap.label, holders: Object.keys(snap.wallets).length }));
+      return snap;
+    }).finally(() => { snapping = null; });
+    return snapping;
+  }
+  async function heldNow(wallet, h) {
+    const { PublicKey } = await import("@solana/web3.js");
+    let best = 0;
+    for (const mint of h.mints) {
+      const r = await chain.getParsedTokenAccountsByOwner(new PublicKey(wallet), { mint: new PublicKey(mint) }).catch(() => ({ value: [] }));
+      for (const { account } of r.value) best = Math.max(best, Number(account.data?.parsed?.info?.tokenAmount?.uiAmount ?? 0));
+    }
+    return best;
+  }
+  const spent = () => Object.values(d.holder.claims).reduce((t, c) => t + c.micro, 0);
+  function holderStatus(wallet) {
+    const h = holderCfg();
+    if (!h.on) return { on: false };
+    const c = d.holder.claims[wallet];
+    const left = h.budget * MICRO - spent();
+    return {
+      on: true, credit: h.credit, min: h.min, mints: h.mints, claimed: Boolean(c), claimedUsd: c ? usd(c.micro) : 0,
+      snapshot: d.holder.snap?.label === h.label ? d.holder.snap.at : null,
+      inSnapshot: d.holder.snap?.label === h.label ? Boolean(d.holder.snap.wallets[wallet]) : null,
+      open: left >= h.credit * MICRO,
+    };
+  }
+  async function claimHolder(wallet) {
+    const h = holderCfg();
+    if (!h.on) throw new StudioError("holder_off", 404, "holder credit is not running");
+    if (!chain) throw new StudioError("chain_offline", 503, "can't check holdings right now, try again soon");
+    if (d.holder.claims[wallet]) throw new StudioError("already_claimed", 409, "this wallet already claimed its holder credit");
+    const micro = Math.round(h.credit * 100) * 10_000;
+    if (spent() + micro > h.budget * MICRO) throw new StudioError("holder_budget_done", 410, "all holder credit has been claimed");
+    const snap = await snapshot(h);
+    if (!snap.wallets[wallet]) throw new StudioError("not_holder", 403, `this wallet wasn't holding ${h.min.toLocaleString("en-US")}+ tokens at the snapshot`);
+    const now_ = await heldNow(wallet, h);
+    if (now_ < h.min) throw new StudioError("not_holding", 403, `hold at least ${h.min.toLocaleString("en-US")} tokens to claim`);
+    d.holder.claims[wallet] = { micro, at: now().toISOString(), held: now_ };
+    const bal = book(wallet, micro, "holder", h.label);
+    await db.save();
+    return { usd: usd(bal), credited: usd(micro) };
+  }
+
   function config(castList) {
     const p = price();
     return {
       live: configured, deposits: Boolean(chain && BASE58.test(treasury)), exports: Boolean(ffmpeg),
       treasury, usdcMint: USDC_MINT, pricing: p,
+      holder: (({ on, mints, min, credit }) => ({ on, mints, min, credit }))(holderCfg()),
       options: OPTIONS, cast: castList,
     };
   }
 
-  return { nonce, session, auth, me, order, getShot, advanceAll, saveScene, startExport, exportFile, prepareDeposit, confirmDeposit, grant, config, uploadRef, refImage, quote: (input) => ({ usd: usd(quote(normaliseShot(input), price())) }) };
+  return { nonce, session, auth, me, order, getShot, advanceAll, saveScene, startExport, exportFile, prepareDeposit, confirmDeposit, grant, claimHolder, holderStatus, config, uploadRef, refImage, quote: (input) => ({ usd: usd(quote(normaliseShot(input), price())) }) };
 }
 
 export const streamFile = (path) => createReadStream(path);

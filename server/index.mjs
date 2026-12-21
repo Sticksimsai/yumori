@@ -83,7 +83,7 @@ function studioCast() {
   const live = [...store.characters.values()].filter((c) => c.keyArtUrl).map((c) => ({ id: c.id, name: c.name, look: c.look, keyArtUrl: c.keyArtUrl, avatar: apiOrigin ? `${apiOrigin}/pfp/${c.id}.png` : c.keyArtUrl, kind: "launched", ticker: c.ticker }));
   return [...live, ...ex];
 }
-const studio = createStudio({ env, db: studioDb, chain: studioChain, ffmpeg: ffmpegPath, castLookup: (id) => studioCast().find((c) => c.id === id) });
+const studio = createStudio({ env, db: studioDb, chain: studioChain, ffmpeg: ffmpegPath, castLookup: (id) => studioCast().find((c) => c.id === id), holderMints: () => [...store.characters.values()].map((c) => c.mint).filter(Boolean) });
 const bearer = (req) => (req.headers.authorization || "").replace(/^Bearer /, "");
 const stats = createStats({ store, pipeline, characters: () => [...store.characters.values()], rpcUrl: launch.config?.rpcUrl, coins, env, ledger });
 const visitor = (req) => String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").split(",")[0].trim();
@@ -249,6 +249,7 @@ createServer(async (req, res) => {
         if (path === "/v1/studio/scenes") return send(res, 200, await studio.saveScene(wallet, body));
         if (path === "/v1/studio/refs") return send(res, 200, await studio.uploadRef(wallet, body.image));
         if (path === "/v1/studio/deposit/prepare") return send(res, 200, await studio.prepareDeposit(wallet, body.usd));
+        if (path === "/v1/studio/holder/claim") return send(res, 200, await studio.claimHolder(wallet));
         if (path === "/v1/studio/deposit/confirm") return send(res, 200, await studio.confirmDeposit(wallet, String(body.signature)));
         const ex = path.match(/^\/v1\/studio\/scenes\/([0-9a-f-]{36})\/export$/);
         if (ex) return send(res, 202, await studio.startExport(wallet, ex[1]));

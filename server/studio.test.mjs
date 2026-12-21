@@ -178,3 +178,33 @@ test("shots take a shot size, a narrator and reference images", async () => {
   assert.ok(quote(s, pricing({})) > quote(plain, pricing({})));
   assert.equal(normaliseShot({ prompt: "a fighter leaps", narrator: { voice: "nope", text: "hi" } }).narrator, null);
 });
+
+test("holders at the snapshot can claim free credit once, and only while still holding", async () => {
+  const db = await createStudioStore({});
+  const mint = Keypair.generate().publicKey.toBase58();
+  const a = wallet().address, b = wallet().address, late = wallet().address;
+  const balances = { [a]: 2_000_000, [b]: 10 };
+  const acc = (owner, amt) => ({ account: { data: { parsed: { info: { owner, tokenAmount: { uiAmount: amt } } } } } });
+  const chain = {
+    getParsedProgramAccounts: async () => Object.entries(balances).map(([o, v]) => acc(o, v)),
+    getParsedTokenAccountsByOwner: async (owner) => ({ value: [acc(owner.toBase58(), balances[owner.toBase58()] ?? 0)] }),
+  };
+  const henv = { ...env, STUDIO_HOLDER_MINTS: mint, STUDIO_HOLDER_BUDGET_USD: "100" };
+  const studio = createStudio({ env: henv, db, castLookup, fetcher: fakeHf().fetcher, chain });
+  assert.equal(studio.me(a).holder.on, true);
+  const r = await studio.claimHolder(a);
+  assert.equal(r.credited, 5); assert.equal(studio.me(a).usd, 5); assert.equal(studio.me(a).holder.claimed, true);
+  await assert.rejects(studio.claimHolder(a), /already claimed/);
+  await assert.rejects(studio.claimHolder(b), /wasn.t holding/);              // below the minimum at the snapshot
+  balances[late] = 5_000_000;                                            // bought (or was sent tokens) after the snapshot
+  await assert.rejects(studio.claimHolder(late), /wasn.t holding/);
+  // In a fresh snapshot (late now holds 5M), but sold everything before claiming.
+  const s2 = createStudio({ env: { ...henv, STUDIO_HOLDER_SNAPSHOT: "round-2" }, db: await createStudioStore({}), castLookup, fetcher: fakeHf().fetcher, chain });
+  const sold = s2.claimHolder(late).catch((e) => e);  // takes the snapshot while late still holds
+  await sold.then((x) => assert.equal(x.credited, 5));
+  balances[a] = 0;
+  await assert.rejects(s2.claimHolder(a), /hold at least/);              // in the snapshot, but sold since
+  // Off when no coins are configured.
+  const off = createStudio({ env, db: await createStudioStore({}), castLookup, fetcher: fakeHf().fetcher, chain });
+  assert.equal(off.me(a).holder.on, false);
+});

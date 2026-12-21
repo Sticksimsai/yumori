@@ -25,7 +25,8 @@ export type ShotSettings = {
 export type Shot = { id: string; settings: ShotSettings; state: "frame" | "video" | "done" | "failed"; frameUrl?: string; videoUrl?: string; usd: number; error?: string; createdAt: string; refunded: boolean };
 export type SceneShot = { id: string; transition: string };
 export type Scene = { id: string; title: string; aspect: string; updatedAt: string; shots: SceneShot[]; export: { state: string; error?: string } };
-export type Me = { wallet: string; usd: number; ledger: { at: string; usd: number; why: string; ref: string }[]; shots: Shot[]; scenes: Scene[] };
+export type HolderStatus = { on: boolean; credit?: number; min?: number; mints?: string[]; claimed?: boolean; claimedUsd?: number; snapshot?: string | null; inSnapshot?: boolean | null; open?: boolean };
+export type Me = { wallet: string; usd: number; ledger: { at: string; usd: number; why: string; ref: string }[]; shots: Shot[]; scenes: Scene[]; holder?: HolderStatus };
 
 export const DEFAULT_SHOT: ShotSettings = {
   prompt: "", location: "custom", time: "night", weather: "clear", mood: "epic", angle: "eye", move: "dolly_in", lens: "35",
@@ -75,6 +76,8 @@ export const studioApi = {
   saveScene: (scene: { id?: string; title: string; aspect: string; shots: SceneShot[] }) => authed<Scene>("/v1/studio/scenes", scene),
   exportScene: (id: string) => authed<Scene>(`/v1/studio/scenes/${id}/export`, {}),
   exportUrl: (id: string) => `${API}/v1/studio/scenes/${id}/export.mp4?token=${encodeURIComponent(token() ?? "")}`,
+  /** Holder credit: free studio balance for wallets that held a Yumori coin at the snapshot. Once per wallet. */
+  claimHolder: () => authed<{ usd: number; credited: number }>("/v1/studio/holder/claim", {}),
   async deposit(usd: number) {
     const { transaction } = await authed<{ transaction: string }>("/v1/studio/deposit/prepare", { usd });
     const [signature] = await signAndSend([transaction]);
