@@ -208,26 +208,45 @@ export default function StudioEditor() {
   const todo = clips.filter((c) => !c.shotId || shots[c.shotId]?.state === "failed");
   const todoPrice = todo.reduce((n, c) => n + priceOfClip(c), 0);
 
+  // Generating: check every shot, show the price and balance for a yes, then order and follow progress.
+  const [confirm, setConfirm] = useState<{ list: Clip[]; cost: number; balance: number } | null>(null);
+  const [tray, setTray] = useState<{ ids: string[]; charged: number; balance: number } | null>(null);
   async function generate(list: Clip[]) {
     setErr("");
-    const bad = list.find((c) => c.s.prompt.trim().length < 8);
-    if (bad) { setSelKey(bad.key); setErr(`Shot ${clips.indexOf(bad) + 1} needs a description: who, what, where.`); return; }
+    const n = (c: Clip) => clips.indexOf(c) + 1;
+    const noDesc = list.find((c) => c.s.prompt.trim().length < 8);
+    if (noDesc) { setSelKey(noDesc.key); setErr(`Shot ${n(noDesc)} needs a description: who, what, where.`); return; }
+    const noRef = list.find((c) => !c.s.cast.length && !c.refs.length);
+    if (noRef) { setSelKey(noRef.key); setErr(`Shot ${n(noRef)} needs a character: add one with + Cast, or a reference image.`); return; }
     try {
       const m = await ensureSignedIn();
-      const cost = list.reduce((n, c) => n + priceOfClip(c), 0);
+      const cost = list.reduce((t, c) => t + priceOfClip(c), 0);
       if (m.usd < cost) { setFunds(true); return; }
+      setConfirm({ list, cost, balance: m.usd });
+    } catch (e) { setErr((e as Error).message); }
+  }
+  async function placeOrders(list: Clip[]) {
+    setConfirm(null);
+    const ids: string[] = [];
+    let charged = 0;
+    try {
       for (const [i, c] of list.entries()) {
         setBusy(list.length > 1 ? `Ordering ${i + 1} of ${list.length}…` : "Ordering shot…");
         const refs = await refValues(c);
         const shot = await studioApi.order({ ...c.s, resolution: project.resolution, aspect: project.aspect, refs });
+        ids.push(shot.id); charged += shot.usd;
         setShots((cur) => ({ ...cur, [shot.id]: shot }));
         patch(c.key, (x) => ({ ...x, shotId: shot.id }));
       }
-      setMe(await studioApi.me());
     } catch (e) {
       const ex = e as Error & { code?: string };
       if (ex.code === "insufficient_balance") setFunds(true); else setErr(ex.message);
-    } finally { setBusy(""); }
+    } finally {
+      setBusy("");
+      const m = await studioApi.me().catch(() => null);
+      if (m) setMe(m);
+      if (ids.length) setTray({ ids, charged, balance: m?.usd ?? 0 });
+    }
   }
   const allDone = clips.every((c) => shotOf(c)?.state === "done");
   async function render() {
@@ -505,7 +524,7 @@ export default function StudioEditor() {
                 {sel.s.cast.map((id) => <span key={id} className="ed-ref cast"><img src={cfg.cast.find((c) => c.id === id)?.avatar} alt="" /><button aria-label={`Remove ${castName(id)}`} onClick={() => setS("cast", sel.s.cast.filter((x) => x !== id))}>×</button></span>)}
                 {sel.refs.length < 4 && <button className="ed-ref add" onClick={() => setPanel("media")}>+ <small>Image</small></button>}
                 {sel.s.cast.length < 3 && <button className="ed-ref add" onClick={() => setPanel("cast")}>+ <small>Cast</small></button>}
-                {!sel.refs.length && !sel.s.cast.length && <span className="ed-refs-h">Add characters and reference images, or drop them here.</span>}
+                {!sel.refs.length && !sel.s.cast.length && <span className="ed-refs-h">{sel && !sel.s.cast.length && !sel.refs.length ? <b style={{ color: "#f0b44a" }}>Needed: add a character or reference image before generating.</b> : "Add characters and reference images, or drop them here."}</span>}
               </div>
               <div className="ed-len"><span>Length</span>{DURATIONS.map((d) => <button key={d} className={sel.s.duration === d ? "on" : ""} onClick={() => setS("duration", d)}>{d}s</button>)}</div>
               <div className="ed-card">
@@ -634,6 +653,54 @@ export default function StudioEditor() {
           </div>
         </>);
       })()}
+      {confirm && (
+        <div className="st-modal" role="dialog" aria-modal="true" aria-label="Confirm generation" onClick={() => setConfirm(null)}>
+          <div className="st-modal-in ed-confirm" onClick={(e) => e.stopPropagation()}>
+            <div className="st-k">Confirm · 確認</div>
+            <h2>Generate {confirm.list.length === 1 ? `shot ${clips.indexOf(confirm.list[0]) + 1}` : `${confirm.list.length} shots`}?</h2>
+            <ul className="ed-cf-list">
+              {confirm.list.map((c) => (
+                <li key={c.key}>
+                  <b>Shot {clips.indexOf(c) + 1}</b>
+                  <span>{c.s.duration}s · {project.resolution} · {c.s.cast.length ? `${c.s.cast.length} cast` : `${c.refs.length} ref`}{c.s.lines.length ? " · voice" : ""}</span>
+                  <em className="num">{fmt(priceOfClip(c))}</em>
+                </li>
+              ))}
+            </ul>
+            <div className="ed-cf-sum num">
+              <span>Balance</span><b>{fmt(confirm.balance)}</b>
+              <span>This costs</span><b>−{fmt(confirm.cost)}</b>
+              <span>After</span><b className="lime">{fmt(confirm.balance - confirm.cost)}</b>
+            </div>
+            <p className="mu" style={{ fontSize: 12.5 }}>Paid from your studio balance. Each shot takes about 2–4 minutes. If a shot fails, its cost goes straight back to your balance.</p>
+            <div className="st-modal-r">
+              <button className="st-ghost" onClick={() => setConfirm(null)}>Cancel</button>
+              <button className="st-gen" style={{ height: 48 }} onClick={() => placeOrders(confirm.list)}>Confirm & generate · {fmt(confirm.cost)}</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {tray && (
+        <div className="ed-tray" role="status" aria-live="polite">
+          <div className="ed-tray-h">
+            <b>{tray.ids.every((id) => shots[id]?.state === "done" || shots[id]?.state === "failed") ? "Generation finished" : "Generating"}</b>
+            <button aria-label="Hide" onClick={() => setTray(null)}>×</button>
+          </div>
+          <p className="ed-tray-paid num">✓ Payment confirmed · {fmt(tray.charged)} taken · balance {fmt(tray.balance)}</p>
+          {tray.ids.map((id) => {
+            const x = shots[id]; const c = clips.find((k) => k.shotId === id);
+            const st = x?.state ?? "frame";
+            const step = st === "frame" ? 1 : st === "video" ? 2 : 3;
+            return (
+              <button key={id} className={`ed-tray-row ${st}`} onClick={() => c && setSelKey(c.key)}>
+                <span className="ed-tray-n">{c ? `Shot ${clips.indexOf(c) + 1}` : "Shot"}</span>
+                <span className="ed-tray-s">{st === "frame" ? "Drawing storyboard…" : st === "video" ? "Animating…" : st === "done" ? "Ready ✓" : "Failed · refunded"}</span>
+                <span className="ed-tray-bar"><i style={{ width: st === "failed" ? "100%" : `${(step / 3) * 100}%` }} /></span>
+              </button>
+            );
+          })}
+        </div>
+      )}
       {funds && me && <Funds cfg={cfg} me={me} onClose={() => setFunds(false)} onDone={(usd) => setMe({ ...me, usd })} />}
       <WalletModal />
       {tour !== null && <Tour step={tour} setStep={setTour} onStarter={(st) => { loadStarter(st); }} setPanel={setPanel} />}
