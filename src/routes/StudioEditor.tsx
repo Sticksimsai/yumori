@@ -756,11 +756,11 @@ export default function StudioEditor() {
               ))}
             </ul>
             <div className="ed-cf-sum num">
-              <span>Balance</span><b>{fmt(confirm.balance)}</b>
+              <span>Studio credit</span><b>{fmt(confirm.balance)}</b>
               <span>This costs</span><b>−{fmt(confirm.cost)}</b>
               <span>After</span><b className="lime">{fmt(confirm.balance - confirm.cost)}</b>
             </div>
-            <p className="mu" style={{ fontSize: 12.5 }}>Paid from your studio balance. Each shot takes about 2–4 minutes. If a shot fails, its cost goes straight back to your balance.</p>
+            <p className="mu" style={{ fontSize: 12.5 }}>Paid from your studio credit, not straight from your wallet. You top it up with USDC from Add funds{me?.ledger.some((l) => l.why === "welcome" || l.why === "holder") ? `, and it includes ${fmt(me.ledger.filter((l) => l.why === "welcome" || l.why === "holder").reduce((a, l) => a + l.usd, 0))} of free credit` : ""}. Each shot takes about 2–4 minutes. If a shot fails, its cost goes straight back to your balance.</p>
             <div className="st-modal-r">
               <button className="st-ghost" onClick={() => setConfirm(null)}>Cancel</button>
               <button className="st-gen" style={{ height: 48 }} onClick={() => placeOrders(confirm.list)}>Confirm & generate · {fmt(confirm.cost)}</button>
