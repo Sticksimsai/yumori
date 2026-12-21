@@ -313,9 +313,11 @@ export async function createStudioStore(env = process.env, pool = null) {
     const external = /\.render\.com/.test(url);
     const db = pool ?? new pg.Pool({ connectionString: url, max: 2, ssl: external ? { rejectUnauthorized: false } : undefined });
     await db.query("CREATE TABLE IF NOT EXISTS yumori_state (key text PRIMARY KEY, value jsonb NOT NULL)");
-    const saved = (await db.query("SELECT value FROM yumori_state WHERE key = 'studio'")).rows[0]?.value;
+    // STUDIO_STATE_KEY keeps a preview's data apart when it shares the live database.
+    const key = env.STUDIO_STATE_KEY || "studio";
+    const saved = (await db.query("SELECT value FROM yumori_state WHERE key = $1", [key])).rows[0]?.value;
     if (saved) Object.assign(data, saved);
-    write = (json) => db.query("INSERT INTO yumori_state (key, value) VALUES ('studio', $1) ON CONFLICT (key) DO UPDATE SET value = $1", [json]);
+    write = (json) => db.query("INSERT INTO yumori_state (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = $2", [key, json]);
   }
   let queue = Promise.resolve();
   const save = () => (queue = queue.then(() => write(JSON.stringify(data))).catch((e) => console.error("studio_save_failed", e instanceof Error ? e.message : e)));
