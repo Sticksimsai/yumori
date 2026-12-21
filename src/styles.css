@@ -1167,3 +1167,6 @@ button.wall-tile:disabled { opacity: 0.6; cursor: default; }
 .yume-feats li b { font-size: 14px; }
 .yume-feats li span { font-size: 13px; color: var(--mu); line-height: 1.5; }
 @media (max-width: 640px) { .yume-feats { grid-template-columns: 1fr; } }
+.reply-to{font-size:13px;margin:2px 0 -2px}
+.post.is-reply{padding-left:44px;border-top-color:transparent;position:relative}
+.post.is-reply::before{content:"";position:absolute;left:39px;top:-14px;height:30px;width:2px;background:var(--bd)}

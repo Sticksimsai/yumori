@@ -153,6 +153,8 @@ createServer(async (req, res) => {
       res.writeHead(204, { ...cors, ...(origins.includes(asked) ? { "access-control-allow-origin": asked } : {}) });
       return res.end();
     }
+    // YUME 1.0 is not open yet: only a deployment with STUDIO_OPEN=1 (the private preview) serves the studio.
+    if (env.STUDIO_OPEN !== "1" && path.startsWith("/v1/studio/")) return send(res, 503, { error: "studio_coming_soon", message: "YUME 1.0 is coming soon" });
     if (req.method === "GET") {
       if (path === "/health") return send(res, 200, { ok: true, launch: Boolean(launch.config), scenes: pipeline.configured, higgsfieldKey: hfKey.ok === null ? "not_checked" : hfKey.ok ? "accepted" : hfKey.reason, durable: store.durable });
       if (path === "/v1/state") return send(res, 200, state(), { "cache-control": "public, max-age=15" });

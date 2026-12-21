@@ -9,6 +9,9 @@ import Character from "./routes/Character";
 import Launch from "./routes/Launch";
 import Docs from "./routes/Docs";
 import Studio from "./routes/StudioEditor";
+
+// YUME 1.0 is "coming soon" on the live site: the editor opens only on the private preview and locally.
+const STUDIO_OPEN = /studio-preview|localhost|127\.0\.0\.1/.test(window.location.hostname);
 import Stats from "./routes/Stats";
 
 function ScrollToTop() {
@@ -30,7 +33,7 @@ function App() {
       <Route path="/c/:id" element={<Character />} />
       <Route path="/launch" element={<Launch />} />
       <Route path="/docs" element={<Docs />} />
-      <Route path="/studio" element={<Studio />} />
+      <Route path="/studio" element={STUDIO_OPEN ? <Studio /> : <Home />} />
       <Route path="/stats" element={<Stats />} />
       <Route path="*" element={<Home />} />
     </Routes>
