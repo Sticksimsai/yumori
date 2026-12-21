@@ -275,8 +275,8 @@ export default function Launch() {
           </div>
 
           <div className="studio-model">
-            <img src="/brand/higgsfield-mark.png" alt="" width={32} height={32} />
-            <div><span>Model</span><b>Happy Wan · Higgsfield</b></div>
+            <span className="studio-model-mark kj" aria-hidden="true">夢</span>
+            <div><span>Model</span><b>Happy Wan · anime</b></div>
           </div>
 
           <section className="studio-box">

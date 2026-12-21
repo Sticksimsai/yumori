@@ -53,7 +53,7 @@ export default function Explore() {
           <Icon name="search" size={15} />
           <input value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search characters" placeholder="Search characters, tickers, worlds" />
         </label>
-        <div className="row wrap">
+        <div className="row wrap ex-pills">
           {(Object.keys(filters) as FilterKey[]).map((k) => (
             <button key={k} className={`pill${f === k ? " on" : ""}`} aria-pressed={f === k} onClick={() => setF(k)}>{filters[k].label}</button>
           ))}

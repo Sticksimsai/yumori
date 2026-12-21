@@ -130,3 +130,8 @@
 .hs-title { font-size: clamp(38px, 4.8vw, 58px); margin: 0 0 0 -0.045em; line-height: 1; }
 .hs-sub { font-size: 16px; line-height: 1.5; max-width: 520px; }
 .hs-hero-copy { gap: 14px; }
+@media (max-width: 640px) {
+  .hs-hero { min-height: 400px; margin: 10px; }
+  .hs-sub { font-size: 15px; }
+  .hs-divs { scroll-padding: 0 16px; }
+}
