@@ -665,7 +665,7 @@ export function createStudio({ env = process.env, db, fetcher = fetch, now = () 
   d.holder ??= { snap: null, claims: {} };
   const TOKEN_PROGRAMS = ["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"];
   function holderCfg() {
-    // STUDIO_HOLDER_MINTS lists the coins that count; without it, every launched character coin counts.
+    // STUDIO_HOLDER_MINTS is the $YUMORI platform coin's CA (comma-separate to add more). Unset, holder credit is off.
     const mints = (env.STUDIO_HOLDER_MINTS ? env.STUDIO_HOLDER_MINTS.split(",") : holderMints()).map((m) => String(m).trim()).filter((m) => BASE58.test(m));
     const n = (k, def) => (Number.isFinite(Number(env[k])) && env[k] !== "" && env[k] != null ? Number(env[k]) : def);
     return {
@@ -730,9 +730,9 @@ export function createStudio({ env = process.env, db, fetcher = fetch, now = () 
     const micro = Math.round(h.credit * 100) * 10_000;
     if (spent() + micro > h.budget * MICRO) throw new StudioError("holder_budget_done", 410, "all holder credit has been claimed");
     const snap = await snapshot(h);
-    if (!snap.wallets[wallet]) throw new StudioError("not_holder", 403, `this wallet wasn't holding ${h.min.toLocaleString("en-US")}+ tokens at the snapshot`);
+    if (!snap.wallets[wallet]) throw new StudioError("not_holder", 403, `this wallet wasn't holding ${h.min.toLocaleString("en-US")}+ $YUMORI at the snapshot`);
     const now_ = await heldNow(wallet, h);
-    if (now_ < h.min) throw new StudioError("not_holding", 403, `hold at least ${h.min.toLocaleString("en-US")} tokens to claim`);
+    if (now_ < h.min) throw new StudioError("not_holding", 403, `hold at least ${h.min.toLocaleString("en-US")} $YUMORI to claim`);
     d.holder.claims[wallet] = { micro, at: now().toISOString(), held: now_ };
     const bal = book(wallet, micro, "holder", h.label);
     await db.save();
