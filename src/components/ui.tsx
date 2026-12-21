@@ -146,20 +146,21 @@ export function WalletButton() {
   );
 }
 
-/** "Powered by Higgsfield": their mark over spinning focus lines, with a pop and flash on a loop. */
+/** The studio's own mark: YUME 1.0, the anime studio, over spinning focus lines. */
 export function PoweredBy() {
   return (
-    <a className="pwr" href="https://higgsfield.ai" target="_blank" rel="noopener noreferrer" aria-label="Powered by Higgsfield (opens in a new tab)">
+    <Link className="pwr" to="/docs#yume" aria-label="YUME 1.0, Yumori's anime studio, coming soon">
       <span className="pwr-tile" aria-hidden="true">
         <span className="pwr-burst" />
-        <img src="/brand/higgsfield-mark.png" alt="" width={30} height={30} />
+        <span className="pwr-kanji kj">夢</span>
         <span className="pwr-flash" />
       </span>
       <span className="pwr-text">
-        <span className="pwr-by">Powered by</span>
-        <span className="pwr-name">Higgsfield</span>
+        <span className="pwr-by">Anime studio</span>
+        <span className="pwr-name">YUME 1.0</span>
       </span>
-    </a>
+      <span className="pwr-soon">SOON</span>
+    </Link>
   );
 }
 
@@ -230,7 +231,7 @@ export function Shell({ children, rail, wide }: { children: ReactNode; rail?: Re
           <WalletButton />
           <XLink />
           <PoweredBy />
-          <p>Every character launches as its own coin on Pump.fun. Its creator fees fund the anime.</p>
+          <p>Original anime, directed shot by shot. Made in-house at Yumori Studios.</p>
         </div>
       </aside>
       <main className="canvas">
