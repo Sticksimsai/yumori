@@ -66,7 +66,7 @@ export function StudioHero() {
 const DIVISIONS: { to: string; n: string; jp: string; en: string; line: string; video: string; poster: string; cta: string; soon?: boolean }[] = [
   { to: "/studio", n: "01", jp: "夢", en: "YUME 1.0", line: "Our anime studio: direct your own scenes with presets, camera, cuts and narration, rendered into one film.", video: "/studio/scenes/showdown.mp4", poster: "/studio/scenes/showdown.jpg", cta: "Open YUME 1.0", soon: true },
   { to: "/explore", n: "02", jp: "作品", en: "The Series", line: "Every character gets a running series: manga pages, stills and a weekly showdown.", video: "/studio/scenes/powerup.mp4", poster: "/studio/scenes/powerup.jpg", cta: "Browse the slate" },
-  { to: "/launch", n: "03", jp: "発射台", en: "The Launchpad", line: "New characters launch as coins on Pump.fun. Their creator fees fund their episodes.", video: "/studio/scenes/chase.mp4", poster: "/studio/scenes/chase.jpg", cta: "Launch a character" },
+  { to: "/launch", n: "03", jp: "発射台", en: "The Launchpad", line: "New characters launch as coins on Pump.fun. Their creator fees fund their episodes.", video: "/studio/scenes/reveal.mp4", poster: "/studio/scenes/reveal.jpg", cta: "Launch a character" },
 ];
 
 export function Divisions() {
