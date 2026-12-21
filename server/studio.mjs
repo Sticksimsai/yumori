@@ -449,7 +449,11 @@ export function createStudio({ env = process.env, db, fetcher = fetch, now = () 
     delete d.nonces[wallet];
     const token = randomBytes(24).toString("base64url");
     d.sessions[createHash("sha256").update(token).digest("hex")] = { wallet, exp: now().getTime() + 7 * 86_400_000 };
+    const fresh = !d.accounts[wallet];
     account(wallet);
+    // Test credit for a private preview: STUDIO_WELCOME_CREDIT_USD gives each new wallet that much, once. Never set on live.
+    const welcome = Number(env.STUDIO_WELCOME_CREDIT_USD || 0);
+    if (fresh && welcome > 0 && welcome <= 100) book(wallet, Math.round(welcome * 100) * 10_000, "welcome", "preview");
     await db.save();
     return { token, wallet };
   }
