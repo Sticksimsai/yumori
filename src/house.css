@@ -120,3 +120,10 @@
 .hs-title { font-size: clamp(44px, 6.6vw, 72px); min-height: 0; line-height: 1; }
 .hs-title-2 { display: block; font-size: .38em; font-weight: 700; letter-spacing: -.01em; color: rgba(239,238,234,.85); margin-top: 14px; }
 .hs-type { display: inline-block; min-width: 1ch; }
+/* simplified hero */
+.hs-title { font-family: "Inter Tight", var(--sans); font-weight: 800; letter-spacing: -.035em; font-size: clamp(48px, 7vw, 80px); line-height: .98; }
+.hs-title em { color: var(--p); }
+.hs-sub { font-size: 18px; color: rgba(239,238,234,.75); margin: 0; }
+.hs-hero-copy { gap: 18px; padding: 34px 32px 34px; }
+.hs-soon { opacity: .55; font-size: 14px; color: var(--mu); pointer-events: none; padding: 0 6px; align-self: center; }
+.hs-caret { width: .06em; }

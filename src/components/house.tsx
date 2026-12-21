@@ -52,12 +52,11 @@ export function StudioHero() {
       <Loop className="hs-hero-v" src="/studio/reel.mp4" poster="/studio/reel.jpg" />
       <div className="hs-hero-shade" aria-hidden="true" />
       <div className="hs-hero-copy">
-        <span className="hs-kicker num"><i />夢森 YUMORI STUDIOS · AI ANIME STUDIO</span>
-        <h2 id="hs-title" className="hs-title" aria-label="Your vision. Your story. Your anime.">Your <Typer /><span className="hs-title-2">Made into anime by 夢森.</span></h2>
-        <p className="hs-sub"><span className="kj" lang="ja">あなたの物語を、アニメに。</span>Dream up a character and we turn them into a running anime: their own series, their own rivals, a showdown every week.</p>
+        <h2 id="hs-title" className="hs-title" aria-label="Your vision. Your story. Your anime.">Your <Typer /></h2>
+        <p className="hs-sub">Made into anime by Yumori.</p>
         <div className="hs-ctas">
           <Link to="/launch" className="btn hs-btn"><Icon name="plus" size={16} />Launch a series</Link>
-          <span className="btn ghost hs-ghost hs-soon" aria-disabled="true"><Icon name="film" size={16} />YUME 1.0<i>Coming soon · 近日公開</i></span>
+          <span className="hs-soon" aria-disabled="true">YUME 1.0 · coming soon</span>
         </div>
       </div>
     </section>
