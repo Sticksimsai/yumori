@@ -117,3 +117,6 @@
 @keyframes hs-blink { 50% { opacity: 0; } }
 @media (max-width: 640px) { .hs-type { white-space: normal; } .hs-title { min-height: 3.2em; } }
 @media (prefers-reduced-motion: reduce) { .hs-caret { animation: none; } }
+.hs-title { font-size: clamp(44px, 6.6vw, 72px); min-height: 0; line-height: 1; }
+.hs-title-2 { display: block; font-size: .38em; font-weight: 700; letter-spacing: -.01em; color: rgba(239,238,234,.85); margin-top: 14px; }
+.hs-type { display: inline-block; min-width: 1ch; }

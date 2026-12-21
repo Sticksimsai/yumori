@@ -23,7 +23,7 @@ function Loop({ src, poster, className }: { src: string; poster: string; classNa
     : <video ref={v} className={className} src={src} poster={poster} muted loop playsInline preload="metadata" onError={() => setOff(true)} />;
 }
 
-const LINES = ["that never stops airing.", "with a showdown weekly.", "where coins get stories.", "and soon, you direct."];
+const LINES = ["vision.", "story.", "hero.", "rivals.", "world.", "showdown.", "anime."];
 
 /** The hero's second line types itself out, holds, deletes and moves to the next line, on a loop. */
 function Typer() {
@@ -38,7 +38,7 @@ function Typer() {
       else if (!del) setDel(true);
       else if (n > 0) setN(n - 1);
       else { setDel(false); setI((i + 1) % LINES.length); }
-    }, !del && n === full.length ? 2200 : del ? 22 : 55);
+    }, !del && n === full.length ? 1500 : del ? 35 : 80);
     return () => window.clearTimeout(id);
   }, [i, n, del]);
   return <em className="hs-type" aria-hidden="true">{LINES[i].slice(0, n)}<span className="hs-caret" /></em>;
@@ -53,8 +53,8 @@ export function StudioHero() {
       <div className="hs-hero-shade" aria-hidden="true" />
       <div className="hs-hero-copy">
         <span className="hs-kicker num"><i />夢森 YUMORI STUDIOS · AI ANIME STUDIO</span>
-        <h2 id="hs-title" className="hs-title" aria-label={`An anime studio ${LINES[0]}`}>An anime studio<br /><Typer /></h2>
-        <p className="hs-sub"><span className="kj" lang="ja">止まらないアニメスタジオ</span>Original series, weekly showdowns, and a studio anyone can direct in. Every new character becomes a new series.</p>
+        <h2 id="hs-title" className="hs-title" aria-label="Your vision. Your story. Your anime.">Your <Typer /><span className="hs-title-2">Made into anime by 夢森.</span></h2>
+        <p className="hs-sub"><span className="kj" lang="ja">あなたの物語を、アニメに。</span>Dream up a character and we turn them into a running anime: their own series, their own rivals, a showdown every week.</p>
         <div className="hs-ctas">
           <Link to="/launch" className="btn hs-btn"><Icon name="plus" size={16} />Launch a series</Link>
           <span className="btn ghost hs-ghost hs-soon" aria-disabled="true"><Icon name="film" size={16} />YUME 1.0<i>Coming soon · 近日公開</i></span>
