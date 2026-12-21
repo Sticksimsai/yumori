@@ -53,7 +53,7 @@ export function StudioHero() {
       <div className="hs-hero-shade" aria-hidden="true" />
       <div className="hs-hero-copy">
         <h2 id="hs-title" className="hs-title" aria-label="Your vision. Your story. Your anime.">Your <Typer /></h2>
-        <p className="hs-sub">Write it in a line. Direct it shot by shot. YUME 1.0 turns your idea into anime: characters, camera moves, voices and cuts, ready to watch.</p>
+        <p className="hs-sub">Stop prompting. Start directing. Yumori turns one line into a fully directed anime scene, with camera, cuts and voice set shot by shot.</p>
         <div className="hs-ctas">
           <Link to="/launch" className="btn hs-btn"><Icon name="plus" size={16} />Launch a series</Link>
           <span className="hs-soon" aria-disabled="true">YUME 1.0 · coming soon</span>
