@@ -111,3 +111,9 @@
 .hs-div-soon:hover { transform: none; border-color: var(--bd); }
 .hs-div-soon .hs-div-t, .hs-div-soon .hs-div-m { opacity: .6; }
 .hs-soon-chip { position: absolute; top: 34px; left: 10px; z-index: 1; font: 700 10px var(--mono, ui-monospace); letter-spacing: .12em; padding: 4px 8px; border-radius: 99px; background: rgba(5,6,7,.8); color: var(--p); border: 1px solid rgba(194,244,51,.4); }
+.hs-title { min-height: 2.1em; }
+.hs-type { white-space: nowrap; }
+.hs-caret { display: inline-block; width: .08em; height: .9em; margin-left: .06em; vertical-align: -.08em; background: var(--p); box-shadow: 0 0 12px var(--p); animation: hs-blink 1s steps(1) infinite; }
+@keyframes hs-blink { 50% { opacity: 0; } }
+@media (max-width: 640px) { .hs-type { white-space: normal; } .hs-title { min-height: 3.2em; } }
+@media (prefers-reduced-motion: reduce) { .hs-caret { animation: none; } }

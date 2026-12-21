@@ -23,6 +23,27 @@ function Loop({ src, poster, className }: { src: string; poster: string; classNa
     : <video ref={v} className={className} src={src} poster={poster} muted loop playsInline preload="metadata" onError={() => setOff(true)} />;
 }
 
+const LINES = ["that never stops airing.", "with a showdown weekly.", "where coins get stories.", "and soon, you direct."];
+
+/** The hero's second line types itself out, holds, deletes and moves to the next line, on a loop. */
+function Typer() {
+  const [i, setI] = useState(0);
+  const [n, setN] = useState(still() ? LINES[0].length : 0);
+  const [del, setDel] = useState(false);
+  useEffect(() => {
+    if (still()) return;
+    const full = LINES[i];
+    const id = window.setTimeout(() => {
+      if (!del && n < full.length) setN(n + 1);
+      else if (!del) setDel(true);
+      else if (n > 0) setN(n - 1);
+      else { setDel(false); setI((i + 1) % LINES.length); }
+    }, !del && n === full.length ? 2200 : del ? 22 : 55);
+    return () => window.clearTimeout(id);
+  }, [i, n, del]);
+  return <em className="hs-type" aria-hidden="true">{LINES[i].slice(0, n)}<span className="hs-caret" /></em>;
+}
+
 const seasonOf = (c: Character) => (c.arc ? Math.floor(c.arc.beat / 8) + 1 : 1);
 
 export function StudioHero() {
@@ -32,7 +53,7 @@ export function StudioHero() {
       <div className="hs-hero-shade" aria-hidden="true" />
       <div className="hs-hero-copy">
         <span className="hs-kicker num"><i />夢森 YUMORI STUDIOS · AI ANIME STUDIO</span>
-        <h2 id="hs-title" className="hs-title">An anime studio<br /><em>that never stops airing.</em></h2>
+        <h2 id="hs-title" className="hs-title" aria-label={`An anime studio ${LINES[0]}`}>An anime studio<br /><Typer /></h2>
         <p className="hs-sub"><span className="kj" lang="ja">止まらないアニメスタジオ</span>Original series, weekly showdowns, and a studio anyone can direct in. Every new character becomes a new series.</p>
         <div className="hs-ctas">
           <Link to="/launch" className="btn hs-btn"><Icon name="plus" size={16} />Launch a series</Link>
