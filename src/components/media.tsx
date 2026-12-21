@@ -213,52 +213,72 @@ export function ArcCard({ c }: { c: Character }) {
   const track = order && order.length === BEATS.length ? order : BEATS;
   const next = track[done];
   const bonds = Object.entries(arc?.bonds ?? {}).map(([id, n]) => ({ c: api.character(id), n })).filter((b): b is { c: Character; n: number } => !!b.c).sort((a, b) => b.n - a.n);
+  const traits = [...new Set(arc?.traits ?? [])];
+  const rivals = arc?.rivals ?? [];
+  const step = finished ? BEATS.length : done;
   return (
     <section className="arc" aria-label={`${c.name}'s story arc`} style={{ "--t": c.tint } as CSSProperties}>
-      <header>
-        <b>Story arc <span className="kj">成長</span></b>
-        <span className="num">SEASON {season} · {arc ? arc.beat : 0} {arc?.beat === 1 ? "BEAT" : "BEATS"} AIRED</span>
+      <header className="arc-head">
+        <div>
+          <b>Story arc <span className="kj">成長</span></b>
+          <span className="arc-sub">Season {season} · beat {Math.min(step + 1, BEATS.length)} of {BEATS.length} · {arc ? arc.beat : 0} aired</span>
+        </div>
+        <span className="arc-bar" aria-hidden="true"><i style={{ width: `${(step / BEATS.length) * 100}%` }} /></span>
       </header>
       <ol className="arc-track">
         {track.map((b, i) => {
           const state = finished || i < done ? "done" : i === done ? "next" : "todo";
           return (
-            <li key={b.kind} className={state} title={`${b.en}: ${b.line}`}>
+            <li key={b.kind} className={state} title={`${b.en} · ${b.made}: ${b.line}`}>
               <span className="arc-node kj">{b.jp.slice(0, 1)}</span>
               <span className="arc-en">{b.en}</span>
-              <span className="arc-made">{b.made}</span>
             </li>
           );
         })}
       </ol>
-      <p className="arc-next"><i /><span>{arc ? <>Next: <b>{next.en}</b> <span className="kj">{next.jp}</span> · {next.made.toLowerCase()}. {next.line}</> : "Their story starts with the origin scene."}</span></p>
-      {(arc?.traits.length || bonds.length > 0 || arc?.rivals?.length) ? (
-        <div className="arc-facts">
-          {arc && arc.traits.length > 0 && (
-            <div>
-              <span className="arc-lbl">Changed by the story</span>
-              {arc.traits.map((t) => <span key={t} className="arc-trait">{t}</span>)}
+      <div className="arc-next">
+        <span className="arc-next-k">{arc ? "Up next" : "Starts with"}</span>
+        <div>
+          <b>{next.en} <span className="kj">{next.jp}</span></b>
+          <span className="arc-next-made">{next.made}</span>
+          <p>{arc ? next.line : "Their story starts with the origin scene."}</p>
+        </div>
+      </div>
+      {(traits.length || bonds.length > 0 || rivals.length) ? (
+        <div className={`arc-facts${traits.length ? "" : " one"}`}>
+          {traits.length > 0 && (
+            <div className="arc-block">
+              <span className="arc-lbl">How they've changed</span>
+              <ul className="arc-changes">{traits.map((t) => <li key={t}>{t[0].toUpperCase() + t.slice(1)}</li>)}</ul>
             </div>
           )}
-          {bonds.length > 0 && (
-            <div>
-              <span className="arc-lbl">Bonds</span>
-              <span className="arc-bonds">
-                {bonds.map((b) => (
-                  <Link key={b.c.id} to={`/c/${b.c.id}`} className="arc-bond" title={`${b.n} ${b.n === 1 ? "scene" : "scenes"} together`}>
-                    <Avatar c={b.c} size={24} />{b.c.name}
-                    <span className="arc-pips" aria-label={`${b.n} scenes together`}>{[0, 1, 2].map((i) => <i key={i} className={i < b.n ? "on" : ""} />)}</span>
-                  </Link>
+          <div className="arc-col">
+            {bonds.length > 0 && (
+              <div className="arc-block">
+                <span className="arc-lbl">Bonds</span>
+                <div className="arc-bonds">
+                  {bonds.slice(0, 6).map((b) => (
+                    <Link key={b.c.id} to={`/c/${b.c.id}`} className="arc-bond" title={`${b.n} ${b.n === 1 ? "scene" : "scenes"} together`}>
+                      <Avatar c={b.c} size={28} />
+                      <span className="arc-bond-n">{b.c.name}</span>
+                      <span className="arc-bond-c num">{b.n}×</span>
+                      <span className="arc-bond-bar" aria-hidden="true"><i style={{ width: `${Math.min(100, (b.n / Math.max(...bonds.map((x) => x.n))) * 100)}%` }} /></span>
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            )}
+            {rivals.length > 0 && (
+              <div className="arc-block">
+                <span className="arc-lbl">Rivals <span className="kj">宿敵</span></span>
+                {rivals.map((r) => (
+                  <span key={r.name} className={`arc-rival${r.beaten ? " beaten" : ""}`}>
+                    <b>{r.name}</b><span className="num">S{r.season}</span><em>{r.beaten ? "Beaten" : "Unfinished"}</em>
+                  </span>
                 ))}
-              </span>
-            </div>
-          )}
-          {arc?.rivals && arc.rivals.length > 0 && (
-            <div>
-              <span className="arc-lbl">Rivals <span className="kj">宿敵</span></span>
-              {arc.rivals.map((r) => <span key={r.name} className="arc-trait">{r.name} · S{r.season}{r.beaten ? " · beaten" : ""}</span>)}
-            </div>
-          )}
+              </div>
+            )}
+          </div>
         </div>
       ) : null}
     </section>
