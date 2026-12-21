@@ -260,19 +260,33 @@ export function ArcCard({ c }: { c: Character }) {
             <div className="arc-col">
               {bonds.length > 0 && (
                 <div className="arc-block">
-                  <span className="arc-lbl">Bonds</span>
-                  <div className="arc-chips">
-                    {bonds.slice(0, 6).map((b) => (
-                      <Link key={b.c.id} to={`/c/${b.c.id}`} className="arc-chip"><Avatar c={b.c} size={20} />{b.c.name}<span className="num">{b.n}×</span></Link>
-                    ))}
+                  <span className="arc-lbl">Bonds <span className="kj">絆</span></span>
+                  <div className="arc-links">
+                    {bonds.slice(0, 4).map((b, i) => {
+                      const tier = b.n >= 10 ? ["Partners", "相棒"] : b.n >= 4 ? ["Allies", "仲間"] : ["Met", "知人"];
+                      return (
+                        <Link key={b.c.id} to={`/c/${b.c.id}`} className={`arc-link${i === 0 ? " top" : ""}`} style={{ "--o": b.c.tint } as CSSProperties}>
+                          <span className="arc-pair"><Avatar c={c} size={30} /><span className="arc-thread"><i style={{ opacity: Math.min(1, 0.35 + b.n / 12) }} /></span><Avatar c={b.c} size={30} /></span>
+                          <span className="arc-link-t"><b>{b.c.name}</b><span>{tier[0]} <span className="kj">{tier[1]}</span> · {b.n} {b.n === 1 ? "scene" : "scenes"}</span></span>
+                        </Link>
+                      );
+                    })}
                   </div>
                 </div>
               )}
               {rivals.length > 0 && (
                 <div className="arc-block">
                   <span className="arc-lbl">Rivals <span className="kj">宿敵</span></span>
-                  <div className="arc-chips">
-                    {rivals.map((r) => <span key={r.name} className={`arc-chip rival${r.beaten ? " beaten" : ""}`}>{r.name}<span className="num">S{r.season} · {r.beaten ? "beaten" : "unfinished"}</span></span>)}
+                  <div className="arc-vs-list">
+                    {rivals.map((r) => (
+                      <div key={r.name} className={`arc-vs${r.beaten ? " beaten" : ""}`}>
+                        <Avatar c={c} size={30} />
+                        <span className="arc-vs-x" aria-hidden="true">VS</span>
+                        <span className="arc-foe kj" aria-hidden="true">{r.name.slice(0, 1)}</span>
+                        <span className="arc-link-t"><b>{r.name}</b><span>Season {r.season} · {r.beaten ? "defeated" : "rematch pending"}</span></span>
+                        <em>{r.beaten ? "勝" : "未"}</em>
+                      </div>
+                    ))}
                   </div>
                 </div>
               )}
