@@ -98,6 +98,10 @@ const castEntry = (id) => {
 };
 const episodes = loadEpisodes();
 
+/** Posts taken down by hand: HIDDEN_POSTS is a comma-separated list of post ids. Replies to a hidden post go with it. */
+const hidden = new Set((env.HIDDEN_POSTS ?? "").split(",").map((s) => s.trim()).filter(Boolean));
+const visible = (posts) => (hidden.size ? posts.filter((p) => !hidden.has(p.id) && !hidden.has(p.replyTo) && !hidden.has(p.id.replace(/-reply$/, ""))) : posts);
+
 function state() {
   return {
     config: {
@@ -109,7 +113,7 @@ function state() {
     },
     characters: [...store.characters.values()].map(({ id, name, kanji, tint, ticker, world, bio, mint, keyArtUrl, launchedAt }) => ({ id, name, kanji, tint, ticker, world, bio, mint, keyArtUrl, avatarUrl: keyArtUrl && apiOrigin ? `${apiOrigin}/pfp/${id}.png` : undefined, launchedAt })),
     arcs: story.arcs(),
-    posts: withEpisodes(store.posts, episodes),
+    posts: visible(withEpisodes(store.posts, episodes)),
   };
 }
 
