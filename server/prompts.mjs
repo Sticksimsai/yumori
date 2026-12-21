@@ -95,14 +95,19 @@ export function checkShots(shots, name = "action") {
 }
 
 /** A character's description, including anything their story has changed about them. */
-export const describe = (c) => `${c.name}: ${c.look}${c.traits?.length ? ` Since earlier episodes they also have: ${c.traits.join("; ")}.` : ""}`;
+export const describe = (c) => `${c.name}: ${c.look}${c.traits?.length ? ` Since earlier episodes they also have: ${[...new Set(c.traits)].join("; ")}.` : ""}`;
 const everyone = (cast) => cast.map(describe).join(" ");
+/** Said in every image and video prompt, so a character is never drawn twice in the same picture. */
+export const headcount = (cast) =>
+  cast.length === 1
+    ? `${cast[0].name} appears once only: exactly one of them in any frame, never a second copy, twin, reflection-double or past self.`
+    : `Exactly ${cast.length} named characters (${cast.map((c) => c.name).join(", ")}), each appearing once in any frame, never duplicated.`;
 
 export function mangaPrompt(cast, shots, name = "action") {
   const b = checkShots(shots, name);
   return (
     `Black and white ${format(name).page}, laid out landscape, no speech bubbles, no text, no sound effect lettering. ` +
-    `Original character${cast.length > 1 ? "s, taken from the reference images" : ""}: ${everyone(cast)} ` +
+    `Original character${cast.length > 1 ? "s, taken from the reference images" : ""}: ${everyone(cast)} ${headcount(cast)} ` +
     b.map((shot, i) => `Panel ${i + 1}: ${shot}`).join(" ")
   );
 }
@@ -119,7 +124,7 @@ export function scenePrompt(cast, shots, sound, name = "action", refs = [], line
     (page >= 0
       ? `Adapt the black and white manga page in @Image${page + 1} into a full-colour TV anime sequence. Full-screen anime footage only, never show manga panels or page borders. `
       : "A full-colour TV anime sequence. ") +
-    `Use ${designs}. Keep every character on model in every shot. ${everyone(cast)} ` +
+    `Use ${designs}. Keep every character on model in every shot. ${everyone(cast)} ${headcount(cast)} ` +
     `${format(name).cut} ${CINEMA} ` +
     b.map((shot, i) => `${b.length > 1 ? `Shot ${i + 1}, ` : ""}${shot}`).join(" ") +
     (lines.length ? ` ${voiceLines(cast, lines)}` : "") +
@@ -137,7 +142,7 @@ export function episodePrompt(cast, shots, sound, lines = [], seconds = 30) {
   const t = (x) => `${Math.round(x)}s`;
   return (
     "A full-colour TV anime episode, starting exactly from the opening frame. Keep every character on model in every shot, exactly as in the opening frame. " +
-    `${everyone(cast)} ${FORMATS.episode.cut} Anime film cinematography: atmospheric inserts, shallow depth of field, volumetric light, drifting particles, hand-drawn effects animation. ${FLOW} ` +
+    `${everyone(cast)} ${headcount(cast)} ${FORMATS.episode.cut} Anime film cinematography: atmospheric inserts, shallow depth of field, volumetric light, drifting particles, hand-drawn effects animation. ${FLOW} ` +
     b.map((shot, i) => `Shot ${i + 1} (${t(i * step)}-${t((i + 1) * step)}): ${shot}`).join(" ") +
     (lines.length ? ` ${voiceLines(cast, lines)} All dialogue is spoken aloud in Japanese by Japanese anime voice actors, emotional and natural, lips in sync.` : "") +
     ` ${LINE} Sound: ${(sound || "ambient sound that changes with the time of day and a gentle anime score").slice(0, 200)}${lines.length ? ", every spoken line clear and in Japanese" : ""}. ${lines.length ? NO_TEXT_SPOKEN : NO_TEXT}`
@@ -147,7 +152,7 @@ export function episodePrompt(cast, shots, sound, lines = [], seconds = 30) {
 /** One finished frame: a still post, or a character's new look after their story changes them. */
 export function stillPrompt(cast, shot, name = "quiet", look = "") {
   const [b] = checkShots([shot], "keyart");
-  return `A single frame from a theatrical anime film, ${format(name).still}${look ? `, ${look.slice(0, 160)}` : ""}, shallow depth of field, volumetric light and atmospheric particles, richly detailed painted environment. Characters exactly on model from the reference images: ${everyone(cast)} ${b} ${LINE} No text, no logos, no watermark.`;
+  return `A single frame from a theatrical anime film, ${format(name).still}${look ? `, ${look.slice(0, 160)}` : ""}, shallow depth of field, volumetric light and atmospheric particles, richly detailed painted environment. Characters exactly on model from the reference images: ${everyone(cast)} ${headcount(cast)} ${b} ${LINE} No text, no logos, no watermark.`;
 }
 
 const DIRECTION = {

@@ -55,8 +55,12 @@ export function createPipeline({ env = process.env, fetcher = fetch, now = () =>
     return { id, name, look, keyArtUrl: keyArtUrl ?? (Object.hasOwn(CAST, id) ? `${site}/cast/${id}.jpg` : undefined), formUrl, traits, world, direction };
   }
 
-  /** Reference images for the cast, in the order they are sent: key art, then the latest changed look if there is one. */
-  const castRefs = (people) => people.flatMap((p) => [p.keyArtUrl, p.formUrl].filter(Boolean).map((url) => ({ url, for: p.name })));
+  /**
+   * One reference image per character: their latest changed look if they have one, otherwise their key art.
+   * Sending both made the image model read an early and a later look of the same person as two people, so a
+   * character could appear twice in one frame.
+   */
+  const castRefs = (people) => people.flatMap((p) => { const url = p.formUrl ?? p.keyArtUrl; return url ? [{ url, for: p.name }] : []; });
   const urls = (refs) => refs.map((r) => r.url);
 
   const startManga = (s) => paidImage(image(mangaPrompt(s.people, s.shots, s.format), urls(castRefs(s.people))), `${s.id}-manga`);
