@@ -217,7 +217,7 @@ export default function StudioEditor() {
     const noDesc = list.find((c) => c.s.prompt.trim().length < 8);
     if (noDesc) { setSelKey(noDesc.key); setErr(`Shot ${n(noDesc)} needs a description: who, what, where.`); return; }
     const noRef = list.find((c) => !c.s.cast.length && !c.refs.length);
-    if (noRef) { setSelKey(noRef.key); setErr(`Shot ${n(noRef)} needs a character: add one with + Cast, or a reference image.`); return; }
+    if (noRef) { setSelKey(noRef.key); setErr(`Shot ${n(noRef)} needs a character or reference image.`); return; }
     try {
       const m = await ensureSignedIn();
       const cost = list.reduce((t, c) => t + priceOfClip(c), 0);
