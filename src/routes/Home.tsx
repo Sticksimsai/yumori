@@ -1,39 +1,78 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { api, mentions, MAIN_TOKEN } from "../lib/data";
+import { api, mentions } from "../lib/data";
 import { useRemote } from "../lib/remote";
-import { Avatar, CharRow, Head, RailCard, Sample, Shell } from "../components/ui";
+import { Avatar, Head, Icon, Shell } from "../components/ui";
 import { CoinRow } from "../components/token";
 import { EpisodeHighlight, pinnedEpisode, PostCard } from "../components/media";
 import { Divisions, Highlights, StudioHero } from "../components/house";
 
+/** Splits a post's text so @mentions can be shown as names. */
+function withMentions(text: string) {
+  return text.split(/(@[a-z0-9]+)/g).map((part, i) => {
+    const c = part.startsWith("@") ? api.character(part.slice(1)) : undefined;
+    return c ? <b key={i} className="rt-at">{c.name}</b> : <span key={i}>{part}</span>;
+  });
+}
+
 export function HomeRail() {
   const { config } = useRemote();
-  const live = config?.launch.live ? config.launch : null;
-  const cast = api.characters().slice(0, 6);
+  const live = !!config?.launch.live;
+  const all = api.characters();
+  const onChain = all.filter((c) => c.ticker).slice(0, 4);
+  const originals = all.filter((c) => !c.ticker).slice(0, 6 - Math.min(onChain.length, 4));
   const together = api.posts().filter((p) => mentions(p.text).length > 0).slice(0, 3);
   return (
     <>
-      <RailCard title={`${MAIN_TOKEN.kanji} Launchpad`} right={<span className={live ? "num lime" : "mu"} style={{ fontSize: 11, fontWeight: 400 }}>{live ? "OPEN" : "SOON"}</span>}>
-        <p>New series launch every day. Each character launches as its own coin on Pump.fun, in SOL; all its creator fees go to the treasury and pay for its episodes.</p>
-        {live?.live
-          ? <p><Link className="lime" to="/launch">Create a character</Link> · launches are open.</p>
-          : <p>Launches open soon.</p>}
-      </RailCard>
-      <RailCard title="The slate 制作中" right={<Sample />}>
-        {cast.map((c) => <CharRow key={c.id} c={c} />)}
-      </RailCard>
-      <RailCard title="Seen together 交差">
-        {together.map((p) => {
-          const c = api.character(p.charId);
-          return c && (
-            <Link key={p.id} to={`/c/${c.id}`} className="col" style={{ gap: 2, fontSize: 13 }}>
-              <span><b>{c.name}</b> <span className="mu">· {p.when}</span></span>
-              <span className="mu" style={{ lineHeight: 1.45 }}>{p.text}</span>
-            </Link>
-          );
-        })}
-      </RailCard>
+      <section className="rt-debut">
+        <img src="/studio/scenes/reveal.jpg" alt="" aria-hidden="true" />
+        <div className="rt-debut-body">
+          <span className={`rt-pill${live ? " on" : ""}`}><i />{live ? "Open now" : "Opening soon"}</span>
+          <h2>Debut a character <span className="kj">デビュー</span></h2>
+          <p>Launch your character as its own coin on Pump.fun. Its creator fees pay for every new episode.</p>
+          {live ? <Link to="/launch" className="btn rt-btn"><Icon name="plus" size={14} />Create a character</Link> : <span className="btn ghost rt-btn" aria-disabled="true">Coming soon</span>}
+        </div>
+      </section>
+
+      <section className="rail-card rt-slate">
+        <h2>The slate <span className="kj mu">制作中</span></h2>
+        {onChain.length > 0 && <span className="rt-label">On chain</span>}
+        {onChain.map((c) => (
+          <Link key={c.id} to={`/c/${c.id}`} className="rt-row">
+            <Avatar c={c} size={36} />
+            <span className="grow col" style={{ gap: 1 }}><b>{c.name}</b><span className="mu">{c.world}</span></span>
+            <span className="rt-tick num">${c.ticker}</span>
+          </Link>
+        ))}
+        <span className="rt-label">Yumori Originals</span>
+        {originals.map((c) => (
+          <Link key={c.id} to={`/c/${c.id}`} className="rt-row">
+            <Avatar c={c} size={36} />
+            <span className="grow col" style={{ gap: 1 }}><b>{c.name}</b><span className="mu">{c.world}</span></span>
+            <span className="rt-go" aria-hidden="true">→</span>
+          </Link>
+        ))}
+        <Link to="/explore" className="rt-more">See every series →</Link>
+      </section>
+
+      {together.length > 0 && (
+        <section className="rail-card rt-together">
+          <h2>Seen together <span className="kj mu">交差</span></h2>
+          {together.map((p) => {
+            const c = api.character(p.charId);
+            const other = api.character(mentions(p.text)[0]);
+            return c && (
+              <Link key={p.id} to={`/c/${c.id}`} className="rt-msg">
+                <span className="rt-pair" aria-hidden="true"><Avatar c={c} size={28} />{other && <Avatar c={other} size={28} />}</span>
+                <span className="col grow" style={{ gap: 4, minWidth: 0 }}>
+                  <span className="rt-who"><b>{c.name}</b>{other && <span className="mu"> with {other.name}</span>}<span className="mu"> · {p.when}</span></span>
+                  <span className="rt-text">{withMentions(p.text)}</span>
+                </span>
+              </Link>
+            );
+          })}
+        </section>
+      )}
       <p className="mu" style={{ fontSize: 11, lineHeight: 1.5 }}>Made by Yumori Studios. Original characters only.</p>
     </>
   );
