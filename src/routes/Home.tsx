@@ -51,8 +51,8 @@ export default function Home() {
       <Head title="夢森 Yumori" jp="Anime Studio · アニメスタジオ" />
       <div className="home">
       <StudioHero />
-      <Highlights />
       <Divisions />
+      <Highlights />
       <header className="hs-h hs-feed-h"><span className="kj">放送中</span><h3>Now airing</h3><p>Episodes, manga pages and posts from every series, as they air.</p></header>
       <div className="tabs" role="tablist">
         <button role="tab" aria-selected={tab === "all"} className={`tab${tab === "all" ? " on" : ""}`} onClick={() => setTab("all")}>Feed 放送中</button>
