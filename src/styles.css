@@ -1238,3 +1238,51 @@ button.wall-tile:disabled { opacity: 0.6; cursor: default; }
   .wall-tile.big { grid-column: 1 / -1; grid-row: span 1; aspect-ratio: 16 / 9; }
 }
 .studio-model span.studio-model-mark { display: grid; place-items: center; font-size: 18px; line-height: 1; color: #0b0c0d; letter-spacing: 0; text-transform: none; }
+
+/* ---------- Story arc v2 ---------- */
+.arc { gap: 16px; padding: 18px; }
+.arc-head { display: flex; flex-direction: column; gap: 10px; }
+.arc-head > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.arc-head b { font-size: 16px; }
+.arc-head b .kj { font-weight: 400; font-size: 12px; color: var(--mu); margin-left: 4px; }
+.arc-sub { font-size: 12px; color: var(--mu); }
+.arc-bar { height: 4px; border-radius: 99px; background: var(--bd); overflow: hidden; }
+.arc-bar i { display: block; height: 100%; background: var(--t); border-radius: 99px; transition: width .6s ease; }
+.arc-track { grid-template-columns: repeat(8, minmax(58px, 1fr)); }
+.arc-track li::before { top: 15px; }
+.arc-node { width: 32px; height: 32px; font-size: 14px; }
+.arc-en { font-size: 11px; font-weight: 600; white-space: nowrap; }
+.arc-track li.todo .arc-en { opacity: .6; }
+.arc-next { display: flex; gap: 14px; align-items: flex-start; padding: 12px 14px; border-radius: 12px; background: color-mix(in srgb, var(--t) 9%, transparent); border: 1px solid color-mix(in srgb, var(--t) 30%, transparent); font-size: 13px; color: var(--fg); }
+.arc-next-k { flex: none; font: 600 10px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--t); padding-top: 3px; }
+.arc-next > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; }
+.arc-next b { font-size: 14px; }
+.arc-next b .kj { font-weight: 400; color: var(--mu); margin-left: 2px; }
+.arc-next-made { font-size: 11px; color: var(--mu); padding: 1px 8px; border: 1px solid var(--bd); border-radius: 99px; }
+.arc-next p { flex-basis: 100%; margin: 0; color: var(--mu); line-height: 1.5; }
+.arc-facts { display: grid; grid-template-columns: 1.1fr 1fr; gap: 18px; padding-top: 16px; border-top: 1px solid var(--bd); }
+.arc-facts > div { display: block; }
+.arc-col { display: flex; flex-direction: column; gap: 16px; }
+.arc-block { display: flex; flex-direction: column; gap: 8px; }
+.arc-lbl { flex-basis: auto; }
+.arc-changes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; counter-reset: ch; }
+.arc-changes li { position: relative; padding: 8px 10px 8px 34px; border-radius: 10px; background: rgba(255,255,255,.03); border: 1px solid var(--bd); font-size: 12.5px; line-height: 1.45; counter-increment: ch; }
+.arc-changes li::before { content: counter(ch); position: absolute; left: 10px; top: 8px; width: 16px; height: 16px; border-radius: 99px; display: grid; place-items: center; font: 600 9.5px var(--mono); background: color-mix(in srgb, var(--t) 22%, transparent); color: var(--t); }
+.arc-bonds { display: grid; grid-template-columns: 1fr; gap: 4px; }
+.arc-bond { display: grid; grid-template-columns: 28px 1fr auto; grid-template-rows: auto auto; column-gap: 10px; align-items: center; padding: 6px 8px; border-radius: 10px; border: 1px solid transparent; min-height: 0; }
+.arc-bond:hover { border-color: var(--bd); background: rgba(255,255,255,.03); }
+.arc-bond .avatar { grid-row: 1 / 3; }
+.arc-bond-n { font-size: 13px; font-weight: 600; }
+.arc-bond-c { font-size: 11px; color: var(--mu); }
+.arc-bond-bar { grid-column: 2 / 4; height: 3px; border-radius: 99px; background: var(--bd); overflow: hidden; margin-top: 4px; }
+.arc-bond-bar i { display: block; height: 100%; background: var(--t); }
+.arc-rival { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 10px; border: 1px solid color-mix(in srgb, #f0625a 35%, transparent); background: color-mix(in srgb, #f0625a 8%, transparent); font-size: 13px; }
+.arc-rival .num { font-size: 10.5px; color: var(--mu); }
+.arc-rival em { margin-left: auto; font-style: normal; font: 600 10px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: #f0625a; }
+.arc-rival.beaten { border-color: var(--bd); background: rgba(255,255,255,.03); }
+.arc-rival.beaten em { color: var(--mu); }
+@media (max-width: 760px) { .arc-facts { grid-template-columns: 1fr; } .arc { padding: 14px; } }
+.arc header.arc-head { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
+.arc-facts.one { grid-template-columns: 1fr; }
+.arc-facts.one .arc-bonds { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+@media (max-width: 760px) { .arc-track { grid-template-columns: repeat(8, minmax(78px, 1fr)); margin: 0 -14px; padding: 4px 14px 2px; } }
