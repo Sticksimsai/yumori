@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { api, beatOf, media } from "../lib/data";
 import { useRemote } from "../lib/remote";
 import { Avatar, Head, RailCard, Sample, Shell, Tick, Tile } from "../components/ui";
-import { ArcCard, PostCard, Scene, Still } from "../components/media";
+import { ArcCard, HighlightReel, PostCard, Scene, Still } from "../components/media";
 import { Ca, TokenPanel } from "../components/token";
 
 export default function Character() {
@@ -85,6 +85,7 @@ export default function Character() {
         <button role="tab" aria-selected={tab === "posts"} className={`tab${tab === "posts" ? " on" : ""}`} onClick={() => setTab("posts")}>Posts and mentions 投稿</button>
         <button role="tab" aria-selected={tab === "episodes"} className={`tab${tab === "episodes" ? " on" : ""}`} onClick={() => setTab("episodes")}>Story so far 物語</button>
       </div>
+      {tab === "posts" && c.mint && <HighlightReel c={c} />}
       {tab === "episodes" && latest && (
         <div style={{ padding: 16, borderBottom: "1px solid var(--bd)" }}>
           <Scene c={c} mediaId={latest.media} lines={latest.lines} shots={latest.shots} tl={`LATEST${beatOf(latest.beat) ? ` · ${beatOf(latest.beat)!.jp} ${beatOf(latest.beat)!.en}` : ""}`} br={`${latest.length ?? "0:10"} · audio`} />
