@@ -528,6 +528,8 @@ export function createStudio({ env = process.env, db, fetcher = fetch, now = () 
     const cast = people(shot.cast);
     if (cast.length !== shot.cast.length) throw new StudioError("bad_cast", 400, "unknown character");
     // Every shot needs a character or a reference image, or the result is off model and the money is wasted.
+    const gone = (shot.refs ?? []).filter((r) => { const m = /^ref:([a-f0-9-]{36})$/.exec(r); return m && d.refs[m[1]]?.wallet !== wallet; });
+    if (gone.length) throw Object.assign(new StudioError("ref_expired", 400, "a reference image is no longer on the server; add it again"), { refs: gone });
     if (!cast.length && !refUrls(wallet, shot.refs).length) throw new StudioError("needs_reference", 400, "add a character or a reference image to this shot first");
     const active = Object.values(d.shots).filter((s) => s.wallet === wallet && (s.state === "frame" || s.state === "video")).length;
     if (active >= maxActive) throw new StudioError("too_many_active", 429, `wait for one of your ${active} shots to finish`);

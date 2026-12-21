@@ -12,7 +12,8 @@ import { disconnect, reconnectLast, short, useWallet } from "../lib/wallet";
 import { WalletModal } from "../components/wallet-modal";
 import { AngleIcon, Funds, MoveIcon, Seg, fmt, label, presetImg, useTick } from "./Studio";
 
-type Ref = { key: string; src: string; value?: string; pending?: string; name: string };
+/** data: the image itself, kept in memory this session so an upload the server lost can be sent again (never saved to storage). */
+type Ref = { key: string; src: string; value?: string; pending?: string; name: string; data?: string; expired?: boolean };
 type Clip = { key: string; s: ShotSettings; preset?: string; refs: Ref[]; transition: string; shotId?: string };
 type Project = { title: string; aspect: string; resolution: string; clips: Clip[] };
 type Panel = "mine" | "presets" | "looks" | "cast" | "media" | "audio" | "export";
@@ -114,7 +115,7 @@ export default function StudioEditor() {
 
   useEffect(() => { document.title = "YUME 1.0 · Yumori"; studioApi.config().then(setCfg).catch((e) => setCfgErr(e.message)); }, []);
   useEffect(() => { try { localStorage.setItem(STORE, JSON.stringify(project)); } catch { /* full */ } }, [project]);
-  useEffect(() => { try { localStorage.setItem(MEDIA, JSON.stringify(media.slice(0, 40))); } catch { /* full */ } }, [media]);
+  useEffect(() => { try { localStorage.setItem(MEDIA, JSON.stringify(media.slice(0, 40).map(({ data: _d, ...r }) => r))); } catch { /* full */ } }, [media]);
   useEffect(() => { reconnectLast().catch(() => {}); }, []);
   // The server dropped this session: show signed-out instead of a stale account; the next action signs in again.
   useEffect(() => { const h = () => setMe(null); window.addEventListener("yumori:signed-out", h); return () => window.removeEventListener("yumori:signed-out", h); }, []);
@@ -209,7 +210,7 @@ export default function StudioEditor() {
     for (const f of Array.from(files).filter((x) => x.type.startsWith("image/")).slice(0, 8)) {
       try {
         const data = await toJpeg(f);
-        const r: Ref = { key: uid(), src: data, pending: data, name: f.name.replace(/\.[^.]+$/, "").slice(0, 24) };
+        const r: Ref = { key: uid(), src: data, pending: data, data, name: f.name.replace(/\.[^.]+$/, "").slice(0, 24) };
         setMedia((m) => [r, ...m]);
         if (toClip) addRef(toClip, r);
       } catch { setErr(`Could not read ${f.name}`); }
@@ -274,8 +275,22 @@ export default function StudioEditor() {
     try {
       for (const [i, c] of list.entries()) {
         setBusy(list.length > 1 ? `Ordering ${i + 1} of ${list.length}…` : "Ordering shot…");
-        const refs = await refValues(c);
-        const shot = await studioApi.order({ ...c.s, resolution: project.resolution, aspect: project.aspect, refs });
+        let refs = await refValues(c);
+        let shot: Shot;
+        try { shot = await studioApi.order({ ...c.s, resolution: project.resolution, aspect: project.aspect, refs }); }
+        catch (e) {
+          if ((e as { code?: string }).code !== "ref_expired") throw e;
+          // The server lost an uploaded image (it restarted, or it was pruned). Send it again if we still have it, else ask for it.
+          const lost = c.refs.filter((r) => r.value?.startsWith("ref:"));
+          if (lost.some((r) => !r.data)) {
+            const mark = (r: Ref) => (lost.some((l) => l.key === r.key) && !r.data ? { ...r, expired: true } : r);
+            patch(c.key, (x) => ({ ...x, refs: x.refs.map(mark) }));
+            throw new Error(`Shot ${clips.indexOf(c) + 1}: a reference image expired. Remove it and add it again.`);
+          }
+          const again = { ...c, refs: c.refs.map((r) => (r.value?.startsWith("ref:") ? { ...r, value: undefined, pending: r.data } : r)) };
+          refs = await refValues(again);
+          shot = await studioApi.order({ ...c.s, resolution: project.resolution, aspect: project.aspect, refs });
+        }
         ids.push(shot.id); charged += shot.usd;
         setShots((cur) => ({ ...cur, [shot.id]: shot }));
         patch(c.key, (x) => ({ ...x, shotId: shot.id }));
@@ -609,14 +624,20 @@ export default function StudioEditor() {
           <input className="ed-title" value={project.title} onChange={(e) => setProject((p) => ({ ...p, title: e.target.value }))} aria-label="Scene title" />
           <span className="ed-meta num">{clips.length} shots · {tc(total)} · {project.aspect} · {project.resolution}</span>
           <span className="ed-sp" />
-          {err && <span className="ed-err" role="alert">{err}</span>}
-          <button className="ed-btn ghost" onClick={() => setTour(-1)} title="How the studio works">? Guide</button>
+          <button className="ed-btn ghost" onClick={() => setTour(-1)} title="How the studio works"><span aria-hidden="true">?</span> Guide</button>
           <button className="ed-btn" disabled={!!busy || !cfg.live || !sel} onClick={() => sel && generate([sel])}>Generate shot <small className="num">{sel ? fmt(priceOfClip(sel)) : ""}</small></button>
           <button className="ed-btn lime" disabled={!!busy || !cfg.live || !todo.length} onClick={() => generate(todo)}>{busy || (cfg.live ? `Generate all · ${todo.length}` : "Studio offline")} <small className="num">{fmt(todoPrice)}</small></button>
         </header>
 
         <section className="ed-mid">
           <div className="ed-viewer" onDragOver={(e) => e.preventDefault()} onDrop={(e) => sel && onDropClip(e, sel.key)}>
+            {err && (
+          <div className="ed-alert" role="alert">
+            <span className="ed-alert-i" aria-hidden="true">!</span>
+            <span className="ed-alert-t">{err.charAt(0).toUpperCase() + err.slice(1)}</span>
+            <button className="ed-x" onClick={() => setErr("")} aria-label="Dismiss">×</button>
+          </div>
+        )}
             <div className={`ed-screen a-${project.aspect.replace(":", "x")}`}>
               {vshot?.state === "done" && vshot.videoUrl
                 ? <Player key={vshot.videoUrl} src={vshot.videoUrl} poster={vshot.frameUrl} playing={playing} at={local} />
@@ -670,7 +691,7 @@ export default function StudioEditor() {
               <label className="ed-lbl">What happens</label>
               <textarea className="ed-ta" rows={5} maxLength={600} value={sel.s.prompt} onChange={(e) => setS("prompt", e.target.value)} placeholder="What happens in this shot: who, where, the action, the feeling." />
               <div className="ed-refs" onDragOver={(e) => { e.preventDefault(); setDropAt("refs"); }} onDragLeave={() => setDropAt(null)} onDrop={(e) => onDropClip(e, sel.key)} data-over={dropAt === "refs" || undefined}>
-                {sel.refs.map((r) => <span key={r.key} className="ed-ref"><img src={r.src} alt="" /><button aria-label="Remove reference" onClick={() => patch(sel.key, (c) => ({ ...c, refs: c.refs.filter((x) => x.key !== r.key), shotId: undefined }))}>×</button></span>)}
+                {sel.refs.map((r) => <span key={r.key} className={`ed-ref${r.expired ? " expired" : ""}`} title={r.expired ? "This image expired. Remove it and add it again." : r.name}><img src={r.src} alt="" onError={() => patch(sel.key, (c) => ({ ...c, refs: c.refs.map((x) => (x.key === r.key && !x.data && !x.pending ? { ...x, expired: true } : x)) }))} />{r.expired && <em>Expired</em>}<button aria-label="Remove reference" onClick={() => patch(sel.key, (c) => ({ ...c, refs: c.refs.filter((x) => x.key !== r.key), shotId: undefined }))}>×</button></span>)}
                 {sel.s.cast.map((id) => <span key={id} className="ed-ref cast"><img src={cfg.cast.find((c) => c.id === id)?.avatar} alt="" /><button aria-label={`Remove ${castName(id)}`} onClick={() => setS("cast", sel.s.cast.filter((x) => x !== id))}>×</button></span>)}
                 {sel.refs.length < 4 && <button className="ed-ref add" onClick={() => setPanel("media")}>+ <small>Image</small></button>}
                 {sel.s.cast.length < 3 && <button className="ed-ref add" onClick={() => setPanel("cast")}>+ <small>Cast</small></button>}
