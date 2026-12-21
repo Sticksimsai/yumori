@@ -351,3 +351,90 @@ export function EpisodeHighlight({ p }: { p: Post }) {
     </section>
   );
 }
+
+/** Which season an aired beat belongs to (eight beats a season). */
+const seasonOf = (ep?: number) => (ep && ep > 0 ? Math.floor((ep - 1) / 8) + 1 : undefined);
+
+/**
+ * Highlights reel at the top of a tradeable character's feed: their videos from every season, every showdown
+ * included, playing one after another, muted and looping round. Swipe, arrows or the dots to jump.
+ */
+export function HighlightReel({ c }: { c: Character }) {
+  const all = api.posts().filter((p) => (p.charId === c.id || p.feat?.includes(c.id)) && p.media && media(p.media).video);
+  // Every showdown and full episode, then the best of the rest: highlights first, one per season, newest first.
+  const big = all.filter((p) => p.beat === "showdown" || p.beat === "episode" || p.versus);
+  const perSeason = new Map<number | undefined, number>();
+  const rest = [...new Set([...all.filter((p) => p.highlight), ...all])].filter((p) => {
+    if (big.includes(p)) return false;
+    const k = seasonOf(p.ep), used = perSeason.get(k) ?? 0;
+    if (used >= 3) return false;
+    perSeason.set(k, used + 1);
+    return true;
+  });
+  // Showdowns always make the cut; the rest fill up to 16, then the reel runs newest season first.
+  const reel = [...big, ...rest.slice(0, Math.max(0, 16 - big.length))].sort((a, b) => (b.ep ?? 0) - (a.ep ?? 0));
+  const [i, setI] = useState(0);
+  const [sound, setSound] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [t, setT] = useState(0);
+  const ref = useRef<HTMLVideoElement>(null);
+  const touch = useRef<number | null>(null);
+  const n = reel.length;
+  const go = (k: number) => { setI(((k % n) + n) % n); setT(0); };
+  useEffect(() => {
+    const v = ref.current;
+    if (!v) return;
+    v.muted = !sound;
+    if (paused || reducedMotion()) v.pause(); else v.play().catch(() => {});
+  }, [i, sound, paused]);
+  if (n < 2) return null;
+  const p = reel[i];
+  const b = beatOf(p.beat);
+  const s = seasonOf(p.ep);
+  const showdown = p.beat === "showdown" || !!p.versus;
+  return (
+    <section className="reel" aria-roledescription="carousel" aria-label={`${c.name} highlights`}
+      onTouchStart={(e) => (touch.current = e.touches[0].clientX)}
+      onTouchEnd={(e) => { const x = touch.current; touch.current = null; if (x === null) return; const dx = e.changedTouches[0].clientX - x; if (Math.abs(dx) > 40) go(i + (dx < 0 ? 1 : -1)); }}>
+      <div className="reel-stage">
+        <video key={p.id} ref={ref} src={media(p.media!).video} poster={media(p.media!).poster} playsInline muted={!sound} autoPlay={!reducedMotion()} preload="auto"
+          onTimeUpdate={(e) => { const v = e.currentTarget; if (v.duration) setT(v.currentTime / v.duration); if (v.currentTime > 14) go(i + 1); }}
+          onEnded={() => go(i + 1)} onClick={() => setPaused(!paused)} />
+        <div className="reel-shade" aria-hidden="true" />
+        <div className="reel-top">
+          <span className="reel-live"><i />HIGHLIGHTS 名場面</span>
+          <span className="reel-count num">{i + 1} / {n}</span>
+        </div>
+        <div className="reel-cap">
+          <div className="reel-tags">
+            {s && <span className="reel-tag num">S{s}</span>}
+            {b && <span className={`reel-tag${showdown ? " hot" : ""}`}><span className="kj">{b.jp}</span> {b.en}</span>}
+            {p.versus && <span className="reel-tag hot">VS {p.versus}</span>}
+          </div>
+          <b className="reel-title">{p.title ? <><span className="kj">{p.title.jp}</span> {p.title.en}</> : p.text.replace(/\s+/g, " ").slice(0, 90) + (p.text.length > 90 ? "…" : "")}</b>
+        </div>
+        <button className="reel-nav prev" onClick={() => go(i - 1)} aria-label="Previous">‹</button>
+        <button className="reel-nav next" onClick={() => go(i + 1)} aria-label="Next">›</button>
+        <div className="reel-ctl">
+          <button onClick={() => setPaused(!paused)} aria-label={paused ? "Play" : "Pause"}>{paused ? "▶" : "❚❚"}</button>
+          <button onClick={() => setSound(!sound)} aria-label={sound ? "Mute" : "Sound on"}>{sound ? "🔊" : "🔇"}</button>
+        </div>
+      </div>
+      <div className="reel-bars" role="tablist">
+        {reel.map((x, k) => (
+          <button key={x.id} role="tab" aria-selected={k === i} aria-label={`Clip ${k + 1}`} className={`reel-bar${x.beat === "showdown" || x.versus ? " hot" : ""}`} onClick={() => go(k)}>
+            <i style={{ width: k < i ? "100%" : k === i ? `${Math.min(100, t * 100)}%` : "0%" }} />
+          </button>
+        ))}
+      </div>
+      <div className="reel-strip">
+        {reel.map((x, k) => (
+          <button key={x.id} className={`reel-th${k === i ? " on" : ""}`} onClick={() => go(k)} aria-label={`Play clip ${k + 1}`}>
+            <img src={media(x.media!).poster} alt="" loading="lazy" />
+            <span className="num">{seasonOf(x.ep) ? `S${seasonOf(x.ep)}` : ""}{(x.beat === "showdown" || x.versus) ? " · 決戦" : ""}</span>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
