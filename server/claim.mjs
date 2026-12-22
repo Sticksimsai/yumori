@@ -45,7 +45,7 @@ export function createAutoClaim({ store, coins, env = process.env, rpcUrl, conn 
   async function claimOne(c) {
     const mint = new PublicKey(c.mint);
     const fee = await online.getMinimumDistributableFee(mint, payer.publicKey, { payer: payer.publicKey });
-    const amount = Number(fee.distributableFees ?? 0);
+    const amount = Number(String(fee.distributableFees ?? 0)); // BN, bigint or number
     if (!fee.canDistribute || amount < minLamports) return null;
     const { instructions } = await online.buildDistributeCreatorFeesInstructions(mint, { payer: payer.publicKey });
     const { blockhash, lastValidBlockHeight } = await conn.getLatestBlockhash("confirmed");
