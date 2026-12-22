@@ -718,6 +718,7 @@ test("each character keeps a story bible and later seasons reshuffle the beats",
   const briefs = [];
   const writer = async (_url, init) => {
     const brief = JSON.parse(JSON.parse(init.body).messages[0].content);
+    if (!brief.beat) return { ok: true, json: async () => ({ content: [{ type: "text", text: "{}" }] }) }; // the season planner
     briefs.push(brief);
     const n = { showdown: 2, setback: 3, flashback: 1, quiet: 1, change: 1, encounter: 3, training: 4, origin: 4 }[brief.beat] ?? 1;
     const bible = brief.character.bible ? undefined : { want: "to find her lost sister", wound: "left her behind once", flaw: "never asks for help", theme: "trust", fighting_style: "glass shards", speech: "short and dry" };
@@ -845,4 +846,42 @@ test("every few seasons the finale is a long grand showdown with video", async (
   assert.equal(finales[1].versus, "Gravel King");
   assert.equal(finales[1].title.en, "The Last Bell");
   assert.equal(story.arcs().mika.season, 3);
+});
+
+
+test("a season is planned once and every beat is written from the plan", async () => {
+  const briefs = [], plans = [];
+  const writer = async (_url, init) => {
+    const body = JSON.parse(init.body);
+    const brief = JSON.parse(body.messages[0].content);
+    if (!brief.beat) {
+      plans.push(brief);
+      const beats = Object.fromEntries(brief.beat_order.map((k) => [k, `${k} of season ${brief.season}`]));
+      return { ok: true, json: async () => ({ content: [{ type: "text", text: JSON.stringify({ title: { jp: "雷鳴", en: `Thunder ${brief.season}` }, logline: `Season ${brief.season}: she must cross the glass desert to free her sister.`, goal: "free her sister", antagonist: { name: `Warden ${brief.season}`, look: "glass armour", rule: "reflects every attack", motive: "keeps order" }, place: "the glass desert", twist: "the sister chose to stay", starts_believing: "she must do it alone", ends_knowing: "asking for help is strength", relationship: "Oni earns her trust", beats, new_look: "a glass shard set into her left gauntlet", ends_with: "the sisters part as equals" }) }] }) };
+    }
+    briefs.push(brief);
+    const n = { showdown: 2, setback: 3, flashback: 1, quiet: 1, change: 1, encounter: 3, training: 4, origin: 4 }[brief.beat] ?? 1;
+    return { ok: true, json: async () => ({ content: [{ type: "text", text: JSON.stringify({ shots: Array.from({ length: n }, (_, i) => `shot ${i}`), caption: "a caption", summary: `the ${brief.beat} with the old bell happened`, setting: "the old bell tower" }) }] }) };
+  };
+  const hf = fakeHiggsfield();
+  const store = { characters: new Map([["mika", { ...mika }]]), posts: [], meta: {}, save: async () => {} };
+  let story;
+  const pipeline = createPipeline({ env: { ...env, DAILY_SCENE_CAP: "999" }, fetcher: hf.fetcher, onChange: (p) => store.posts.unshift(...story.settle(p)) });
+  story = createStory({ store, pipeline, env: { ANTHROPIC_API_KEY: "k", VIDEO_EVERY_MIN: "0", GRAND_EVERY_SEASONS: "0" }, fetcher: writer, now: () => new Date() });
+  for (let i = 0; i < 9; i++) {
+    await story.tick("mika");
+    for (let k = 0; k < 4; k++) { hf.finishAll(); await pipeline.advanceAll(); }
+  }
+  // One plan per season, and the second season's planner sees how the first one went.
+  assert.equal(plans.length, 2);
+  assert.match(plans[1].seasons_so_far[0], /Thunder 1.*Learned: asking for help is strength/);
+  // Each beat gets its own line of the plan and what has happened so far this season.
+  const training = briefs.find((b) => b.beat === "training");
+  assert.equal(training.season_plan.this_beat, "training of season 1");
+  assert.ok(training.season_plan.so_far_this_season.length >= 4);
+  // Words the story keeps repeating are handed back as things not to use.
+  assert.ok(briefs.at(-1).do_not_use.includes("bell"));
+  // The change beat's new look comes from the plan, not the stock list.
+  assert.ok(store.characters.get("mika").story.traits.includes("a glass shard set into her left gauntlet"));
+  assert.equal(story.arcs().mika.plan.title.en, "Thunder 2");
 });
