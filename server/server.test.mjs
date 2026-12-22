@@ -981,3 +981,13 @@ test("a beat is started once even when the launch and the schedule ask together"
   await Promise.allSettled([story.begin("mika"), story.schedule(), story.schedule()]);
   assert.equal(pipeline.list().filter((p) => p.meta.subject === "mika" && p.meta.beat === "origin").length, 1);
 });
+
+test("a launched character's first post is their art, in their own words", async () => {
+  const { debutPost } = await import("./debut.mjs");
+  const c = { id: "mika", name: "Mika", world: "Glass Forest", look: "a tall archer in a green cloak", keyArtUrl: "https://cdn.test/a.png", bio: "I never miss twice. @someone https://x.test" };
+  const p = debutPost(c);
+  assert.equal(p.image, c.keyArtUrl);
+  assert.equal(p.text, "はじめまして。I'm Mika, from Glass Forest. I never miss twice. someone");
+  assert.match(debutPost({ ...c, bio: c.look }).text, /My story starts now\.$/); // a look description is not a bio
+  assert.equal(debutPost({ ...c, keyArtUrl: undefined }), null);
+});

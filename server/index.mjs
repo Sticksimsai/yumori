@@ -35,6 +35,7 @@ import { createFinisher, onAir } from "./finish.mjs";
 import { createMedia } from "./media.mjs";
 import { createMirror } from "./mirror.mjs";
 import { applyCanon, MASTERMIND, RETIRED_POSTS } from "./canon.mjs";
+import { debutPost } from "./debut.mjs";
 import { ClipError, createClips, createClipStore } from "./clips.mjs";
 
 const env = process.env;
@@ -57,10 +58,20 @@ const publish = (posts) => {
   store.posts.length = Math.min(store.posts.length, 300);
 };
 
+/** A new character's first post, once: at launch, or when their first art arrives if they launched without any. */
+function debut(c) {
+  if (c.debuted) return;
+  const p = debutPost(c);
+  if (!p) return;
+  c.debuted = true;
+  publish([p]);
+  console.log(JSON.stringify({ event: "debut_post", id: c.id }));
+}
+
 /** A finished piece becomes a post, and moves its character's story on. A new character's first piece also gives them their key art. */
 async function onSceneChange(scene) {
   const c = scene.keyArtUrl ? store.characters.get(scene.people[0].id) : null;
-  if (c && !c.keyArtUrl) c.keyArtUrl = scene.keyArtUrl;
+  if (c && !c.keyArtUrl) { c.keyArtUrl = scene.keyArtUrl; debut(c); }
   publish(finisher.mark(story.settle(scene)));
   // Pieces ordered by hand (the admin endpoint) carry a caption but no story.
   if (scene.state === "done" && scene.meta?.caption && !scene.meta.subject && !scene.meta.posted) {
@@ -373,9 +384,11 @@ createServer(async (req, res) => {
         }
         if (typeof body.launchId !== "string") return send(res, 400, { error: "launch_id_required" });
         const out = await confirmLaunch({ store, cfg: launch.config, chain, launchId: body.launchId, vanity });
-        // The opening scene is ordered once, when the coin first goes live, and only inside the daily cap.
+        // Their first post goes up straight away; the opening scene takes minutes, so it is ordered in the background
+        // (once, when the coin first goes live, and only inside the daily cap) and the creator is not kept waiting.
+        if (out.character) { debut(out.character); await store.save(); }
         if (out.character && pipeline.configured) {
-          await story.begin(out.character.id).catch((e) => console.error("opening_scene_failed", out.id, e instanceof Error ? e.message : e));
+          story.begin(out.character.id).catch((e) => console.error("opening_scene_failed", out.id, e instanceof Error ? e.message : e));
         }
         return send(res, 200, { launched: out.launched, id: out.id, mint: out.mint, stage: out.stage, problems: out.problems });
       }

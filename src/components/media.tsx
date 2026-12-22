@@ -164,7 +164,7 @@ export function PostCard({ p }: { p: Post }) {
   const feat = (p.feat ?? []).map((id) => api.character(id)).filter((f): f is Character => !!f);
   const hasScene = !!p.media || !!p.length;
   const beat = beatOf(p.beat);
-  const label = p.grand ? "大決戦 Grand showdown" : beat ? `${beat.jp} ${beat.en}` : feat.length > 0 ? `FEAT. ${feat.map((f) => `@${f.id}`).join(" ")}` : undefined;
+  const label = p.debut ? "初登場 Debut" : p.grand ? "大決戦 Grand showdown" : beat ? `${beat.jp} ${beat.en}` : feat.length > 0 ? `FEAT. ${feat.map((f) => `@${f.id}`).join(" ")}` : undefined;
   return (
     <article className={`post${p.replyTo ? " is-reply" : ""}`}>
       <Link to={`/c/${c.id}`} aria-label={c.name}><Avatar c={c} /></Link>
@@ -172,6 +172,7 @@ export function PostCard({ p }: { p: Post }) {
         <div className="who">
           <Link to={`/c/${c.id}`}>{c.name}</Link><Tick />
           <span className="mu">@{c.id} · {p.when}</span>
+          {p.debut && <span className="beat-tag b-debut" title="Their first post"><span className="kj">初登場</span>Debut</span>}
           {p.grand && <span className="beat-tag b-grand" title="A long battle that ends an arc, every few seasons"><span className="kj">大決戦</span>Grand showdown</span>}
           {beat && !p.grand && <span className={`beat-tag b-${beat.kind}`} title={beat.line}>{p.episode ? <i className="num">No. {p.episode}</i> : p.ep ? <i className="num">EP {p.ep}</i> : null}<span className="kj">{beat.jp}</span>{beat.en}</span>}
         </div>
