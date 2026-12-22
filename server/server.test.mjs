@@ -942,14 +942,27 @@ test("the daily budget stops video past its share and everything at the cap", as
   assert.equal(createStory({ store, pipeline, env: {}, now: () => new Date() }).budget().state, "off");
 });
 
-test("a character launched without a bio gets the studio's; a creator's own bio is left alone", async () => {
-  const { applyBios, sentences, BIOS } = await import("./bios.mjs");
-  const look = "Towering muscular man, tanned skin. Half yellow, half black trucker cap, calm smirk. Torn vest and bandages.";
-  const store = { characters: new Map([["a", { id: "a", look, bio: look.slice(0, 60), launchId: "l" }], ["b", { id: "b", look, bio: "I never miss twice." }]]), launches: new Map([["l", { character: { bio: look.slice(0, 60) } }]]) };
-  assert.deepEqual(applyBios(store, { a: "New.", b: "New." }), ["a"]);
-  assert.equal(store.launches.get("l").character.bio, "New.");
-  assert.equal(store.characters.get("b").bio, "I never miss twice.");
-  assert.deepEqual(applyBios(store, { a: "New.", b: "New." }), []); // once only
-  assert.equal(sentences(look, 60), "Towering muscular man, tanned skin.");
-  for (const bio of Object.values(BIOS)) assert.ok(bio.length <= 240);
+test("a blank bio takes whole sentences from the look", async () => {
+  const { sentences } = await import("./bios.mjs");
+  assert.equal(sentences("Towering muscular man, tanned skin. Half yellow, half black trucker cap, calm smirk.", 60), "Towering muscular man, tanned skin.");
+});
+
+test("the mastermind: set up once, grows each season, and the cast closes in on him", async () => {
+  const { applyCanon, canonFor, partnersFor, facesMastermind, powerAt, MASTERMIND } = await import("./canon.mjs");
+  const him = { id: MASTERMIND, name: "Alonsum", look: "x", keyArtUrl: "k", launchId: "l", bio: "old", story: { beat: 1, bible: {}, plans: { 0: { logline: "old" } } } };
+  const store = { meta: {}, characters: new Map([[MASTERMIND, him]]), launches: new Map([["l", { character: { bio: "old" } }]]) };
+  assert.equal(applyCanon(store), true);
+  assert.equal(applyCanon(store), false);
+  assert.match(him.bio, /puppetmaster/);
+  assert.equal(store.launches.get("l").character.bio, him.bio);
+  assert.deepEqual(him.story.plans, {});
+  const baek = { id: "baekryu", keyArtUrl: "b", story: { beat: 40 } }, kura = { id: "kurayami", keyArtUrl: "c", story: { beat: 40 } }, all = [him, baek, kura];
+  assert.deepEqual(partnersFor(him, [baek, kura]).map((c) => c.id), ["baekryu"]); // season one is about the brothers
+  assert.deepEqual(partnersFor(kura, [him, baek]).map((c) => c.id), ["baekryu"]); // never anyone's ally
+  assert.equal(canonFor(kura, [baek, kura]), undefined);
+  assert.match(canonFor(kura, all).rules[0], /Do not name/);
+  assert.equal(facesMastermind(baek, all, true), null);
+  him.story.beat = 16;
+  assert.equal(facesMastermind(baek, all, true), him);
+  assert.equal(new Set(Array.from({ length: 10 }, (_, i) => powerAt(i))).size, 10);
 });

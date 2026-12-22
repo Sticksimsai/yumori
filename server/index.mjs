@@ -34,13 +34,13 @@ import { loadEpisodes, withEpisodes } from "./episodes.mjs";
 import { createFinisher, onAir } from "./finish.mjs";
 import { createMedia } from "./media.mjs";
 import { createMirror } from "./mirror.mjs";
-import { applyBios } from "./bios.mjs";
+import { applyCanon, MASTERMIND } from "./canon.mjs";
 import { ClipError, createClips, createClipStore } from "./clips.mjs";
 
 const env = process.env;
 const store = await createStore(env);
-const newBios = applyBios(store);
-if (newBios.length) { await store.save(); console.log(JSON.stringify({ event: "bios_written", ids: newBios })); }
+const canonSet = applyCanon(store);
+if (canonSet) { await store.save(); console.log(JSON.stringify({ event: "canon_set", id: MASTERMIND })); }
 // LAUNCH_DISABLED=1 turns launches off (used by the private studio preview).
 const launch = env.LAUNCH_DISABLED === "1" ? { missing: ["LAUNCH_DISABLED"] } : loadLaunchConfig(env);
 const chain = launch.config ? chainReader(launch.config) : null;
@@ -407,6 +407,7 @@ createServer(async (req, res) => {
 if (pipeline.configured) setInterval(() => studio.advanceAll(), 15_000).unref();
 if (pipeline.configured) {
   setInterval(() => pipeline.advanceAll(), 20_000).unref();
+  if (canonSet) story.replan(MASTERMIND).catch((e) => console.error("replan_failed", e?.message));
   // Every STORY_HOURS one character's story moves on by one beat.
   // Posting schedule (see story.schedule): per-character times are saved, so restarts never reset it.
   const hours = Number(env.STORY_HOURS ?? env.AUTOPOST_HOURS);
