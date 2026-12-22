@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api, media, type Character } from "../lib/data";
 import { API, ApiError, get, post, refreshRemote, useRemote } from "../lib/remote";
+import { postTeam } from "../lib/team";
 import { connectWallet, short, signAndSend, useWallet } from "../lib/wallet";
 import { Avatar, Head, Shell } from "../components/ui";
 import { HowItWorks } from "../components/media";
@@ -201,7 +202,7 @@ export default function Launch() {
     setNowMs(Date.now());
     setPick(null);
     try {
-      let r = await post<Round>("/v1/preview", { look, world: v.world });
+      let r = await postTeam<Round>("/v1/preview", { look, world: v.world });
       setRounds((all) => [r, ...all]);
       for (let i = 0; i < 180 && alive.current && r.options.some((o) => o.state === "pending"); i++) {
         await wait(i === 0 ? 1500 : 2000);
@@ -224,7 +225,7 @@ export default function Launch() {
     try {
       const owner = wallet ?? (await connectWallet("Connect the wallet that will create your character's coin. It pays the network fee and any dev buy."));
       setStage({ kind: "busy", text: "Building your launch…" });
-      const prepared = await post<Prepared>("/v1/launch/prepare", resume ? { owner, launchId: resume } : { owner, ...v, ticker, previewId: round?.id, direction: pick });
+      const prepared = await postTeam<Prepared>("/v1/launch/prepare", resume ? { owner, launchId: resume } : { owner, ...v, ticker, previewId: round?.id, direction: pick });
       launchId = prepared.launchId;
       await signAndSend(prepared.transactions, (i) => {
         if (i > 0) coinSent = true;

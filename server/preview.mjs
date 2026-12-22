@@ -22,8 +22,8 @@ export function createPreviews({ env = process.env, fetcher = fetch, now = () =>
 
   const view = (p) => ({ id: p.id, look: p.look, options: p.options.map(({ style, state, url }) => ({ style, state, url })) });
 
-  /** Start one round: the same description in all three styles. `visitor` is whatever identifies the caller (an IP). */
-  async function create({ look, world, visitor } = {}) {
+  /** Start one round: the same description in all three styles. `visitor` is whatever identifies the caller (an IP); a proven `team` wallet has no hourly limit. */
+  async function create({ look, world, visitor, team = false } = {}) {
     const text = clean(look, 400);
     if (text.length < 20) throw new HiggsfieldError("bad_look", "describe the character in a bit more detail");
     const t = now();
@@ -33,7 +33,7 @@ export function createPreviews({ env = process.env, fetcher = fetch, now = () =>
     const today = t.toISOString().slice(0, 10);
     if (all.filter((p) => p.createdAt.slice(0, 10) === today).length >= dailyCap) throw new HiggsfieldError("daily_cap", "the studio has drawn its limit for today; try again tomorrow");
     const hourAgo = t.getTime() - 3_600_000;
-    if (all.filter((p) => p.visitor === visitor && Date.parse(p.createdAt) > hourAgo).length >= hourlyPerVisitor) {
+    if (!team && all.filter((p) => p.visitor === visitor && Date.parse(p.createdAt) > hourAgo).length >= hourlyPerVisitor) {
       throw new HiggsfieldError("slow_down", `up to ${hourlyPerVisitor} rounds an hour; pick one of these or try again later`);
     }
 

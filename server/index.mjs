@@ -28,6 +28,7 @@ import { createVanity } from "./vanity.mjs";
 import { createLedger } from "./spend.mjs";
 import { createStory } from "./story.mjs";
 import { createPreviews } from "./preview.mjs";
+import { createTeam } from "./team.mjs";
 import { createStore } from "./store.mjs";
 import { createStudio, createStudioStore, StudioError, streamFile } from "./studio.mjs";
 import { loadEpisodes, withEpisodes } from "./episodes.mjs";
@@ -116,6 +117,7 @@ function studioCast() {
   return [...live, ...ex];
 }
 const studio = createStudio({ env, db: studioDb, chain: studioChain, ffmpeg: ffmpegPath, castLookup: (id) => studioCast().find((c) => c.id === id) });
+const team = createTeam();
 const bearer = (req) => (req.headers.authorization || "").replace(/^Bearer /, "");
 const stats = createStats({ store, pipeline, characters: () => [...store.characters.values()], rpcUrl: launch.config?.rpcUrl, coins, env, ledger });
 // Auto-claim: sends each coin's creator fees from its Pump vault to the treasury (permissionless; CLAIM_PAYER_KEY only pays the network fee).
@@ -371,9 +373,15 @@ createServer(async (req, res) => {
         if (path === "/v1/clips/admin/paid") return send(res, 200, await clips.confirmPay(me, String(body.id), body.signature));
         return send(res, 404, { error: "not_found" });
       }
+      if (path === "/v1/team/message") return send(res, 200, { message: team.message((await readBody(req)).wallet) });
+      if (path === "/v1/team/session") {
+        const body = await readBody(req);
+        const token = team.session(body.wallet, body.message, body.signature);
+        return token ? send(res, 200, { token }) : send(res, 401, { error: "bad_signature", detail: "The wallet signature didn't match. Try again." });
+      }
       if (path === "/v1/preview") {
         const body = await readBody(req);
-        return send(res, 202, await previews.create({ look: body.look, world: body.world, visitor: visitor(req) }));
+        return send(res, 202, await previews.create({ look: body.look, world: body.world, visitor: visitor(req), team: Boolean(team.wallet(bearer(req))) }));
       }
       if (path === "/v1/launch/prepare" || path === "/v1/launch/confirm") {
         if (!launch.config) return send(res, 503, { error: "launch_not_live", missing: launch.missing });
@@ -384,7 +392,7 @@ createServer(async (req, res) => {
             keyArt = previews.pick(String(body.previewId), body.direction);
             if (!keyArt) return send(res, 400, { error: "preview_not_ready", detail: "pick one of the finished styles first" });
           }
-          return send(res, 200, await prepareLaunch({ store, cfg: launch.config, chain, input: body, keyArt, reserved: Object.keys(CAST), vanity }));
+          return send(res, 200, await prepareLaunch({ store, cfg: launch.config, chain, input: body, keyArt, reserved: Object.keys(CAST), vanity, team: team.wallet(bearer(req)) }));
         }
         if (typeof body.launchId !== "string") return send(res, 400, { error: "launch_id_required" });
         const out = await confirmLaunch({ store, cfg: launch.config, chain, launchId: body.launchId, vanity });
