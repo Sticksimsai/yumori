@@ -576,6 +576,20 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
     return ARC.find((b) => b.kind === kind) ?? ARC[i % ARC.length];
   };
 
+  /**
+   * The daily budget (DAILY_BUDGET_USD, off when 0): what today's (UTC) Higgsfield and writer spend allows.
+   * "ok" runs as normal; past VIDEO_BUDGET_SHARE (0.7) of it no new video starts (scenes become manga pages,
+   * a grand showdown waits for a normal finale); at the full budget nothing new starts until midnight UTC.
+   */
+  function budget() {
+    const cap = Math.max(0, Number(env.DAILY_BUDGET_USD ?? 0));
+    const d = store.meta.spend?.days?.[now().toISOString().slice(0, 10)];
+    const spent = d ? (d.hfUsd ?? 0) + (d.llmUsd ?? 0) : 0;
+    if (!cap) return { cap: 0, spent, state: "off" };
+    const share = Math.min(1, Math.max(0, Number(env.VIDEO_BUDGET_SHARE ?? 0.7)));
+    return { cap, spent, state: spent >= cap ? "paused" : spent >= cap * share ? "no_video" : "ok" };
+  }
+
   /** What this character's recent story has worn out: words used again and again in their last summaries and settings. */
   const avoidFor = (c) => overused([...c.story.log.slice(-14), ...(c.story.moments ?? []).slice(-8)].flatMap((l) => [l.summary, l.setting]));
 
@@ -612,12 +626,12 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
     // A beat written for two becomes a solo action piece if there is nobody to share it with.
     let solo = beat.partner && !partner ? { ...ARC[0], kind: beat.kind } : beat;
     // Every few seasons the finale is a grand showdown: a long battle that always gets video.
-    let grand = beat.kind === "showdown" && isGrand(c, season);
+    let grand = beat.kind === "showdown" && ["ok", "off"].includes(budget().state) && isGrand(c, season);
     if (grand) solo = { ...GRAND, partner: partner ? "closest" : undefined };
     // Video is rationed: only launched (tradeable) characters get anime scenes, at most one every
     // VIDEO_EVERY_MIN (360) minutes each. Every other scene beat is drawn as a manga page instead.
     const videoGap = Math.max(0, Number(env.VIDEO_EVERY_MIN ?? 360)) * 60_000;
-    const videoOk = !c.sample && now().getTime() - (c.story.videoAt ? Date.parse(c.story.videoAt) : 0) >= videoGap;
+    const videoOk = !c.sample && budget().state !== "no_video" && now().getTime() - (c.story.videoAt ? Date.parse(c.story.videoAt) : 0) >= videoGap;
     let shape = solo.type === "scene" && !videoOk && !grand ? { ...solo, type: "page", viaPage: true, seconds: undefined } : solo;
     const plan = await planFor(c, season, all);
     const avoid = avoidFor(c);
@@ -740,6 +754,13 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
     const working = (id, side) => open.some((p) => p.meta?.subject === id && Boolean(p.meta?.side) === side);
     // After a failure for lack of credits, start nothing for CREDIT_PAUSE_MIN (10) minutes, then try again.
     if (store.meta.creditsOutAt && t - Date.parse(store.meta.creditsOutAt) < min("CREDIT_PAUSE_MIN", 10)) return [];
+    // Over today's budget: start nothing new until midnight UTC.
+    const b = budget();
+    if (b.state === "paused") {
+      const day = now().toISOString().slice(0, 10);
+      if (store.meta.budgetPausedOn !== day) { store.meta.budgetPausedOn = day; console.log(JSON.stringify({ event: "budget_paused", spentUsd: b.spent, capUsd: b.cap })); }
+      return [];
+    }
     const all = roster();
     // Launched characters first, then whoever has waited longest.
     const order = [...all].sort((a, b) => Number(Boolean(a.sample)) - Number(Boolean(b.sample)) || at(a.story.at) - at(b.story.at));
@@ -749,7 +770,7 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
       try {
         if (c.sample) {
           if (originalGap > 0 && t - at(c.story.at) >= originalGap && !working(c.id, false)) started.push(await run(c, all));
-        } else if (episodeGap > 0 && c.story.beat >= 1 && t - at(c.story.episodeAt) >= episodeGap && !working(c.id, false)) {
+        } else if (episodeGap > 0 && (b.state === "ok" || b.state === "off") && c.story.beat >= 1 && t - at(c.story.episodeAt) >= episodeGap && !working(c.id, false)) {
           started.push(await episode(c, all));
         } else if (t - at(c.story.at) >= sceneGap && !working(c.id, false)) {
           started.push(await run(c, all));
@@ -903,5 +924,5 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
   /** A newly launched character starts their arc with the origin beat. */
   const begin = (id) => tick(id);
 
-  return { tick, begin, settle, arcs, roster, schedule, moment, episode };
+  return { budget, tick, begin, settle, arcs, roster, schedule, moment, episode };
 }
