@@ -10,7 +10,8 @@
 // AUTOCLAIM_MIN_SOL (0.05) and Pump says it can be distributed, the fees are sent to the treasury.
 // AUTOCLAIM=off turns it off.
 
-import { ComputeBudgetProgram, Connection, Keypair, LAMPORTS_PER_SOL, PublicKey, TransactionMessage, VersionedTransaction } from "@solana/web3.js";
+import { ComputeBudgetProgram, Keypair, LAMPORTS_PER_SOL, PublicKey, TransactionMessage, VersionedTransaction } from "@solana/web3.js";
+import { connect } from "./rpc.mjs";
 import bs58 from "bs58";
 import { createRequire } from "node:module";
 const pump = createRequire(import.meta.url)("@pump-fun/pump-sdk");
@@ -26,7 +27,7 @@ export function payerFrom(secret) {
   }
 }
 
-export function createAutoClaim({ store, coins, env = process.env, rpcUrl, conn = rpcUrl ? new Connection(rpcUrl, "confirmed") : null, sdk, now = () => new Date(), log = console }) {
+export function createAutoClaim({ store, coins, env = process.env, rpcUrl, conn = rpcUrl ? connect(rpcUrl) : null, sdk, now = () => new Date(), log = console }) {
   const payer = payerFrom(env.CLAIM_PAYER_KEY);
   const off = String(env.AUTOCLAIM ?? "").toLowerCase() === "off";
   const minLamports = Math.round(Math.max(0, Number(env.AUTOCLAIM_MIN_SOL ?? 0.05)) * LAMPORTS_PER_SOL);

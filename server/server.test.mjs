@@ -1050,3 +1050,21 @@ test("a team wallet has no waiting, but only once it has signed", async () => {
   await assert.rejects(go(null), /slow_down|too many/);
   assert.ok((await go(team.wallet(token))).mint);
 });
+
+test("Solana backups take over when the main connection refuses, and it is tried again later", async () => {
+  const { rpcFetch } = await import("./rpc.mjs");
+  let t = 0, refuse = true;
+  const calls = [], logs = [];
+  const fetcher = async (u) => { calls.push(u); return u.includes("main") && refuse ? new Response("no", { status: 403 }) : new Response("{}"); };
+  const rpc = rpcFetch("https://main.test/?api-key=SECRET", { backups: ["https://b.test"], fetcher, now: () => t, log: { error: (m) => logs.push(m) } });
+  assert.equal((await rpc.fetch("", {})).status, 200);
+  assert.deepEqual(rpc.status(), { main: "http_403", using: "b.test" });
+  assert.ok(!logs.join().includes("SECRET"));
+  await rpc.fetch("", {});
+  assert.deepEqual(calls.map((u) => new URL(u).host), ["main.test", "b.test", "b.test"]); // resting
+  t = 61_000; refuse = false;
+  await rpc.fetch("", {});
+  assert.deepEqual(rpc.status(), { main: "ok", using: "main" });
+  const down = rpcFetch("https://main.test", { backups: [], fetcher: async () => { throw new Error("x"); }, log: { error() {} } });
+  await assert.rejects(down.fetch("", {}));
+});

@@ -8,7 +8,8 @@
 // distributed to the treasury; we remember every drop in a vault as fees paid
 // out, so the lifetime figure survives distributions.
 
-import { Connection, LAMPORTS_PER_SOL, PublicKey } from "@solana/web3.js";
+import { LAMPORTS_PER_SOL, PublicKey } from "@solana/web3.js";
+import { connect } from "./rpc.mjs";
 import { CAST } from "./pipeline.mjs";
 import { createRequire } from "node:module";
 const pump = createRequire(import.meta.url)("@pump-fun/pump-sdk");
@@ -34,7 +35,7 @@ export function pieceCost(p, r, { resolution = "1080p", episodeResolution = "108
   return { images, videoSeconds: p.videoUrl ? p.seconds || 0 : 0, usd: images * r.image + video };
 }
 
-export function createStats({ store, pipeline, characters, rpcUrl, conn = rpcUrl ? new Connection(rpcUrl, "confirmed") : null, coins, env = process.env, now = () => Date.now(), ttlMs = 60_000, ledger = null }) {
+export function createStats({ store, pipeline, characters, rpcUrl, conn = rpcUrl ? connect(rpcUrl) : null, coins, env = process.env, now = () => Date.now(), ttlMs = 60_000, ledger = null }) {
   store.meta.fees ??= {}; // per mint: { lastLamports, paidLamports }
   let cache = null;
 
