@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, Navigate } from "react-router-dom";
 import { api, beatOf, media } from "../lib/data";
 import { useRemote } from "../lib/remote";
 import { Avatar, Head, RailCard, Sample, Shell, Tick, Tile } from "../components/ui";
@@ -26,6 +26,9 @@ export default function Character() {
       </Shell>
     );
   }
+
+  const now = c ? undefined : api.renamed(id);
+  if (now) return <Navigate to={`/c/${now}`} replace />;
 
   if (!c) {
     return (

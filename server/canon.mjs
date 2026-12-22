@@ -5,7 +5,7 @@
 // (the "act") follows HIS season number, so the whole cast moves through it together. Both the season planner
 // and the episode writer are given the part that concerns the character they are writing.
 
-export const MASTERMIND = "alonsum2";
+export const MASTERMIND = "alonsum";
 /** The two who have already cut his threads once. */
 const BROTHERS = ["baekryu", "oni"];
 

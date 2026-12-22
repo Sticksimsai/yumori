@@ -143,6 +143,9 @@ function slug(name, taken) {
   return id;
 }
 
+const nameBase = (id) => id.replace(/\d+$/, "");
+const handleTaken = (store, id, reserved = []) => reserved.includes(id) || store.characters.has(id) || Object.hasOwn(store.meta?.aliases ?? {}, id);
+
 /**
  * Step 1. Build the transactions for the creator's wallet to sign.
  * With `launchId`, resume a launch whose coin exists but whose fee route was never sent.
@@ -174,7 +177,16 @@ export async function prepareLaunch({ store, cfg, chain, input, keyArt, reserved
   const recent = [...store.launches.values()].filter((l) => l.owner === input.owner && Date.parse(l.createdAt) > since);
   if (recent.length >= 3) throw new LaunchError("slow_down", 429, "too many launch attempts; wait a few minutes");
 
-  const taken = (id) => reserved.includes(id) || store.characters.has(id) || [...store.launches.values()].some((l) => l.state === "pending" && l.character.id === id);
+  // A name is held by a launch that is still under way, but not by an attempt that never made a coin: the same
+  // creator trying again, or one old enough that its transaction can no longer land.
+  const held = new Set();
+  for (const l of store.launches.values()) {
+    if (l.state !== "pending") continue;
+    if (l.owner !== input.owner && now().getTime() - Date.parse(l.createdAt) < 5 * 60_000) { held.add(l.character.id); continue; }
+    if (nameBase(l.character.id) !== nameBase(slug(character.name, () => false))) { held.add(l.character.id); continue; }
+    if (await chain.curve(new PublicKey(l.mint))) held.add(l.character.id);
+  }
+  const taken = (id) => handleTaken(store, id, reserved) || held.has(id);
   // Short id: it ends up inside the token URI, and the create + dev buy must fit in one transaction.
   const id = randomBytes(8).toString("base64url");
   // A vanity mint (ending in the site's suffix) when one is ready, else a plain one.
@@ -225,6 +237,12 @@ export async function confirmLaunch({ store, cfg, chain, launchId, vanity, now =
   });
   if (curve) vanity?.settle(l.id); // the coin exists, so its mint key is spent
   if (!check.ok) return { launched: false, mint: l.mint, stage: check.stage, problems: check.problems };
+  // Two attempts at one name can in rare cases both make a coin: the later one to go live gets its own handle.
+  if (handleTaken(store, l.character.id)) {
+    const id = slug(l.character.name, (x) => handleTaken(store, x));
+    l.character.page = l.character.page?.replace(/\/c\/[^/]+$/, `/c/${id}`);
+    l.character.id = id;
+  }
   l.state = "live";
   const character = { ...l.character, mint: l.mint, owner: l.owner, launchId: l.id, launchedAt: now().toISOString() };
   store.characters.set(character.id, character);

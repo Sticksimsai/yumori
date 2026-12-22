@@ -607,7 +607,14 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
    * The plan for this character's current season, written once when the season starts (one retry on the next
    * beat if the planner fails; without a writer there is no plan and the beats run as before).
    */
-  async function planFor(c, season, all) {
+  /** One plan per season even when an episode and a side post are being written at the same moment. */
+  const planning = new Map();
+  function planFor(c, season, all) {
+    const key = `${c.id}:${season}`;
+    if (!planning.has(key)) planning.set(key, makePlan(c, season, all).finally(() => planning.delete(key)));
+    return planning.get(key);
+  }
+  async function makePlan(c, season, all) {
     const s = c.story;
     s.plans ??= {};
     if (s.plans[season]?.logline) return { ...s.plans[season], done: (s.past ?? []).filter((e) => e.season === season).map((e) => `${e.kind}: ${e.summary}`) };
