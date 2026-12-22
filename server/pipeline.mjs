@@ -24,7 +24,7 @@ const KINDS = new Set(["scene", "page", "still", "episode"]);
 const STUCK_MS = 60 * 60_000; // a job that has not finished in an hour is treated as lost
 const waiting = (s) => s === "queued" || s === "in_progress";
 
-export function createPipeline({ env = process.env, fetcher = fetch, now = () => new Date(), scenes = new Map(), onChange = () => {}, ledger = null } = {}) {
+export function createPipeline({ env = process.env, fetcher = fetch, now = () => new Date(), scenes = new Map(), onChange = () => {}, ledger = null, current = async () => true } = {}) {
   const site = (env.PUBLIC_SITE_URL || "https://yumori.onrender.com").replace(/\/$/, "");
   const imageModel = env.HF_IMAGE_MODEL || "marketing-studio/image";
   const resolution = ["480p", "720p", "1080p"].includes(env.SCENE_RESOLUTION) ? env.SCENE_RESOLUTION : "1080p";
@@ -106,6 +106,9 @@ export function createPipeline({ env = process.env, fetcher = fetch, now = () =>
     const today = now().toISOString().slice(0, 10);
     const madeToday = [...scenes.values()].filter((s) => s.createdAt.slice(0, 10) === today).length;
     if (madeToday >= dailyCap) throw new HiggsfieldError("daily_cap", `already made ${madeToday} pieces today`);
+
+    // Last stop before money is spent: a copy of the service that has been replaced orders nothing new.
+    if (!(await current())) throw new HiggsfieldError("replaced", "a newer copy of the service has taken over");
 
     const id = randomUUID();
     if (kind === "episode" && format !== "grand") format = "episode";

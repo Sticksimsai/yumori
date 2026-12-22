@@ -991,3 +991,10 @@ test("a launched character's first post is their art, in their own words", async
   assert.match(debutPost({ ...c, bio: c.look }).text, /My story starts now\.$/); // a look description is not a bio
   assert.equal(debutPost({ ...c, keyArtUrl: undefined }), null);
 });
+
+test("a replaced copy of the service orders nothing new", async () => {
+  const hf = fakeHiggsfield();
+  const p = createPipeline({ env: { HF_API_KEY_ID: "a", HF_API_KEY_SECRET: "b" }, fetcher: hf.fetcher, current: async () => false });
+  await assert.rejects(p.create({ kind: "still", format: "keyart", cast: ["arashi"], shots: ["Arashi stands on the deck at dawn, wind in his scarf"] }), (e) => e.code === "replaced");
+  assert.equal(p.list().length, 0);
+});
