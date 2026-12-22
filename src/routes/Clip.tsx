@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Head, Icon, Shell } from "../components/ui";
 import { ApiError } from "../lib/remote";
@@ -6,6 +6,7 @@ import { clipsApi, returningFromX, RulesError, signedIn, signInWithX, type Clip 
 import { fileName, saveAs } from "../lib/download";
 import { useWallet } from "../lib/wallet";
 import Editor, { titleOf } from "./ClipEditor";
+import { ClipWall, LoopVideo, type Moment } from "./ClipWall";
 import "../clip.css";
 
 export const money = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -27,7 +28,7 @@ let landing = returningFromX(); // the page remounts when live data arrives; the
 export default function Clip() {
   const [p, setP] = useState<Program | null>(null), [offline, setOffline] = useState(false);
   const [me, setMe] = useState<Me | null>(null), [busy, setBusy] = useState(landing), [err, setErr] = useState("");
-  const [tab, setTab] = useState<Tab>("home"), [open, setOpen] = useState<string | undefined>();
+  const [tab, setTab] = useState<Tab>("home"), [open, setOpen] = useState<{ id?: string; moment?: Moment; n: number }>({ n: 0 });
   const loadMe = useCallback(async () => { if (!signedIn()) { setMe(null); return; } try { setMe(await clipsApi.me()); } catch (e) { if (!signedIn()) setMe(null); else setErr(said(e)); } }, []);
   const login = useCallback(async (appId: string, begin: boolean) => {
     setBusy(true); setErr("");
@@ -43,7 +44,7 @@ export default function Clip() {
   }, [loadMe, login]);
 
   const canSignIn = Boolean(p?.privyAppId), go = (t: Tab) => { setTab(t); window.scrollTo({ top: 0 }); };
-  const edit = (id?: string) => { setOpen(id); go("make"); };
+  const edit = (id?: string, moment?: Moment) => { setOpen((o) => ({ id, moment, n: o.n + 1 })); go("make"); };
   return (
     <Shell wide>
       <Head title="Clip" jp="切り抜き">
@@ -59,7 +60,7 @@ export default function Clip() {
         {!p && <p className="clip-empty">{offline ? "We can't load clipping right now. Try again in a minute." : "Loading…"}</p>}
         {p && tab === "home" && <Home p={p} me={me} go={go} edit={edit} />}
         {p && tab === "footage" && <Footage p={p} edit={edit} />}
-        {p && tab === "make" && <Editor key={open} p={p} first={open} onRules={() => go("rules")} onSubmit={() => go("earn")} />}
+        {p && tab === "make" && <Editor key={open.n} p={p} first={open.id} moment={open.moment} onRules={() => go("rules")} onSubmit={() => go("earn")} />}
         {p && tab === "earn" && (me ? <Earn p={p} me={me} reload={loadMe} onRules={() => go("rules")} /> : <p className="clip-empty">{canSignIn ? "Sign in with X to submit clips and see what you've earned." : "Submitting opens soon. You can make clips now."}</p>)}
         {p && tab === "rules" && <Rules p={p} />}
       </div>
@@ -67,17 +68,19 @@ export default function Clip() {
   );
 }
 
-function Home({ p, me, go, edit }: { p: Program; me: Me | null; go: (t: Tab) => void; edit: (id?: string) => void }) {
+function Home({ p, me, go, edit }: { p: Program; me: Me | null; go: (t: Tab) => void; edit: (id?: string, moment?: Moment) => void }) {
   const pics = p.sources.filter((s) => s.poster).slice(0, 3);
   return (
     <>
-      <div className="clip-lead">
+      <ClipWall has={(id) => p.sources.some((s) => s.id === id)} onPick={(m) => edit(m.id, m)}>
         <h2>Cut the best moments. Get paid for real views.</h2>
-        <p>{money(p.rate)} for every 1,000 real views on X, up to {money(p.cap)} a clip.{!p.open && <span className="lime"> Opening soon. Everything except submitting works now.</span>}</p>
-      </div>
+        <p>{money(p.rate)} for every 1,000 real views on X, up to {money(p.cap)} a clip.</p>
+        {!p.open && <p className="lime">Opening soon. Everything except submitting works now.</p>}
+        <div className="row wrap"><button className="btn" onClick={() => edit()}><Icon name="cut" size={16} />Open the editor</button><button className="btn ghost" onClick={() => go("footage")}>Get footage</button></div>
+      </ClipWall>
       <div className="clip-tools">
         <button onClick={() => edit()}>
-          <span className="tool-pic t-edit" aria-hidden="true"><i>{pics.map((s) => <img key={s.id} src={s.poster} alt="" />)}</i><b /><em /></span>
+          <span className="tool-pic t-edit" aria-hidden="true"><i>{pics.map((s) => <img key={s.id} src={s.poster} alt="" />)}</i><b /><em /><u><LoopVideo id="shelter" /></u></span>
           <b>Clip editor</b><span>Trim an episode, frame it for phones and pick a subtitle style.</span>
         </button>
         <button onClick={() => go("footage")}>
@@ -92,7 +95,7 @@ function Home({ p, me, go, edit }: { p: Program; me: Me | null; go: (t: Tab) => 
       <div className="clip-split">
         <section>
           <div className="clip-h"><h3>Latest footage</h3><button className="clip-link" onClick={() => go("footage")}>See all</button></div>
-          <div className="clip-foot">{p.sources.slice(0, 3).map((s) => <FootCard key={s.id} s={s} p={p} edit={edit} />)}</div>
+          <div className="clip-foot three">{p.sources.slice(0, 3).map((s) => <FootCard key={s.id} s={s} p={p} edit={edit} />)}</div>
           {!p.sources.length && <p className="clip-empty">No full episodes yet. They'll show up here as they air.</p>}
         </section>
         <Pot p={p} />
@@ -117,9 +120,11 @@ function Footage({ p, edit }: { p: Program; edit: (id?: string) => void }) {
 
 function FootCard({ s, p, edit }: { s: Source; p: Program; edit: (id: string) => void }) {
   const full = s.full ?? s.video, twoFiles = s.clean && full !== s.video;
+  const [over, setOver] = useState(false), video = useRef<HTMLVideoElement>(null);
+  useEffect(() => { const v = video.current; if (over && v) { v.muted = true; v.play().catch(() => {}); } }, [over]);
   return (
     <article className="foot">
-      <button className="foot-pic" onClick={() => edit(s.id)} aria-label={`Clip ${titleOf(s)}`}>{s.poster && <img src={s.poster} alt="" loading="lazy" />}<span className="num">{s.length}</span><em><Icon name="cut" size={16} />Clip this</em></button>
+      <button className="foot-pic" onPointerEnter={(e) => { if (e.pointerType === "mouse" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) setOver(true); }} onPointerLeave={() => setOver(false)} onClick={() => edit(s.id)} aria-label={`Clip ${titleOf(s)}`}>{s.poster && <img src={s.poster} alt="" loading="lazy" />}{over && <video ref={video} src={`${s.video}#t=${(s.start ?? 0) + 2}`} muted loop playsInline preload="auto" onPlaying={(e) => { e.currentTarget.style.opacity = "1"; }} />}<span className="num">{s.length}</span><em><Icon name="cut" size={16} />Clip this</em></button>
       <b>{titleOf(s)}</b><small>{p.series.find((q) => q.id === s.charId)?.name ?? s.charId}, {s.kind.toLowerCase()}</small>
       <div>
         {s.clean && <a {...saveAs(s.id, s.video, fileName(s.charId, titleOf(s), twoFiles ? "clean" : undefined), twoFiles)}><Icon name="download" size={15} />Clean</a>}
