@@ -32,6 +32,7 @@ import { createStudio, createStudioStore, StudioError, streamFile } from "./stud
 import { loadEpisodes, withEpisodes } from "./episodes.mjs";
 import { createFinisher, onAir } from "./finish.mjs";
 import { createMedia } from "./media.mjs";
+import { createMirror } from "./mirror.mjs";
 
 const env = process.env;
 const store = await createStore(env);
@@ -86,7 +87,10 @@ const finisher = createFinisher({
   tickerOf: (id) => store.characters.get(id)?.ticker,
 });
 finisher.start();
-setInterval(() => mediaStore?.prune(new Set(store.posts.map((p) => `${p.id}.mp4`))).catch((e) => console.warn("media_prune", e?.message)), 6 * 3600_000).unref();
+// The art service deletes its files after a week: keep our own copy of everything and point the data at it.
+const mirror = createMirror({ store, media: apiOrigin && mediaStore && store.durable ? mediaStore : null, env, busy: () => finisher.busy() });
+setTimeout(() => mirror.start(), 20_000).unref();
+setInterval(() => mediaStore?.prune(mirror.inUse()).catch((e) => console.warn("media_prune", e?.message)), 6 * 3600_000).unref();
 const studioRpc = env.SOLANA_RPC_URL || (env.HELIUS_API_KEY ? `https://mainnet.helius-rpc.com/?api-key=${env.HELIUS_API_KEY}` : "");
 const studioChain = studioRpc ? new (await import("@solana/web3.js")).Connection(studioRpc, "confirmed") : null;
 /** Characters a studio shot can cast: the example cast and every launched character with key art. */
@@ -182,13 +186,13 @@ createServer(async (req, res) => {
     }
     // YUME 1.0 is not open yet: only a deployment with STUDIO_OPEN=1 (the private preview) serves the studio.
     if (env.STUDIO_OPEN !== "1" && path.startsWith("/v1/studio/")) return send(res, 503, { error: "studio_coming_soon", message: "YUME 1.0 is coming soon" });
-    const film = (req.method === "GET" || req.method === "HEAD") && path.match(/^\/media\/([A-Za-z0-9_-]{1,80}\.mp4)$/);
+    const film = (req.method === "GET" || req.method === "HEAD") && path.match(/^\/media\/([A-Za-z0-9_-]{1,80}\.(?:mp4|jpg))$/);
     if (film) {
       if (mediaStore && (await mediaStore.serve(film[1], req, res))) return;
       return send(res, 404, { error: "not_found" });
     }
     if (req.method === "GET") {
-      if (path === "/health") return send(res, 200, { ok: true, launch: Boolean(launch.config), scenes: pipeline.configured, higgsfieldKey: hfKey.ok === null ? "not_checked" : hfKey.ok ? "accepted" : hfKey.reason, durable: store.durable, finisher: finisher.status(), autoclaim: autoclaim.status() });
+      if (path === "/health") return send(res, 200, { ok: true, launch: Boolean(launch.config), scenes: pipeline.configured, higgsfieldKey: hfKey.ok === null ? "not_checked" : hfKey.ok ? "accepted" : hfKey.reason, durable: store.durable, finisher: finisher.status(), backup: mirror.status(), autoclaim: autoclaim.status() });
       if (path === "/v1/state") return send(res, 200, state(), { "cache-control": "public, max-age=15" });
       if (path === "/v1/scenes") return send(res, 200, { scenes: pipeline.list() });
       if (path === "/v1/studio/config") return send(res, 200, studio.config(studioCast().map(({ look, keyArtUrl, ...c }) => c)), { "cache-control": "public, max-age=60" });

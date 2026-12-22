@@ -1,15 +1,15 @@
-// Finished videos, kept in Postgres in 1 MB parts and served from a local copy with range support.
+// Finished videos and copied art, kept in Postgres in 1 MB parts and served from a local copy with range support.
 // The art service only keeps uploads for a while, and this host's disk is wiped on every deploy.
 import { createReadStream } from "node:fs";
-import { copyFile, mkdir, open, rename, rm, stat } from "node:fs/promises";
+import { copyFile, mkdir, open, readdir, rename, rm, stat } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const NAME = /^[A-Za-z0-9_-]{1,80}\.mp4$/;
+const NAME = /^[A-Za-z0-9_-]{1,80}\.(mp4|jpg)$/;
 const PART = 1024 * 1024;
 
-export async function createMedia({ env = process.env, pool = null, origin = "", dir = join(tmpdir(), "yumori-media") } = {}) {
+export async function createMedia({ env = process.env, pool = null, origin = "", dir = join(tmpdir(), "yumori-media"), maxLocal = 1.5e9 } = {}) {
   if (!pool && env.DATABASE_URL) {
     const { default: pg } = await import("pg");
     pool = new pg.Pool({ connectionString: env.DATABASE_URL, max: 2, ssl: /\.render\.com/.test(env.DATABASE_URL) ? { rejectUnauthorized: false } : undefined });
@@ -17,7 +17,16 @@ export async function createMedia({ env = process.env, pool = null, origin = "",
   }
   await mkdir(dir, { recursive: true });
   if (pool) await pool.query("CREATE TABLE IF NOT EXISTS yumori_media (name text NOT NULL, part int NOT NULL, bytes bytea NOT NULL, PRIMARY KEY (name, part))");
+  if (pool) await pool.query("ALTER TABLE yumori_media ADD COLUMN IF NOT EXISTS at timestamptz NOT NULL DEFAULT now()");
   const loading = new Map();
+
+  /** Keep the local copies under maxLocal, oldest out first. Postgres still has them. */
+  async function trim() {
+    if (!pool) return;
+    const files = (await Promise.all((await readdir(dir)).filter((f) => NAME.test(f)).map(async (f) => ({ f, s: await stat(join(dir, f)).catch(() => null) })))).filter((x) => x.s);
+    let total = files.reduce((t, x) => t + x.s.size, 0);
+    for (const x of files.sort((a, b) => a.s.mtimeMs - b.s.mtimeMs)) { if (total <= maxLocal) break; await rm(join(dir, x.f), { force: true }); total -= x.s.size; }
+  }
 
   async function put(name, path) {
     if (!NAME.test(name)) throw new Error("bad media name");
@@ -42,6 +51,7 @@ export async function createMedia({ env = process.env, pool = null, origin = "",
       }
     }
     await copyFile(path, join(dir, name));
+    await trim().catch(() => {});
     return `${origin}/media/${name}?v=${Date.now().toString(36)}`;
   }
 
@@ -65,6 +75,7 @@ export async function createMedia({ env = process.env, pool = null, origin = "",
       } finally { await f.close(); }
       if (!part) { await rm(tmp, { force: true }); return; }
       await rename(tmp, path);
+      await trim().catch(() => {});
     })().finally(() => loading.delete(name)));
     await loading.get(name);
     const now = await stat(path).catch(() => null);
@@ -74,7 +85,7 @@ export async function createMedia({ env = process.env, pool = null, origin = "",
   async function serve(name, req, res) {
     const f = await local(name);
     if (!f) return false;
-    const head = { "content-type": "video/mp4", "accept-ranges": "bytes", "cache-control": "public, max-age=31536000, immutable", "access-control-allow-origin": "*" };
+    const head = { "content-type": name.endsWith(".jpg") ? "image/jpeg" : "video/mp4", "accept-ranges": "bytes", "cache-control": "public, max-age=31536000, immutable", "access-control-allow-origin": "*" };
     const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? "");
     let start = 0, end = f.size - 1, code = 200;
     if (m && (m[1] || m[2])) {
@@ -92,10 +103,10 @@ export async function createMedia({ env = process.env, pool = null, origin = "",
     return true;
   }
 
-  /** Drop videos whose post has left the feed. */
+  /** Drop files nothing points at any more, once they are a day old. */
   async function prune(keep) {
     if (!pool) return 0;
-    const { rows } = await pool.query("SELECT DISTINCT name FROM yumori_media");
+    const { rows } = await pool.query("SELECT DISTINCT name FROM yumori_media WHERE at < now() - interval '1 day'");
     const gone = rows.map((r) => r.name).filter((n) => !keep.has(n));
     for (const n of gone) { await pool.query("DELETE FROM yumori_media WHERE name = $1", [n]); await rm(join(dir, n), { force: true }); }
     return gone.length;
