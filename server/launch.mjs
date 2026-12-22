@@ -15,7 +15,8 @@
 import { sentences } from "./bios.mjs";
 import { createRequire } from "node:module";
 import { randomBytes } from "node:crypto";
-import { ComputeBudgetProgram, Connection, Keypair, PublicKey, TransactionMessage, VersionedTransaction } from "@solana/web3.js";
+import { ComputeBudgetProgram, Keypair, PublicKey, TransactionMessage, VersionedTransaction } from "@solana/web3.js";
+import { connect } from "./rpc.mjs";
 import BN from "bn.js";
 import { NATIVE_MINT } from "@solana/spl-token";
 
@@ -63,7 +64,7 @@ export function checkLaunchState({ curve, sharing, mint, treasury, editable }) {
 }
 
 export function chainReader(cfg) {
-  const conn = new Connection(cfg.rpcUrl, "confirmed");
+  const conn = connect(cfg.rpcUrl);
   const online = new pump.OnlinePumpSdk(conn);
   return {
     global: () => online.fetchGlobal(),
@@ -154,7 +155,10 @@ export async function prepareLaunch({ store, cfg, chain, input, keyArt, reserved
   if (!BASE58.test(input?.owner ?? "")) throw new LaunchError("wallet_required", 400);
   const owner = new PublicKey(input.owner);
   const treasury = new PublicKey(cfg.treasury);
-  const blockhash = await chain.blockhash();
+  const blockhash = await chain.blockhash().catch((e) => {
+    console.error("solana_unavailable", e instanceof Error ? e.message : e);
+    throw new LaunchError("solana_unavailable", 503, "Can't reach Solana right now. Nothing was sent or charged. Try again in a minute.");
+  });
 
   if (input.launchId) {
     const l = store.launches.get(input.launchId);

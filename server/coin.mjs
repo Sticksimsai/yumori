@@ -7,7 +7,8 @@
 //   holders = token accounts with a non-zero balance (Helius DAS when the RPC
 //   supports it, otherwise a getProgramAccounts scan).
 
-import { Connection, PublicKey } from "@solana/web3.js";
+import { PublicKey } from "@solana/web3.js";
+import { connect } from "./rpc.mjs";
 import { TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import { createRequire } from "node:module";
 const pump = createRequire(import.meta.url)("@pump-fun/pump-sdk");
@@ -16,7 +17,7 @@ const SOL = "So11111111111111111111111111111111111111112";
 const TOKEN_PROGRAM = TOKEN_PROGRAM_ID;
 const TOKEN_2022 = TOKEN_2022_PROGRAM_ID;
 
-export function createCoinStats({ rpcUrl, conn = rpcUrl ? new Connection(rpcUrl, "confirmed") : null, fetcher = fetch, ttlMs = 60_000, now = () => Date.now() } = {}) {
+export function createCoinStats({ rpcUrl, conn = rpcUrl ? connect(rpcUrl) : null, fetcher = fetch, ttlMs = 60_000, now = () => Date.now() } = {}) {
   const cache = new Map();
 
   async function jupiterPrices(ids) {
@@ -70,13 +71,15 @@ export function createCoinStats({ rpcUrl, conn = rpcUrl ? new Connection(rpcUrl,
       return { count, capped: true };
     } catch {
       // Any RPC: scan the mint's token accounts, reading only the 8-byte amount.
+      let read = false;
       for (const programId of [TOKEN_PROGRAM, TOKEN_2022]) {
         const accts = await conn.getProgramAccounts(programId, {
           dataSlice: { offset: 64, length: 8 },
           filters: [...(programId.equals(TOKEN_PROGRAM) ? [{ dataSize: 165 }] : []), { memcmp: { offset: 0, bytes: mint } }],
-        }).catch(() => []);
+        }).then((a) => { read = true; return a; }).catch(() => []);
         if (accts.length) return { count: accts.filter((a) => a.account.data.readBigUInt64LE(0) > 0n).length, capped: false };
       }
+      if (!read) throw new Error("holders_unavailable"); // unknown is not zero
       return { count: 0, capped: false };
     }
   }

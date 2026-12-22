@@ -29,6 +29,7 @@ import { createLedger } from "./spend.mjs";
 import { createStory } from "./story.mjs";
 import { createPreviews } from "./preview.mjs";
 import { createTeam } from "./team.mjs";
+import { connect, rpcStatus } from "./rpc.mjs";
 import { createStore } from "./store.mjs";
 import { createStudio, createStudioStore, StudioError, streamFile } from "./studio.mjs";
 import { loadEpisodes, withEpisodes } from "./episodes.mjs";
@@ -109,7 +110,7 @@ const mirror = createMirror({ store, media: apiOrigin && mediaStore && store.dur
 setTimeout(() => mirror.start(), 20_000).unref();
 setInterval(() => mediaStore?.prune(mirror.inUse()).catch((e) => console.warn("media_prune", e?.message)), 6 * 3600_000).unref();
 const studioRpc = env.SOLANA_RPC_URL || (env.HELIUS_API_KEY ? `https://mainnet.helius-rpc.com/?api-key=${env.HELIUS_API_KEY}` : "");
-const studioChain = studioRpc ? new (await import("@solana/web3.js")).Connection(studioRpc, "confirmed") : null;
+const studioChain = studioRpc ? connect(studioRpc) : null;
 /** Characters a studio shot can cast: the example cast and every launched character with key art. */
 function studioCast() {
   const ex = Object.entries(CAST).map(([id, c]) => ({ id, name: c.name, look: c.look, keyArtUrl: `${site}/cast/${id}.jpg`, avatar: `${site}/cast/${id}-avatar.jpg`, kind: "original" }));
@@ -257,7 +258,7 @@ createServer(async (req, res) => {
     const dl = (req.method === "GET" || req.method === "HEAD") && path.match(/^\/download\/([A-Za-z0-9_-]{1,80})\.mp4$/);
     if (dl) return (await download(dl[1], url.searchParams.get("clean") === "1", req, res)) || send(res, 404, { error: "not_found" });
     if (req.method === "GET") {
-      if (path === "/health") return send(res, 200, { ok: true, launch: Boolean(launch.config), scenes: pipeline.configured, renderKey: hfKey.ok === null ? "not_checked" : hfKey.ok ? "accepted" : hfKey.reason, durable: store.durable, finisher: finisher.status(), backup: mirror.status(), clips: { open: clips.open, ...clips.ready }, autoclaim: autoclaim.status() });
+      if (path === "/health") return send(res, 200, { ok: true, launch: Boolean(launch.config), scenes: pipeline.configured, renderKey: hfKey.ok === null ? "not_checked" : hfKey.ok ? "accepted" : hfKey.reason, durable: store.durable, solana: rpcStatus(launch.config?.rpcUrl), finisher: finisher.status(), backup: mirror.status(), clips: { open: clips.open, ...clips.ready }, autoclaim: autoclaim.status() });
       if (path === "/v1/state") return send(res, 200, state(), { "cache-control": "public, max-age=15" });
       if (path === "/v1/scenes") return send(res, 200, { scenes: isAdmin(req) ? pipeline.list() : pipeline.list().map(({ error, ...p }) => ({ ...p, ...(error ? { error: "failed" } : {}) })) });
       if (path === "/v1/clips") return send(res, 200, clips.program(), { "cache-control": "public, max-age=30" });
@@ -425,6 +426,8 @@ createServer(async (req, res) => {
 }).listen(Number(env.PORT) || 8787, () => {
   // Check the Higgsfield key once at boot (costs nothing) so a refused key shows in the log and /health.
   checkKey().then((r) => { hfKey = r; console.log(JSON.stringify({ event: "higgsfield_key_check", ...r })); });
+  // Same for Solana: say at boot which connection is answering.
+  if (launch.config) connect(launch.config.rpcUrl).getLatestBlockhash("confirmed").then(() => true, () => false).then((ok) => console.log(JSON.stringify({ event: "solana_check", ok, ...rpcStatus(launch.config.rpcUrl) })));
   console.log(JSON.stringify({ event: "yumori_service_up", launch: launch.config ? "live" : `waiting for ${launch.missing.join(", ")}`, scenes: pipeline.configured, durable: store.durable }));
 });
 
