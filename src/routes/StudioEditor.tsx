@@ -72,6 +72,11 @@ function progressOf(x: Shot, nowMs: number) {
   const expected = 60 + x.settings.duration * 18 * (x.settings.resolution === "1080p" ? 1.6 : 1);
   return Math.min(97, Math.round(35 + 62 * ease(since(x.stageAt), expected)));
 }
+/** The rail, grouped: what you make with, and what you've made. */
+const RAIL_GROUPS: { label: string; jp: string; ids: Panel[] }[] = [
+  { label: "Create", jp: "制作", ids: ["presets", "looks", "cast", "media", "audio"] },
+  { label: "Library", jp: "保管", ids: ["mine", "export"] },
+];
 const PANELS: { id: Panel; name: string; jp: string }[] = [
   { id: "mine", name: "My generations", jp: "作品" },
   { id: "presets", name: "Scene presets", jp: "場面" },
@@ -395,24 +400,49 @@ export default function StudioEditor() {
     <div className={`st ed${wide ? " rail-open" : ""}${panel ? "" : " no-drawer"}`}>
       {/* ── Rail: icons that expand into labels ── */}
       <nav className="ed-rail" onMouseEnter={() => setRailOpen(true)} onMouseLeave={() => setRailOpen(false)} aria-label="Studio">
-        <Link to="/" className="ed-rail-logo">{ICONS.logo}<span className="ed-rail-t"><b>YUME</b> 1.0</span></Link>
-        {PANELS.map((p) => (
-          <button key={p.id} className={`ed-rail-i${panel === p.id ? " on" : ""}`} onClick={() => { setPanel(panel === p.id ? null : p.id); setRailOpen(false); }} title={p.name}>
-            <span className="ed-rail-ic">{ICONS[p.id]}{p.id === "mine" && active.length > 0 && <i className="ed-badge">{active.length}</i>}</span><span className="ed-rail-t">{p.name}<em>{p.jp}</em></span>
-          </button>
+        <div className="ed-rail-top">
+          <Link to="/" className="ed-rail-logo">{ICONS.logo}<span className="ed-rail-t"><b>YUME</b> 1.0<em>夢</em></span></Link>
+          <button className="ed-pin" onClick={() => setPinned(!pinned)} aria-label={pinned ? "Collapse menu" : "Keep menu open"} title={pinned ? "Collapse" : "Keep open"}>{pinned ? "«" : "»"}</button>
+        </div>
+        {RAIL_GROUPS.map((g) => (
+          <div key={g.label} className="ed-rail-g">
+            <span className="ed-rail-lab"><span>{g.label}</span><em>{g.jp}</em></span>
+            {g.ids.map((id) => {
+              const p = PANELS.find((x) => x.id === id)!;
+              return (
+                <button key={p.id} className={`ed-rail-i${panel === p.id ? " on" : ""}`} onClick={() => { setPanel(panel === p.id ? null : p.id); setRailOpen(false); }} title={wide ? undefined : p.name} aria-current={panel === p.id ? "page" : undefined}>
+                  <span className="ed-rail-ic">{ICONS[p.id]}{p.id === "mine" && active.length > 0 && <i className="ed-badge">{active.length}</i>}</span>
+                  <span className="ed-rail-t">{p.name}<em>{p.jp}</em></span>
+                  {p.id === "mine" && active.length > 0 && <span className="ed-rail-live" title={`${active.length} generating`}><i />{active.length}</span>}
+                </button>
+              );
+            })}
+          </div>
         ))}
         <div className="ed-rail-sp" />
-        <button className="ed-rail-i" onClick={() => (me ? setFunds(true) : ensureSignedIn().catch((e) => setErr(e.message)))}>
-          <span className="ed-rail-ic ed-coin">$</span>
-          <span className="ed-rail-t">{me ? <>{fmt(me.usd)} <em>{me.holder?.on && !me.holder.claimed && me.holder.open && me.holder.inSnapshot !== false ? `Claim $${me.holder.credit} free` : "Add funds"}</em></> : wallet ? "Sign in" : "Connect wallet"}</span>
-        </button>
-        <button className={`ed-rail-i ed-acct${profile ? " on" : ""}`} onClick={() => (wallet ? setProfile(!profile) : ensureSignedIn().catch((e) => setErr(e.message)))} title="Account">
-          <span className="ed-rail-ic"><span className={`ed-av${me ? " in" : ""}`}>{wallet ? wallet.slice(0, 2) : "?"}</span></span>
-          <span className="ed-rail-t">{wallet ? <>{short(wallet)}<em>{me ? "Signed in" : "Not signed in"}</em></> : "Connect wallet"}</span>
-        </button>
-        <button className="ed-rail-i ed-pin" onClick={() => setPinned(!pinned)} title={pinned ? "Collapse menu" : "Keep menu open"}>
-          <span className="ed-rail-ic">{pinned ? "«" : "»"}</span><span className="ed-rail-t">{pinned ? "Collapse" : "Keep open"}</span>
-        </button>
+        {!wallet ? (
+          <button className="ed-rail-cta" onClick={() => ensureSignedIn().catch((e) => setErr(e.message))} title={wide ? undefined : "Connect wallet"}>
+            <span className="ed-rail-ic"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="3" /><path d="M16 12.5h2M3 9h15a3 3 0 0 0-3-3" /></svg></span>
+            <span className="ed-rail-t">Connect wallet<em>接続</em></span>
+          </button>
+        ) : (
+          <div className={`ed-rail-acct${profile ? " on" : ""}`}>
+            <button className="ed-rail-acct-main" onClick={() => setProfile(!profile)} title={wide ? undefined : "Account"}>
+              <span className="ed-rail-ic"><span className={`ed-av${me ? " in" : ""}`}>{wallet.slice(0, 2)}</span></span>
+              <span className="ed-rail-t ed-acct-t">
+                <b className="num">{short(wallet)}</b>
+                <small>{me ? <><i className="ok" />{fmt(me.usd)} credit</> : <><i />Not signed in</>}</small>
+              </span>
+            </button>
+            {me ? (
+              <button className={`ed-rail-fund${me.holder?.on && !me.holder.claimed && me.holder.open && me.holder.inSnapshot !== false ? " claim" : ""}`} onClick={() => setFunds(true)} title="Add funds" aria-label="Add funds">
+                {me.holder?.on && !me.holder.claimed && me.holder.open && me.holder.inSnapshot !== false ? `+$${me.holder.credit}` : "+"}
+              </button>
+            ) : (
+              <button className="ed-rail-fund claim" onClick={() => ensureSignedIn().catch((e) => setErr(e.message))} title="Sign in" aria-label="Sign in">→</button>
+            )}
+          </div>
+        )}
       </nav>
 
       {profile && wallet && (
