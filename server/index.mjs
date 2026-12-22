@@ -34,7 +34,7 @@ import { loadEpisodes, withEpisodes } from "./episodes.mjs";
 import { createFinisher, onAir } from "./finish.mjs";
 import { createMedia } from "./media.mjs";
 import { createMirror } from "./mirror.mjs";
-import { applyCanon, MASTERMIND } from "./canon.mjs";
+import { applyCanon, MASTERMIND, RETIRED_POSTS } from "./canon.mjs";
 import { ClipError, createClips, createClipStore } from "./clips.mjs";
 
 const env = process.env;
@@ -140,7 +140,7 @@ const castEntry = (id) => {
 const episodes = loadEpisodes();
 
 /** Posts taken down by hand: HIDDEN_POSTS is a comma-separated list of post ids. Replies to a hidden post go with it. */
-const hidden = new Set((env.HIDDEN_POSTS ?? "").split(",").map((s) => s.trim()).filter(Boolean));
+const hidden = new Set([...RETIRED_POSTS, ...(env.HIDDEN_POSTS ?? "").split(",").map((s) => s.trim()).filter(Boolean)]);
 // An entry may be a full id or its first 8+ characters.
 const isHidden = (id) => !!id && [...hidden].some((h) => h.length >= 8 && id.startsWith(h));
 const visible = (posts) => (hidden.size ? posts.filter((p) => !isHidden(p.id) && !isHidden(p.replyTo)) : posts);
@@ -426,7 +426,8 @@ if (pipeline.configured) {
         running = false;
       }
     };
-    setTimeout(check, 5_000).unref();
-    setInterval(check, 30_000).unref();
+    // During a deploy the old copy keeps running for a while after this one starts: wait it out, so the two
+    // never start (and pay for) the same piece.
+    setTimeout(() => { check(); setInterval(check, 30_000).unref(); }, 150_000).unref();
   }
 }

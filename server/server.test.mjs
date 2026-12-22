@@ -956,6 +956,12 @@ test("the mastermind: set up once, grows each season, and the cast closes in on 
   assert.match(him.bio, /puppetmaster/);
   assert.equal(store.launches.get("l").character.bio, him.bio);
   assert.deepEqual(him.story.plans, {});
+  // The doubled opening scene is undone: back to his second beat, with one origin remembered.
+  const twice = { ...him, story: { beat: 2, plans: {}, foes: [{ name: "Miravel Hush" }], past: [{ kind: "origin", season: 0, summary: "a" }, { kind: "origin", season: 0, summary: "b" }], log: [{ kind: "origin" }, { kind: "origin" }] } };
+  assert.equal(applyCanon({ meta: { canon: 1 }, characters: new Map([[MASTERMIND, twice]]), launches: new Map() }), true);
+  assert.equal(twice.story.beat, 1);
+  assert.deepEqual(twice.story.past.map((e) => e.summary), ["b"]);
+  assert.equal(twice.story.foes.length, 0);
   const baek = { id: "baekryu", keyArtUrl: "b", story: { beat: 40 } }, kura = { id: "kurayami", keyArtUrl: "c", story: { beat: 40 } }, all = [him, baek, kura];
   assert.deepEqual(partnersFor(him, [baek, kura]).map((c) => c.id), ["baekryu"]); // season one is about the brothers
   assert.deepEqual(partnersFor(kura, [him, baek]).map((c) => c.id), ["baekryu"]); // never anyone's ally
@@ -965,4 +971,13 @@ test("the mastermind: set up once, grows each season, and the cast closes in on 
   him.story.beat = 16;
   assert.equal(facesMastermind(baek, all, true), him);
   assert.equal(new Set(Array.from({ length: 10 }, (_, i) => powerAt(i))).size, 10);
+});
+
+test("a beat is started once even when the launch and the schedule ask together", async () => {
+  const hf = fakeHiggsfield();
+  const store = { characters: new Map([["mika", { ...mika, story: undefined }]]), posts: [], meta: {}, save: async () => {} };
+  const pipeline = createPipeline({ env: { HF_API_KEY_ID: "a", HF_API_KEY_SECRET: "b" }, scenes: new Map(), fetcher: hf.fetcher });
+  const story = createStory({ store, pipeline, env: {}, now: () => new Date() });
+  await Promise.allSettled([story.begin("mika"), story.schedule(), story.schedule()]);
+  assert.equal(pipeline.list().filter((p) => p.meta.subject === "mika" && p.meta.beat === "origin").length, 1);
 });
