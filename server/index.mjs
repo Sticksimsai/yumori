@@ -13,6 +13,7 @@
 //   POST /v1/story/tick  { id? }             admin
 
 import { createServer } from "node:http";
+import { Readable } from "node:stream";
 import { timingSafeEqual } from "node:crypto";
 import { checkKey, HiggsfieldError } from "./higgsfield.mjs";
 import { createPfp } from "./pfp.mjs";
@@ -113,7 +114,12 @@ const clips = createClips({
   series: () => [...store.characters.values()].filter((c) => c.mint).map((c) => ({ id: c.id, name: c.name })),
   // Only whole episodes and showdowns, never the short scenes: cutting is the clipper's job.
   sources: () => visible(withEpisodes(airing(), episodes)).filter((p) => p.video && (p.grand || CLIP_BASE.includes(p.beat))).slice(0, 40)
-    .map((p) => ({ id: p.id, charId: p.charId, feat: p.feat ?? [], at: p.at, title: p.title ?? null, kind: p.grand ? "Grand showdown" : p.beat === "episode" ? "Episode" : "Showdown", length: p.length, start: p.intro ? p.intro + (p.grand || p.beat === "episode" ? 3.6 : 2.6) : 0, video: p.video, poster: p.poster })),
+    .map((p) => {
+      // `clean` is the picture alone: no intro, no burned-in subtitles. Subtitles come as timed text, so they fit any shape.
+      const f = store.posts.find((x) => x.id === p.id)?.finish, clean = f?.state === "done" && f.cues ? f.raw : p.clean ?? (p.intro || p.subs ? undefined : p.video), cues = f?.cues ?? p.cues ?? [];
+      const burnt = p.intro ? p.intro + (p.grand || p.beat === "episode" ? 3.6 : 2.6) : 0;
+      return { id: p.id, charId: p.charId, feat: p.feat ?? [], at: p.at, title: p.title ?? null, kind: p.grand ? "Grand showdown" : p.beat === "episode" ? "Episode" : "Showdown", ep: p.ep, length: (clean && (p.cleanLength ?? shorter(p.length, burnt))) || p.length, poster: p.poster, full: p.video, video: clean ?? p.video, clean: Boolean(clean), start: clean ? 0 : burnt, cues: clean ? cues : [] };
+    }),
   fees: async () => (await stats.get()).fees,
 });
 story.setPace?.(clips.pace);
@@ -135,6 +141,29 @@ const hidden = new Set((env.HIDDEN_POSTS ?? "").split(",").map((s) => s.trim()).
 // An entry may be a full id or its first 8+ characters.
 const isHidden = (id) => !!id && [...hidden].some((h) => h.length >= 8 && id.startsWith(h));
 const visible = (posts) => (hidden.size ? posts.filter((p) => !isHidden(p.id) && !isHidden(p.replyTo)) : posts);
+
+const shorter = (len, by) => { const m = by && String(len ?? "").match(/^(\d+):(\d+)$/); if (!m) return len; const s = Math.max(1, Math.round(m[1] * 60 + Number(m[2]) - by)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+/** A clear file name for a downloaded video: yumori-kurayami-the-last-toll.mp4, or yumori-baek-ryu-training-ep-78.mp4. */
+const slug = (v) => String(v ?? "").toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
+function fileName(p, clean) {
+  const c = store.characters.get(p.charId)?.name ?? CAST[p.charId]?.name ?? p.charId;
+  return `${["yumori", slug(c), slug(p.title?.en) || [slug(p.beat), p.ep && `ep-${p.ep}`].filter(Boolean).join("-") || p.id.slice(0, 8), clean && "clean"].filter(Boolean).join("-")}.mp4`;
+}
+/** GET /download/<post id>.mp4 (?clean=1 for the version without the intro and subtitles). */
+async function download(id, clean, req, res) {
+  const p = visible(airing()).some((x) => x.id === id) && store.posts.find((x) => x.id === id);
+  const url = p ? (clean ? p.finish?.raw : p.video) : undefined, ours = url?.match(/\/media\/([A-Za-z0-9_-]{1,80}\.mp4)/)?.[1];
+  if (!url) return false;
+  if (ours && mediaStore) return mediaStore.serve(ours, req, res, fileName(p, clean));
+  // Not copied to our store yet: pass it through so it still arrives with a proper name.
+  if (!/^https:\/\/[a-z0-9-]+\.cloudfront\.net\//.test(url)) return false;
+  const up = await fetch(url, { signal: AbortSignal.timeout(180_000) });
+  if (!up.ok) { await up.body?.cancel(); return false; }
+  res.writeHead(200, { "content-type": "video/mp4", "content-disposition": `attachment; filename="${fileName(p, clean)}"`, ...(up.headers.get("content-length") ? { "content-length": up.headers.get("content-length") } : {}) });
+  if (req.method === "HEAD") { await up.body?.cancel(); res.end(); return true; }
+  const s = Readable.fromWeb(up.body); s.on("error", () => res.destroy()); res.on("close", () => s.destroy()); s.pipe(res);
+  return true;
+}
 
 /** Posts ready to be seen: a showdown whose finished cut is still being made waits backstage, with its replies. */
 function airing() {
@@ -205,6 +234,8 @@ createServer(async (req, res) => {
       if (mediaStore && (await mediaStore.serve(film[1], req, res))) return;
       return send(res, 404, { error: "not_found" });
     }
+    const dl = (req.method === "GET" || req.method === "HEAD") && path.match(/^\/download\/([A-Za-z0-9_-]{1,80})\.mp4$/);
+    if (dl) return (await download(dl[1], url.searchParams.get("clean") === "1", req, res)) || send(res, 404, { error: "not_found" });
     if (req.method === "GET") {
       if (path === "/health") return send(res, 200, { ok: true, launch: Boolean(launch.config), scenes: pipeline.configured, higgsfieldKey: hfKey.ok === null ? "not_checked" : hfKey.ok ? "accepted" : hfKey.reason, durable: store.durable, finisher: finisher.status(), backup: mirror.status(), clips: { open: clips.open, ...clips.ready }, autoclaim: autoclaim.status() });
       if (path === "/v1/state") return send(res, 200, state(), { "cache-control": "public, max-age=15" });

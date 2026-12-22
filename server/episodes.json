@@ -13,7 +13,29 @@
     "video": "/episodes/kurayami-s4-finale.mp4",
     "poster": "/episodes/kurayami-s4-finale.jpg",
     "length": "0:52",
-    "subs": "en"
+    "subs": "en",
+    "clean": "/episodes/kurayami-s4-finale-clean.mp4",
+    "cues": [
+      {
+        "start": 3.87,
+        "end": 6.45,
+        "en": "Light is for sale.",
+        "who": "Maro Vesk"
+      },
+      {
+        "start": 21.69,
+        "end": 25.46,
+        "en": "Darkness doesn't steal. It only shelters.",
+        "who": "Kurayami"
+      },
+      {
+        "start": 28.41,
+        "end": 29.76,
+        "en": "I'm here.",
+        "who": "Tetsu"
+      }
+    ],
+    "cleanLength": "0:44"
   },
   {
     "id": "ep-baek-s4-finale",
@@ -29,6 +51,34 @@
     "video": "/episodes/baek-s4-finale.mp4",
     "poster": "/episodes/baek-s4-finale.jpg",
     "length": "0:52",
-    "subs": "en"
+    "subs": "en",
+    "clean": "/episodes/baek-s4-finale-clean.mp4",
+    "cues": [
+      {
+        "start": 2.2,
+        "end": 4.5,
+        "en": "Back again, boy?",
+        "who": "Gorhan"
+      },
+      {
+        "start": 21.76,
+        "end": 24.24,
+        "en": "Not power... control.",
+        "who": "Baek Ryu"
+      },
+      {
+        "start": 34.33,
+        "end": 36.37,
+        "en": "Why... won't you finish me?",
+        "who": "Gorhan"
+      },
+      {
+        "start": 36.38,
+        "end": 38.93,
+        "en": "Strength isn't about destroying.",
+        "who": "Baek Ryu"
+      }
+    ],
+    "cleanLength": "0:44"
   }
 ]

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import { api, BEATS, beatOf, MAIN_TOKEN, media, type Character, type Line, type Post } from "../lib/data";
+import { savePost } from "../lib/download";
 import { Avatar, Icon, RichText, Tick } from "./ui";
 
 const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -196,6 +197,7 @@ export function PostCard({ p }: { p: Post }) {
           <button className={`act${liked ? " on" : ""}`} aria-pressed={liked} onClick={() => setLiked(!liked)}>
             <Icon name="heart" size={16} />{liked ? "Liked" : "Like"}
           </button>
+          {p.media && media(p.media).video && <a className="act" {...savePost(p, media(p.media).video)}><Icon name="download" size={16} />Download</a>}
           {c.mint
             ? <a href={`https://pump.fun/coin/${c.mint}`} target="_blank" rel="noopener noreferrer" className="btn pill right">Trade ${c.ticker}</a>
             : <span className="sample right">Yumori Originals</span>}
@@ -356,6 +358,7 @@ export function EpisodeHighlight({ p }: { p: Post }) {
         <p className="hl-text">{p.text}</p>
         <div className="hl-actions">
           {!playing && <button className="btn" onClick={play}>Watch episode</button>}
+          <a className="btn ghost" {...savePost(p, m.video)}><Icon name="download" size={16} />Download</a>
           <Link className="btn ghost" to={`/c/${c.id}`}><Avatar c={c} size={20} /> {c.name}{c.ticker ? ` · $${c.ticker}` : ""}</Link>
         </div>
       </div>
@@ -436,6 +439,7 @@ export function HighlightReel({ c }: { c: Character }) {
         <div className="reel-ctl">
           <button onClick={() => setPaused(!paused)} aria-label={paused ? "Play" : "Pause"}>{paused ? "▶" : "❚❚"}</button>
           <button onClick={() => setSound(!sound)} aria-label={sound ? "Mute" : "Sound on"}>{sound ? "🔊" : "🔇"}</button>
+          <a {...savePost(p, media(p.media!).video)} aria-label="Download this video" title="Download"><Icon name="download" size={15} /></a>
         </div>
       </div>
       <div className="reel-bars" role="tablist">

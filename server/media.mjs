@@ -82,10 +82,11 @@ export async function createMedia({ env = process.env, pool = null, origin = "",
     return now ? { path, size: now.size } : null;
   }
 
-  async function serve(name, req, res) {
+  /** `as` sends it as a download under that file name. */
+  async function serve(name, req, res, as) {
     const f = await local(name);
     if (!f) return false;
-    const head = { "content-type": name.endsWith(".jpg") ? "image/jpeg" : "video/mp4", "accept-ranges": "bytes", "cache-control": "public, max-age=31536000, immutable", "access-control-allow-origin": "*" };
+    const head = { "content-type": name.endsWith(".jpg") ? "image/jpeg" : "video/mp4", "accept-ranges": "bytes", "cache-control": "public, max-age=31536000, immutable", "access-control-allow-origin": "*", ...(as ? { "content-disposition": `attachment; filename="${as}"` } : {}) };
     const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? "");
     let start = 0, end = f.size - 1, code = 200;
     if (m && (m[1] || m[2])) {

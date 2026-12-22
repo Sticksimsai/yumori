@@ -33,9 +33,15 @@ export default function ClipTeam() {
       <div className="clip">
         <ul className="clip-setup">{setup.map(([l, ok]) => <li key={l} className={ok ? "ok" : ""}>{ok ? "✓" : "–"} {l}</li>)}<li>X reads today {money(t.xSpend.today)} of {money(t.xSpend.cap)}</li><li>{t.clippers} {t.clippers === 1 ? "clipper" : "clippers"}</li></ul>
         {err && <p className="clip-err" role="alert">{err}</p>}
+        <div className="clip-sums">
+          <div><b className="num">{t.clips.filter((c) => c.state === "review").length}</b><span>To review</span></div>
+          <div><b className="num">{t.clips.filter((c) => c.state === "watching").length}</b><span>Counting views</span></div>
+          <div><b className="num">{count(t.clips.reduce((n, c) => n + c.verified, 0))}</b><span>Counted views</span></div>
+          <div><b className="num">{money(t.payouts.filter((x) => x.state !== "paid").reduce((n, x) => n + x.usd, 0))}</b><span>To pay out</span></div>
+        </div>
         <section>
           <h3>Clips</h3>
-          <div className="clip-shapes clip-filter">{(["review", "watching", "all"] as const).map((k) => <button key={k} className={show === k ? "on" : ""} aria-pressed={show === k} onClick={() => setShow(k)}>{k === "review" ? "To review" : k === "watching" ? "Counting" : "All"} {k === "all" ? t.clips.length : t.clips.filter((c) => c.state === k).length}</button>)}</div>
+          <div className="cx-seg clip-filter">{(["review", "watching", "all"] as const).map((k) => <button key={k} className={show === k ? "on" : ""} aria-pressed={show === k} onClick={() => setShow(k)}>{k === "review" ? "To review" : k === "watching" ? "Counting" : "All"} {k === "all" ? t.clips.length : t.clips.filter((c) => c.state === k).length}</button>)}</div>
           {!list.length && <p className="clip-empty">{show === "review" ? "Nothing to review. Clips land here after their 7-day count." : "No clips here yet."}</p>}
           <div className="clip-cards">{list.map((c) => <Card key={c.id} c={c} name={names(c.series)} busy={busy === c.id} onReview={(d, n) => act(c.id, () => clipsApi.review(c.id, d, n))} onBan={(v) => act(c.id, () => clipsApi.ban(c.clipper.id, v))} />)}</div>
         </section>

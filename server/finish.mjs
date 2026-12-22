@@ -165,26 +165,37 @@ export function cardAss({ kicker, title = {}, versus, ticker }, len) {
 
 // ── The edit ───────────────────────────────────────────────────────────────
 
+const secondsOf = (info) => { const d = info.match(/Duration: (\d+):(\d+):([\d.]+)/); return d ? Number(d[1]) * 3600 + Number(d[2]) * 60 + Number(d[3]) : 0; };
+async function grab(source, to) {
+  if (!/^https:\/\//.test(source)) return writeFile(to, await readFile(source));
+  const res = await fetch(source, { signal: AbortSignal.timeout(180_000) });
+  if (!res.ok) throw new Error(`source HTTP ${res.status}`);
+  await pipeline(Readable.fromWeb(res.body), createWriteStream(to));
+}
+async function listen(ffmpeg, src, work) {
+  const pcm = join(work, "voice.f32");
+  await run(ffmpeg, ["-v", "error", "-y", "-threads", "1", "-i", src, "-vn", "-ac", "1", "-ar", "16000", "-f", "f32le", pcm]);
+  const { out } = await run(process.execPath, ["--max-old-space-size=128", fileURLToPath(import.meta.url), pcm], { raw: true });
+  return JSON.parse(out.toString().trim().split("\n").at(-1));
+}
+/** Only the subtitle times, for clips that were finished before the times were kept. */
+export async function timeVideo({ ffmpeg, source, work, lines = [], shots }) {
+  const src = join(work, "src.mp4");
+  await grab(source, src);
+  const info = (await run(ffmpeg, ["-hide_banner", "-i", src]).catch((e) => ({ err: e.stderr ?? "" }))).err;
+  return tidy(placeLines(lines, /Audio:/.test(info) ? await listen(ffmpeg, src, work) : [], secondsOf(info), shots));
+}
+const tidy = (cues) => cues.map(({ start, end, en, who }) => ({ start: Math.round(start * 100) / 100, end: Math.round(end * 100) / 100, en, who }));
+
 /** Download → listen → logo, title, subtitled scene → one MP4. Returns { seconds, intro, cues }. */
 export async function finishVideo({ ffmpeg, source, out, work, card, lines = [], shots, short = false, small = false }) {
   const src = join(work, "src.mp4");
-  if (/^https:\/\//.test(source)) {
-    const res = await fetch(source, { signal: AbortSignal.timeout(180_000) });
-    if (!res.ok) throw new Error(`source HTTP ${res.status}`);
-    await pipeline(Readable.fromWeb(res.body), createWriteStream(src));
-  } else await writeFile(src, await readFile(source));
+  await grab(source, src);
   const info = await run(ffmpeg, ["-hide_banner", "-i", src]).catch((e) => ({ err: e.stderr ?? "" }));
-  const d = info.err.match(/Duration: (\d+):(\d+):([\d.]+)/);
-  if (!d) throw new Error("unreadable source");
-  const seconds = Number(d[1]) * 3600 + Number(d[2]) * 60 + Number(d[3]);
+  const seconds = secondsOf(info.err);
+  if (!seconds) throw new Error("unreadable source");
   const sound = /Audio:/.test(info.err);
-  let voices = [];
-  if (sound && lines.length) {
-    const pcm = join(work, "voice.f32");
-    await run(ffmpeg, ["-v", "error", "-y", "-threads", "1", "-i", src, "-vn", "-ac", "1", "-ar", "16000", "-f", "f32le", pcm]);
-    const { out: heard } = await run(process.execPath, ["--max-old-space-size=128", fileURLToPath(import.meta.url), pcm], { raw: true });
-    voices = JSON.parse(heard.toString().trim().split("\n").at(-1));
-  }
+  const voices = sound && lines.length ? await listen(ffmpeg, src, work) : [];
   const cues = placeLines(lines, voices, seconds, shots);
   const size = small ? "1280:720" : "1920:1080";
   const logo = short ? 2.2 : 4, title = short ? 2.6 : 3.6;
@@ -201,7 +212,7 @@ export async function finishVideo({ ffmpeg, source, out, work, card, lines = [],
   await run(ffmpeg, ["-v", "error", "-y", "-filter_threads", "1", "-threads", "1", "-i", src, ...(sound ? [] : hush), "-map", "0:v:0", "-map", sound ? "0:a:0" : "1:a:0", "-vf", `fps=24,scale=${size},setsar=1,format=yuv420p,${ass("subs.ass")},fade=in:st=0:d=0.35,fade=out:st=${(seconds - 0.75).toFixed(2)}:d=0.7`, "-af", `afade=in:st=0:d=0.3,afade=out:st=${Math.max(0, seconds - 1.2).toFixed(2)}:d=1.1`, "-t", seconds.toFixed(2), ...enc, join(work, "p3.mp4")]);
   await writeFile(join(work, "list.txt"), "file p1.mp4\nfile p2.mp4\nfile p3.mp4\n");
   await run(ffmpeg, ["-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", join(work, "list.txt"), "-c", "copy", "-movflags", "+faststart", out]);
-  return { seconds: logo + title + seconds, intro: logo + title, card: logo, heard: cues.filter((q) => q.heard).length, lines: lines.length, cues: cues.map(({ start, end, en }) => ({ start, end, en })) };
+  return { seconds: logo + title + seconds, intro: logo + title, card: logo, heard: cues.filter((q) => q.heard).length, lines: lines.length, cues: tidy(cues) };
 }
 
 // ── The queue ──────────────────────────────────────────────────────────────
@@ -221,7 +232,7 @@ export function cardFor(post, nameOf = (id) => id, tickerOf = () => undefined) {
   return { kicker: [season && `Season ${season}`, kind].filter(Boolean).join(" · "), title, versus: foe ? `${side} vs ${foe}` : side, ticker: tickerOf(post.charId) };
 }
 
-export function createFinisher({ store, ffmpeg, env = process.env, nameOf, tickerOf, media, work = null, log = console }) {
+export function createFinisher({ store, ffmpeg, env = process.env, nameOf, tickerOf, media, work = null, times = timeVideo, log = console }) {
   const enabled = Boolean(ffmpeg && media) && env.FINISH_VIDEOS !== "0";
   let busy = false;
   /** Older showdowns that aired raw get their finished cut too; they stay visible meanwhile. */
@@ -229,10 +240,23 @@ export function createFinisher({ store, ffmpeg, env = process.env, nameOf, ticke
     for (const p of store.posts) if (wantsFinish(p) && !p.finish) p.finish = { state: "redo", tries: 0 };
   }
   const edit = work ?? finishVideo;
+  const spoken = (p) => (p.lines ?? []).map((l) => ({ ...l, who: nameOf(l.speaker) }));
+  /** Finished before subtitle times were kept: work them out so clippers can restyle the subtitles. */
+  async function catchUp() {
+    const p = store.posts.find((x) => x.finish?.state === "done" && !x.finish.cues && (x.finish.cueTries ?? 0) < 3);
+    if (!p) return null;
+    busy = true;
+    p.finish.cueTries = (p.finish.cueTries ?? 0) + 1;
+    const dir = await mkdtemp(join(tmpdir(), "yumori-cues-"));
+    try { p.finish.cues = p.lines?.length ? await times({ ffmpeg, source: p.finish.raw, work: dir, lines: spoken(p), shots: p.shots }) : []; log.log(JSON.stringify({ event: "cues_timed", id: p.id, cues: p.finish.cues.length })); return p; }
+    catch (e) { log.error("cues_failed", p.id, e instanceof Error ? e.message : e); return null; }
+    finally { await rm(dir, { recursive: true, force: true }).catch(() => {}); await store.save(); busy = false; }
+  }
   async function tick() {
     if (!enabled || busy) return null;
     const p = store.posts.find((x) => x.finish?.state === "pending") ?? store.posts.find((x) => x.finish?.state === "redo");
-    if (!p || Date.now() < (p.finish.next ?? 0)) return null;
+    if (!p) return catchUp();
+    if (Date.now() < (p.finish.next ?? 0)) return null;
     busy = true;
     // Counted before the work starts, so a crash cannot loop for ever.
     const f = p.finish;
@@ -242,10 +266,10 @@ export function createFinisher({ store, ffmpeg, env = process.env, nameOf, ticke
     const t0 = Date.now();
     try {
       const out = join(dir, "final.mp4");
-      const r = await edit({ ffmpeg, source: f.raw ?? p.video, out, work: dir, card: cardFor(p, nameOf, tickerOf), lines: (p.lines ?? []).map((l) => ({ ...l, who: nameOf(l.speaker) })), shots: p.shots, short: !p.grand && p.beat !== "episode", small: f.tries > 1 }); // a retry works at 720p, in case the first ran out of memory
+      const r = await edit({ ffmpeg, source: f.raw ?? p.video, out, work: dir, card: cardFor(p, nameOf, tickerOf), lines: spoken(p), shots: p.shots, short: !p.grand && p.beat !== "episode", small: f.tries > 1 }); // a retry works at 720p, in case the first ran out of memory
       const { size } = await stat(out);
       const url = await media.put(`${p.id}.mp4`, out);
-      p.finish = { state: "done", raw: f.raw ?? p.video, at: new Date().toISOString() };
+      p.finish = { state: "done", raw: f.raw ?? p.video, at: new Date().toISOString(), cues: r.cues };
       Object.assign(p, { video: url, length: clock(r.seconds), intro: r.card, subs: r.cues.length ? "en" : undefined });
       log.log(JSON.stringify({ event: "showdown_finished", id: p.id, char: p.charId, lines: r.lines, heard: r.heard, mb: Math.round(size / 1e5) / 10, took: Math.round((Date.now() - t0) / 1000) }));
       return p;

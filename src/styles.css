@@ -1375,7 +1375,8 @@ a.arc-chip:hover { border-color: var(--t); }
 .reel-nav.prev { left: 10px; } .reel-nav.next { right: 10px; }
 .reel-stage:hover .reel-nav, .reel-nav:focus-visible { opacity: 1; }
 .reel-ctl { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 6px; }
-.reel-ctl button { width: 34px; height: 34px; border-radius: 50%; border: 0; background: rgba(0,0,0,.5); color: #fff; font-size: 12px; cursor: pointer; backdrop-filter: blur(6px); }
+.reel-ctl a { display: grid; place-items: center; }
+.reel-ctl button, .reel-ctl a { width: 34px; height: 34px; border-radius: 50%; border: 0; background: rgba(0,0,0,.5); color: #fff; font-size: 12px; cursor: pointer; backdrop-filter: blur(6px); }
 .reel-bars { display: flex; gap: 4px; }
 .reel-bar { flex: 1; height: 4px; padding: 0; border: 0; border-radius: 99px; background: rgba(255,255,255,.12); overflow: hidden; cursor: pointer; }
 .reel-bar i { display: block; height: 100%; background: var(--p); transition: width .25s linear; }
