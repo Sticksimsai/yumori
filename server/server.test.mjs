@@ -941,3 +941,15 @@ test("the daily budget stops video past its share and everything at the cap", as
   assert.equal(story.budget().state, "ok");
   assert.equal(createStory({ store, pipeline, env: {}, now: () => new Date() }).budget().state, "off");
 });
+
+test("a character launched without a bio gets the studio's; a creator's own bio is left alone", async () => {
+  const { applyBios, sentences, BIOS } = await import("./bios.mjs");
+  const look = "Towering muscular man, tanned skin. Half yellow, half black trucker cap, calm smirk. Torn vest and bandages.";
+  const store = { characters: new Map([["a", { id: "a", look, bio: look.slice(0, 60), launchId: "l" }], ["b", { id: "b", look, bio: "I never miss twice." }]]), launches: new Map([["l", { character: { bio: look.slice(0, 60) } }]]) };
+  assert.deepEqual(applyBios(store, { a: "New.", b: "New." }), ["a"]);
+  assert.equal(store.launches.get("l").character.bio, "New.");
+  assert.equal(store.characters.get("b").bio, "I never miss twice.");
+  assert.deepEqual(applyBios(store, { a: "New.", b: "New." }), []); // once only
+  assert.equal(sentences(look, 60), "Towering muscular man, tanned skin.");
+  for (const bio of Object.values(BIOS)) assert.ok(bio.length <= 240);
+});

@@ -12,6 +12,7 @@
 // sends 100% of creator fees to the treasury. The server holds no keys that can
 // move anyone's funds.
 
+import { sentences } from "./bios.mjs";
 import { createRequire } from "node:module";
 import { randomBytes } from "node:crypto";
 import { ComputeBudgetProgram, Connection, Keypair, PublicKey, TransactionMessage, VersionedTransaction } from "@solana/web3.js";
@@ -124,7 +125,7 @@ export function parseCharacter(input = {}) {
     // Only a name and a ticker are asked for; the rest has a sensible default.
     kanji: [...clean(input.kanji, 4)].slice(0, 2).join("") || [...name].slice(0, 1).join("").toUpperCase(),
     world: clean(input.world, 40) || "Dream Forest",
-    bio: clean(input.bio, 240) || look.slice(0, 240),
+    bio: clean(input.bio, 240) || sentences(look, 240),
     look,
     direction: ["painted", "adventure", "night"].includes(input.direction) ? input.direction : "adventure",
   };
