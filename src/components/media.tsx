@@ -227,6 +227,13 @@ export function ArcCard({ c }: { c: Character }) {
         </div>
         <span className="arc-bar" aria-hidden="true"><i style={{ width: `${(step / BEATS.length) * 100}%` }} /></span>
       </header>
+      {arc?.plan?.logline && (
+        <div className="arc-plan">
+          <b>{arc.plan.title?.jp && <span className="kj">{arc.plan.title.jp}</span>}{arc.plan.title?.en || `Season ${season}`}</b>
+          <p>{arc.plan.logline}</p>
+          {(arc.plan.antagonist || arc.plan.place) && <span className="arc-plan-meta num">{arc.plan.antagonist && <>VS <b>{arc.plan.antagonist}</b></>}{arc.plan.antagonist && arc.plan.place ? " · " : ""}{arc.plan.place}</span>}
+        </div>
+      )}
       <ol className="arc-track">
         {track.map((b, i) => {
           const state = finished || i < done ? "done" : i === done ? "next" : "todo";

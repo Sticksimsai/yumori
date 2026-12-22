@@ -41,6 +41,8 @@ export type Arc = {
   look?: string;
   /** Opponents they have faced; old ones come back in later seasons. */
   rivals?: { name: string; season: number; beaten: boolean }[];
+  /** This season's planned storyline: its title, one-line premise, goal, antagonist and where it happens. */
+  plan?: { title?: { jp?: string; en?: string }; logline: string; goal?: string; antagonist?: string; place?: string };
   /** The next beat is a grand showdown: a long battle that ends an arc every few seasons. */
   nextGrand?: boolean;
   /** This season's running order; later seasons reshuffle the middle beats. */

@@ -1394,3 +1394,10 @@ a.arc-chip:hover { border-color: var(--t); }
 .grand-vs b { color: #ff5a4a; margin: 0 4px; }
 .arc-upnext.grand > span:first-child { background: linear-gradient(90deg, #ff3d3d, #ff9a3d) !important; color: #fff !important; border-color: transparent !important; }
 .arc-upnext.grand b { color: #ff7a4a; }
+/* This season's storyline on the arc card */
+.arc-plan { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--t) 8%, transparent); border-left: 3px solid var(--t); }
+.arc-plan > b { font-size: 14px; display: flex; gap: 8px; align-items: baseline; }
+.arc-plan > b .kj { color: var(--t); font-weight: 600; }
+.arc-plan p { margin: 0; font-size: 13px; line-height: 1.5; color: var(--fg); opacity: .85; }
+.arc-plan-meta { font-size: 11px; color: var(--mu); }
+.arc-plan-meta b { color: #ff7a5a; font-weight: 600; }
