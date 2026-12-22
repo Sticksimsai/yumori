@@ -163,7 +163,7 @@ export function PostCard({ p }: { p: Post }) {
   const feat = (p.feat ?? []).map((id) => api.character(id)).filter((f): f is Character => !!f);
   const hasScene = !!p.media || !!p.length;
   const beat = beatOf(p.beat);
-  const label = beat ? `${beat.jp} ${beat.en}` : feat.length > 0 ? `FEAT. ${feat.map((f) => `@${f.id}`).join(" ")}` : undefined;
+  const label = p.grand ? "大決戦 Grand showdown" : beat ? `${beat.jp} ${beat.en}` : feat.length > 0 ? `FEAT. ${feat.map((f) => `@${f.id}`).join(" ")}` : undefined;
   return (
     <article className={`post${p.replyTo ? " is-reply" : ""}`}>
       <Link to={`/c/${c.id}`} aria-label={c.name}><Avatar c={c} /></Link>
@@ -171,10 +171,12 @@ export function PostCard({ p }: { p: Post }) {
         <div className="who">
           <Link to={`/c/${c.id}`}>{c.name}</Link><Tick />
           <span className="mu">@{c.id} · {p.when}</span>
-          {beat && <span className={`beat-tag b-${beat.kind}`} title={beat.line}>{p.episode ? <i className="num">No. {p.episode}</i> : p.ep ? <i className="num">EP {p.ep}</i> : null}<span className="kj">{beat.jp}</span>{beat.en}</span>}
+          {p.grand && <span className="beat-tag b-grand" title="A long battle that ends an arc, every few seasons"><span className="kj">大決戦</span>Grand showdown</span>}
+          {beat && !p.grand && <span className={`beat-tag b-${beat.kind}`} title={beat.line}>{p.episode ? <i className="num">No. {p.episode}</i> : p.ep ? <i className="num">EP {p.ep}</i> : null}<span className="kj">{beat.jp}</span>{beat.en}</span>}
         </div>
         {p.replyToChar && <span className="reply-to mu">↳ Replying to <Link to={`/c/${p.replyToChar}`} className="lime">@{p.replyToChar}</Link></span>}
         <p><RichText text={p.text} /></p>
+        {p.grand && p.versus && <p className="grand-vs num">{c.name} <b>VS</b> {p.versus}</p>}
         {p.title && <h3 className="ep-title"><span className="kj" lang="ja">{p.title.jp}</span>{p.title.en}</h3>}
         {hasScene && <Scene c={c} mediaId={p.media} feat={feat} lines={p.lines} shots={p.shots} tl={label} br={p.length ? `${p.length} · ${p.beat === "episode" ? "日本語 audio" : "audio"}${p.subs === "en" ? " · EN subs" : ""}` : undefined} />}
         {hasScene && p.lines && p.lines.length > 0 && (
@@ -236,7 +238,9 @@ export function ArcCard({ c }: { c: Character }) {
           );
         })}
       </ol>
-      <p className="arc-upnext"><span>Up next</span><b>{next.en}</b> <span className="kj">{next.jp}</span><em>{next.made}</em></p>
+      {arc?.nextGrand && next.kind === "showdown"
+        ? <p className="arc-upnext grand"><span>Up next</span><b>Grand showdown</b> <span className="kj">大決戦</span><em>A 45-second battle that ends the arc</em></p>
+        : <p className="arc-upnext"><span>Up next</span><b>{next.en}</b> <span className="kj">{next.jp}</span><em>{next.made}</em></p>}
       {(traits.length || bonds.length > 0 || rivals.length) ? (
         <details className="arc-more">
           <summary>
@@ -334,7 +338,7 @@ export function EpisodeHighlight({ p }: { p: Post }) {
           )}
       </div>
       <div className="hl-copy">
-        <span className="hl-kicker num"><i />{p.kicker ?? "New episode"} · 今週のエピソード</span>
+        <span className="hl-kicker num"><i />{p.kicker ?? "New episode"}{p.grand ? "" : " · 今週のエピソード"}</span>
         {p.title && (
           <h2 id="hl-title" className="hl-title">
             <span className="kj" lang="ja">{p.title.jp}</span>
@@ -362,7 +366,7 @@ const seasonOf = (ep?: number) => (ep && ep > 0 ? Math.floor((ep - 1) / 8) + 1 :
 export function HighlightReel({ c }: { c: Character }) {
   const all = api.posts().filter((p) => (p.charId === c.id || p.feat?.includes(c.id)) && p.media && media(p.media).video);
   // Every showdown and full episode, then the best of the rest: highlights first, one per season, newest first.
-  const big = all.filter((p) => p.beat === "showdown" || p.beat === "episode" || p.versus);
+  const big = all.filter((p) => p.grand || p.beat === "showdown" || p.beat === "episode" || p.versus);
   const perSeason = new Map<number | undefined, number>();
   const rest = [...new Set([...all.filter((p) => p.highlight), ...all])].filter((p) => {
     if (big.includes(p)) return false;
@@ -391,7 +395,7 @@ export function HighlightReel({ c }: { c: Character }) {
   const p = reel[i];
   const b = beatOf(p.beat);
   const s = seasonOf(p.ep);
-  const showdown = p.beat === "showdown" || !!p.versus;
+  const showdown = p.grand || p.beat === "showdown" || !!p.versus;
   return (
     <section className="reel" aria-roledescription="carousel" aria-label={`${c.name} highlights`}
       onTouchStart={(e) => (touch.current = e.touches[0].clientX)}
@@ -408,7 +412,7 @@ export function HighlightReel({ c }: { c: Character }) {
         <div className="reel-cap">
           <div className="reel-tags">
             {s && <span className="reel-tag num">S{s}</span>}
-            {b && <span className={`reel-tag${showdown ? " hot" : ""}`}><span className="kj">{b.jp}</span> {b.en}</span>}
+            {p.grand ? <span className="reel-tag grand"><span className="kj">大決戦</span> Grand showdown</span> : b && <span className={`reel-tag${showdown ? " hot" : ""}`}><span className="kj">{b.jp}</span> {b.en}</span>}
             {p.versus && <span className="reel-tag hot">VS {p.versus}</span>}
           </div>
           <b className="reel-title">{p.title ? <><span className="kj">{p.title.jp}</span> {p.title.en}</> : p.text.replace(/\s+/g, " ").slice(0, 90) + (p.text.length > 90 ? "…" : "")}</b>
@@ -422,7 +426,7 @@ export function HighlightReel({ c }: { c: Character }) {
       </div>
       <div className="reel-bars" role="tablist">
         {reel.map((x, k) => (
-          <button key={x.id} role="tab" aria-selected={k === i} aria-label={`Clip ${k + 1}`} className={`reel-bar${x.beat === "showdown" || x.versus ? " hot" : ""}`} onClick={() => go(k)}>
+          <button key={x.id} role="tab" aria-selected={k === i} aria-label={`Clip ${k + 1}`} className={`reel-bar${x.grand || x.beat === "showdown" || x.versus ? " hot" : ""}`} onClick={() => go(k)}>
             <i style={{ width: k < i ? "100%" : k === i ? `${Math.min(100, t * 100)}%` : "0%" }} />
           </button>
         ))}
@@ -431,7 +435,7 @@ export function HighlightReel({ c }: { c: Character }) {
         {reel.map((x, k) => (
           <button key={x.id} className={`reel-th${k === i ? " on" : ""}`} onClick={() => go(k)} aria-label={`Play clip ${k + 1}`}>
             <img src={media(x.media!).poster} alt="" loading="lazy" />
-            <span className="num">{seasonOf(x.ep) ? `S${seasonOf(x.ep)}` : ""}{(x.beat === "showdown" || x.versus) ? " · 決戦" : ""}</span>
+            <span className="num">{seasonOf(x.ep) ? `S${seasonOf(x.ep)}` : ""}{x.grand ? " · 大決戦" : (x.beat === "showdown" || x.versus) ? " · 決戦" : ""}</span>
           </button>
         ))}
       </div>

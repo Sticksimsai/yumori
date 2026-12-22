@@ -75,6 +75,13 @@ export const FORMATS = {
     page: "",
     still: "opening frame of an anime episode, first light, wide cinematic composition with the character clearly on model, painterly detailed background, soft volumetric morning light",
   },
+  grand: {
+    shots: [6, 9],
+    intro: "The climactic battle of a TV anime season arc, a feature-film-quality fight, starting exactly from the opening frame.",
+    cut: "A grand showdown that plays like the final battle of an anime arc, in clear acts: a tense standoff with both fighters framed against a huge setting; the opening clash at full speed; the opponent's power overwhelms the hero and the world around them breaks; a low point where the hero is down and the ally steps in; the hero remembers why they fight and their power surges; the decisive final exchange in one sweeping move; the aftermath, quiet, costly, the setting wrecked. Scale keeps rising, every shot hands its motion to the next, sakuga effects animation, impact frames and speed lines, dramatic light, the camera always moving. End on a held wide aftermath frame.",
+    page: "",
+    still: "opening frame of an anime arc's final battle, two fighters facing off across a vast dramatic setting, storm light, debris in the air, wide cinematic composition, characters clearly on model",
+  },
   keyart: {
     shots: [1, 1],
     cut: "",
@@ -136,16 +143,17 @@ export function scenePrompt(cast, shots, sound, name = "action", refs = [], line
  * A long Kling episode, animated from its opening frame. Shots get time codes so the day keeps its pace,
  * and every line is spoken aloud in Japanese.
  */
-export function episodePrompt(cast, shots, sound, lines = [], seconds = 30) {
-  const b = checkShots(shots, "episode");
+export function episodePrompt(cast, shots, sound, lines = [], seconds = 30, name = "episode") {
+  const kind = name === "grand" ? "grand" : "episode";
+  const b = checkShots(shots, kind);
   const step = seconds / b.length;
   const t = (x) => `${Math.round(x)}s`;
   return (
-    "A full-colour TV anime episode, starting exactly from the opening frame. Keep every character on model in every shot, exactly as in the opening frame. " +
-    `${everyone(cast)} ${headcount(cast)} ${FORMATS.episode.cut} Anime film cinematography: atmospheric inserts, shallow depth of field, volumetric light, drifting particles, hand-drawn effects animation. ${FLOW} ` +
+    `${FORMATS[kind].intro ?? "A full-colour TV anime episode, starting exactly from the opening frame."} Keep every character on model in every shot, exactly as in the opening frame. ` +
+    `${everyone(cast)} ${headcount(cast)} ${FORMATS[kind].cut} Anime film cinematography: atmospheric inserts, shallow depth of field, volumetric light, drifting particles, hand-drawn effects animation. ${FLOW} ` +
     b.map((shot, i) => `Shot ${i + 1} (${t(i * step)}-${t((i + 1) * step)}): ${shot}`).join(" ") +
     (lines.length ? ` ${voiceLines(cast, lines)} All dialogue is spoken aloud in Japanese by Japanese anime voice actors, emotional and natural, lips in sync.` : "") +
-    ` ${LINE} Sound: ${(sound || "ambient sound that changes with the time of day and a gentle anime score").slice(0, 200)}${lines.length ? ", every spoken line clear and in Japanese" : ""}. ${lines.length ? NO_TEXT_SPOKEN : NO_TEXT}`
+    ` ${LINE} Sound: ${(sound || (kind === "grand" ? "impacts, roaring elements and a rising orchestral battle score" : "ambient sound that changes with the time of day and a gentle anime score")).slice(0, 200)}${lines.length ? ", every spoken line clear and in Japanese" : ""}. ${lines.length ? NO_TEXT_SPOKEN : NO_TEXT}`
   );
 }
 

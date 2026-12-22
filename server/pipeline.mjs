@@ -74,10 +74,10 @@ export function createPipeline({ env = process.env, fetcher = fetch, now = () =>
       { model: "wan", resolution, seconds: s.seconds },
     );
   }
-  const startFrame = (s) => paidImage(image(stillPrompt(s.people, s.shots[0], "episode"), urls(castRefs(s.people))), `${s.id}-frame`);
+  const startFrame = (s) => paidImage(image(stillPrompt(s.people, s.shots[0], s.format === "grand" ? "grand" : "episode"), urls(castRefs(s.people))), `${s.id}-frame`);
   const startEpisode = (s) => paidVideo(
     episodeModel,
-    { prompt: episodePrompt(s.people, s.shots, s.sound, s.lines, s.seconds), image_url: s.imageUrl, duration: s.seconds, resolution: episodeResolution, draft: false },
+    { prompt: episodePrompt(s.people, s.shots, s.sound, s.lines, s.seconds, s.format), image_url: s.imageUrl, duration: s.seconds, resolution: episodeResolution, draft: false },
     `${s.id}-episode`,
     { model: "kling", resolution: episodeResolution, seconds: s.seconds },
   );
@@ -101,13 +101,14 @@ export function createPipeline({ env = process.env, fetcher = fetch, now = () =>
     if (new Set(people.map((p) => p.id)).size !== people.length) throw new HiggsfieldError("bad_cast", "the same character twice");
     const needsArt = people.filter((p) => !p.keyArtUrl);
     if (needsArt.length > 1 || (needsArt.length === 1 && people.length > 1)) throw new HiggsfieldError("bad_cast", "a new character's first scene must be solo");
-    const checked = checkShots(shots, kind === "still" ? "keyart" : kind === "episode" ? "episode" : format); // validates before anything is billed
+    const checked = checkShots(shots, kind === "still" ? "keyart" : kind === "episode" ? (format === "grand" ? "grand" : "episode") : format); // validates before anything is billed
 
     const today = now().toISOString().slice(0, 10);
     const madeToday = [...scenes.values()].filter((s) => s.createdAt.slice(0, 10) === today).length;
     if (madeToday >= dailyCap) throw new HiggsfieldError("daily_cap", `already made ${madeToday} pieces today`);
 
     const id = randomUUID();
+    if (kind === "episode" && format !== "grand") format = "episode";
     const s = { id, kind, format, viaPage, state: "keyart", people, shots: checked, sound, lines: kind === "scene" || kind === "episode" ? lines.filter((l) => l.shot >= 1 && l.shot <= checked.length).slice(0, kind === "episode" ? 6 : 4) : [], meta, look: typeof look === "string" ? look.slice(0, 160) : undefined, seconds: kind === "episode" ? Math.min(45, Math.max(3, Math.round(Number(length) || episodeSeconds))) : Math.min(15, Math.max(4, Number(length) || seconds)), createdAt: now().toISOString() };
     s.job = needsArt.length ? await paidImage(image(keyArtPrompt(people[0], people[0].world, people[0].direction), []), `${id}-keyart`) : await begin(s);
     scenes.set(id, s);

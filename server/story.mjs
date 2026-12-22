@@ -53,6 +53,14 @@ const FINALES = [
  */
 export const EPISODE = { kind: "episode", type: "scene", format: "episode", partner: "closest" };
 
+/**
+ * A grand showdown: every GRAND_EVERY_SEASONS (3) seasons the finale is not the usual 15-second take but a
+ * long Kling battle (GRAND_SECONDS, 45) in acts, against the season's opponent with their closest ally. It
+ * always gets video, whatever the video ration. A character past that point who has never had one gets it
+ * at their next finale.
+ */
+export const GRAND = { kind: "showdown", type: "scene", format: "grand", partner: "closest", grand: true };
+
 /** A side post between episodes: one still. It does not move the arc on. */
 export const MOMENT = { kind: "moment", type: "still", format: "quiet" };
 
@@ -280,7 +288,7 @@ const text = (v, max) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().
 export async function writeBeat({ env = process.env, fetcher = fetch, character: c, partner: p, beat, trait, log = [], recent = [], replies = [], continuity, ledger }) {
   if (!env.ANTHROPIC_API_KEY) return null;
   const [min, max] = FORMATS[beat.type === "still" ? "keyart" : beat.format].shots;
-  const long = beat.kind === "episode";
+  const long = beat.kind === "episode" || Boolean(beat.grand);
   const maxLines = long ? 6 : 3;
   const brief = {
     character: { id: c.id, name: c.name, world: c.world, look: c.look, voice: c.bio, changes_so_far: c.traits ?? [], bible: c.bible },
@@ -316,7 +324,8 @@ export async function writeBeat({ env = process.env, fetcher = fetch, character:
           "If continuity is given, this is a later season of a running series: follow continuity.instruction, and keep returning opponents' names and looks exactly as in continuity.rivals. Callbacks to earlier seasons are brief desaturated memory cuts, and every one must be motivated and bridged: first show what triggers it in the present (a sound, an object, a wound, the rival's face), cut into the memory on a matching shape or motion (cracked stone to the cracked lakebed, a ringing bell to the remembered bell), keep the same object or pose in the memory, and return to the present on that same object, with the colour coming back. Never drop a memory in cold between two unrelated shots. " +
           (beat.kind === "showdown" || beat.kind === "setback" ? "This is a fight. Direct it like the best anime fight scenes: one simple goal the viewer gets in two seconds; the opponent has a clear rule (something they can do that the hero cannot beat head-on), the hero's first attack fails against that rule, then the hero notices something and the counter exploits it; scale escalates shot to shot and never steps back down; every shot leaves in motion and the next shot picks up that motion (match on action, a blast becomes a dash becomes a leap); contrast huge wides with extreme macro inserts (an eye narrowing, a hand tightening, a crack spreading); show faces acting, big readable expressions and reactions, not blank poses; keep one dominant colour pair for the whole fight (glowing effects on near-black), with effects carrying each shot into the next, the camera always moving and no static talking pauses, Ballista style; the partner, if given, is in the fight and does something that matters; end on the cost and a callback to something planted in the first shot. " : "") +
           "Vary what the body is doing: do not repeat the sitting, resting, eating, sipping tea or gazing-into-the-distance poses that fill the recent history. Characters fight, train, argue, run, work and change. If a direction is given, follow it; if a camera is given, frame the shot that way. " +
-          (long ? "This is the weekly long episode: one complete day in the character's life, shot by shot in time order from first light to deep night, each shot naming its time of day. Give the day a real storyline: a want in the morning, a complication by afternoon, a turn at dusk and a quiet resolution at night, building on the history. If a partner is given, they share part of the day. " : "") +
+          (beat.grand ? "This is a GRAND SHOWDOWN, the arc's final battle and the biggest fight in the series so far, a long film-length sequence in acts: standoff, opening clash, the opponent overwhelms the hero, low point, the ally steps in, the hero's power surges with a brief motivated memory, the decisive final exchange, the costly aftermath. Every shot is a set piece. Give it a title. " : "") +
+          (long && !beat.grand ? "This is the weekly long episode: one complete day in the character's life, shot by shot in time order from first light to deep night, each shot naming its time of day. Give the day a real storyline: a want in the morning, a complication by afternoon, a turn at dusk and a quiet resolution at night, building on the history. If a partner is given, they share part of the day. " : "") +
           (beat.type === "still" ? "" : "Make it a talking scene: the characters speak to each other (or the character speaks to someone or something present), with reactions and shot-reverse-shot, like real anime dialogue. ") +
           `Answer by calling write_beat (or, if no tool is available, with one JSON object only) with these fields: {"setting": "where and when, under 12 words", "shots": [${min === max ? min : `${min} to ${max}`} strings, each one camera shot in under 40 words: framing, action, expression, no quoted speech], ` +
           (beat.type === "still" ? "" : `"dialogue": [${long ? "3 to 6" : "1 to 3"} objects {"shot": the shot number it is spoken in, "speaker": "${c.id}"${p ? ` or "${p.id}"` : ""}, "jp": "the line in natural spoken Japanese, under 30 characters", "en": "English subtitle, under 70 characters"}], `) +
@@ -465,18 +474,27 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
     return ARC.find((b) => b.kind === kind) ?? ARC[i % ARC.length];
   };
 
+  /** Whether this season's finale is a grand showdown (every GRAND_EVERY_SEASONS seasons, or overdue). */
+  const isGrand = (c, season) => {
+    const every = Math.max(0, Math.round(Number(env.GRAND_EVERY_SEASONS ?? 3)));
+    return !c.sample && every > 0 && ((season + 1) % every === 0 || (!c.story.grands && season + 1 >= every));
+  };
+
   /** Make the next beat of one character's arc. */
   async function run(c, all = roster()) {
     const beat = beatAt(c, c.story.beat);
     const season = Math.floor(c.story.beat / ARC.length);
     const partner = beat.partner ? partnerFor(c, beat.partner, all) : null;
     // A beat written for two becomes a solo action piece if there is nobody to share it with.
-    const solo = beat.partner && !partner ? { ...ARC[0], kind: beat.kind } : beat;
+    let solo = beat.partner && !partner ? { ...ARC[0], kind: beat.kind } : beat;
+    // Every few seasons the finale is a grand showdown: a long battle that always gets video.
+    let grand = beat.kind === "showdown" && isGrand(c, season);
+    if (grand) solo = { ...GRAND, partner: partner ? "closest" : undefined };
     // Video is rationed: only launched (tradeable) characters get anime scenes, at most one every
     // VIDEO_EVERY_MIN (360) minutes each. Every other scene beat is drawn as a manga page instead.
     const videoGap = Math.max(0, Number(env.VIDEO_EVERY_MIN ?? 360)) * 60_000;
     const videoOk = !c.sample && now().getTime() - (c.story.videoAt ? Date.parse(c.story.videoAt) : 0) >= videoGap;
-    const shape = solo.type === "scene" && !videoOk ? { ...solo, type: "page", viaPage: true, seconds: undefined } : solo;
+    let shape = solo.type === "scene" && !videoOk && !grand ? { ...solo, type: "page", viaPage: true, seconds: undefined } : solo;
     const unused = TRAITS.filter((t) => !c.story.traits.includes(t));
     const trait = beat.evolves ? pick(unused.length ? unused : TRAITS, hash(c.id) + season) : undefined;
     const subject = { ...c, traits: c.story.traits, bible: c.story.bible };
@@ -486,23 +504,31 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
     const replies = all.flatMap((o) => o.story.replies ?? []);
     const written = await writeOrRetry({ env, fetcher, ledger, character: subject, partner, beat: shape, trait, log: c.story.log, recent, replies, continuity });
     if (written?.bible && !c.story.bible) c.story.bible = written.bible;
-    const templates = TEMPLATES[solo === beat ? beat.kind : "origin"];
+    // A grand showdown needs a written battle of six or more shots; without one it airs as a normal finale.
+    if (grand && !(written?.shots?.length >= 6)) {
+      grand = false;
+      solo = beat.partner && !partner ? { ...ARC[0], kind: beat.kind } : beat;
+      shape = solo.type === "scene" && !videoOk ? { ...solo, type: "page", viaPage: true, seconds: undefined } : solo;
+    }
+    const usable = grand || !written || !(written.shots?.length > FORMATS[shape.format]?.shots?.[1]) ? written : null;
+    const templates = TEMPLATES[solo === beat || grand ? beat.kind : "origin"];
     const recall = !written && beat.kind === "flashback" && continuity?.earlier_seasons?.length ? continuity.earlier_seasons.at(-1) : undefined;
-    const brief = written ?? (recall
+    const brief = usable ?? (recall
       ? { shots: [`a desaturated memory from an earlier season, ${recall.replace(/^season \d+, ep \d+ \(\w+\): /, "")}, intercut with ${c.name} now in ${c.world}, remembering`], sound: "a music box, rain, a single held string note", caption: "still thinking about that one", summary: `remembered: ${recall.replace(/^season \d+, ep \d+ \(\w+\): /, "")}` }
       : pick(templates, hash(c.id) + season)(subject, partner, trait));
     const piece = await pipeline.create({
-      kind: shape.type,
+      kind: grand ? "episode" : shape.type,
       format: shape.format,
       viaPage: shape.viaPage !== false,
-      seconds: shape.seconds,
+      seconds: grand ? Math.min(45, Math.max(20, Number(env.GRAND_SECONDS) || 45)) : shape.seconds,
       cast: [entry(c), ...(partner ? [entry(partner)] : [])],
       shots: brief.shots,
       sound: brief.sound,
       lines: brief.lines ?? [],
-      meta: { subject: c.id, beat: beat.kind, ep: c.story.beat + 1, season, foe: brief.foe, shots: brief.shots.length, caption: brief.caption || `${c.name}, episode ${c.story.beat + 1}`, summary: brief.summary, setting: brief.setting, lines: brief.lines?.length ? brief.lines : undefined, reply: brief.reply, partner: partner?.id, trait },
+      meta: { subject: c.id, beat: beat.kind, ep: c.story.beat + 1, season, foe: brief.foe, shots: brief.shots.length, caption: brief.caption || `${c.name}, episode ${c.story.beat + 1}`, summary: brief.summary, setting: brief.setting, lines: brief.lines?.length ? brief.lines : undefined, reply: brief.reply, partner: partner?.id, trait, grand: grand || undefined, title: grand ? brief.title : undefined },
     });
     c.story.at = now().toISOString();
+    if (grand) c.story.videoAt = c.story.at;
     if (shape.type === "scene") c.story.videoAt = c.story.at;
     await store.save();
     return piece;
@@ -682,7 +708,9 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
     }
     const base = { charId: c.id, at, beat: m.beat, ep: m.ep, feat: partner ? [partner.id] : [] };
     const posts = [];
-    if (piece.kind === "scene") posts.push({ ...base, id: piece.id, text: m.caption, lines: m.lines?.map(({ shot, speaker, jp, en }) => ({ shot, speaker, jp, en })), shots: m.shots, length: seconds(piece.seconds), video: piece.videoUrl, manga: piece.mangaUrl, poster: s.forms.at(-1) ?? piece.keyArtUrl ?? c.keyArtUrl ?? piece.mangaUrl });
+    if (m.grand) s.grands = (s.grands ?? 0) + 1;
+    const foe = m.foe?.name ? String(m.foe.name).slice(0, 40) : undefined;
+    if (piece.kind === "scene" || piece.kind === "episode") posts.push({ ...base, id: piece.id, text: m.caption, ...(m.grand ? { grand: true, highlight: true, title: m.title, kicker: "大決戦 GRAND SHOWDOWN", versus: foe } : {}), lines: m.lines?.map(({ shot, speaker, jp, en }) => ({ shot, speaker, jp, en })), shots: m.shots, length: seconds(piece.seconds), video: piece.videoUrl, manga: piece.mangaUrl, poster: (m.grand ? piece.imageUrl : undefined) ?? s.forms.at(-1) ?? piece.keyArtUrl ?? c.keyArtUrl ?? piece.mangaUrl });
     else posts.push({ ...base, id: piece.id, text: m.caption, image: piece.imageUrl ?? piece.mangaUrl, page: piece.kind === "page" || undefined });
     if (partner && m.reply) posts.push(replyTo(piece, partner, m.reply, at));
     return posts;
@@ -729,7 +757,7 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
     for (const c of roster()) {
       const s = c.story;
       if (!s.beat && !s.at && !Object.keys(s.bonds).length) continue;
-      out[c.id] = { beat: s.beat, season: Math.floor(s.beat / ARC.length) + 1, next: beatAt(c, s.beat).kind, order: orderFor(c, Math.floor(s.beat / ARC.length)), bible: s.bible, traits: s.traits, look: s.forms.at(-1), bonds: s.bonds, log: s.log.slice(-8), rivals: (s.foes ?? []).map(({ name, season: fs, beaten }) => ({ name, season: fs + 1, beaten })) };
+      out[c.id] = { beat: s.beat, season: Math.floor(s.beat / ARC.length) + 1, next: beatAt(c, s.beat).kind, nextGrand: beatAt(c, s.beat).kind === "showdown" && isGrand(c, Math.floor(s.beat / ARC.length)) || undefined, grands: s.grands || undefined, order: orderFor(c, Math.floor(s.beat / ARC.length)), bible: s.bible, traits: s.traits, look: s.forms.at(-1), bonds: s.bonds, log: s.log.slice(-8), rivals: (s.foes ?? []).map(({ name, season: fs, beaten }) => ({ name, season: fs + 1, beaten })) };
     }
     return out;
   }
