@@ -8,7 +8,7 @@ const ACTS = [
   { n: "一", t: "Describe", d: "Type one description: a face, an outfit, a colour, one thing they always carry.", ms: 5600 },
   { n: "二", t: "Pick a look", d: "The same character is drawn in three art directions. Pick one, or draw three more.", ms: 5600 },
   { n: "三", t: "Launch", d: "Two approvals in your wallet: the coin is created on Pump.fun in SOL, with an optional dev buy, and its creator fees are locked to the treasury that pays for the art.", ms: 6400 },
-  { n: "四", t: "Manga to anime", d: "A black and white page is drawn first. Happy Wan adapts it into a scene with sound, keeping the character on model.", ms: 6800 },
+  { n: "四", t: "Manga to anime", d: "A black and white page is drawn first. Then it is animated into a scene with sound, keeping the character on model.", ms: 6800 },
   { n: "五", t: "The story grows", d: "Beat by beat the character develops, and every beat is a different kind of piece. Other characters walk into it.", ms: 14400 },
 ];
 
@@ -81,7 +81,7 @@ function Launch() {
         <span className="hw-pipe"><i /><i /><i /><b className="num">fees</b></span>
         <span className="hw-node vault"><span className="kj">金庫</span>Treasury</span>
         <span className="hw-pipe short"><i /><i /></span>
-        <span className="hw-node hf"><img src="/brand/higgsfield-mark.png" alt="" />Scenes</span>
+        <span className="hw-node hf"><span className="kj">制作</span>Scenes</span>
       </div>
       <div className="hw-signs">
         <span className="s1"><b>✓</b>Create the coin</span>
@@ -101,7 +101,7 @@ function MangaToAnime({ still }: { still: boolean }) {
       <span className="hw-tag manga">原稿 MANGA PAGE</span>
       <div className="hw-anime">
         <video src={`${m.video}#t=0.2`} poster={m.poster} autoPlay={!still} muted loop playsInline preload="metadata" />
-        <span className="hw-tag anime">アニメ HAPPY WAN · WITH SOUND</span>
+        <span className="hw-tag anime">アニメ ANIME · WITH SOUND</span>
       </div>
       <span className="hw-burst" aria-hidden="true" />
       <span className="hw-white" aria-hidden="true" />

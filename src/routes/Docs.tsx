@@ -1,193 +1,224 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Link } from "react-router-dom";
 import { BEATS, media } from "../lib/data";
-
+import { get, useRemote } from "../lib/remote";
+import type { Program } from "../lib/clips";
 import { Head, RailCard, Shell } from "../components/ui";
 import { Crossovers, Multiverse, OnAir } from "../components/about";
 import { HowItWorks } from "../components/media";
+import { LoopVideo } from "./ClipWall";
+import "../docs.css";
 
-// Happy Wan list price on the Higgsfield API is $0.05 to $0.20 per second across
-// 480p to 1080p (checked Dec 2026). The 720p figure is our midpoint estimate.
-const PER_SECOND = { "480p": 0.05, "720p": 0.1, "1080p": 0.2 } as const;
-type Res = keyof typeof PER_SECOND;
-const FEE_DEFAULT = 0.3; // pump.fun's creator fee on the bonding curve (set by pump.fun); all of it goes to the treasury
+const CHAPTERS = [
+  { id: "how", k: "始", t: "Start here" },
+  { id: "watch", k: "観", t: "Watch the series" },
+  { id: "yume", k: "夢", t: "Direct your own" },
+  { id: "clip", k: "切", t: "Clip and get paid" },
+  { id: "launch", k: "誕", t: "Launch a character" },
+  { id: "guards", k: "守", t: "Safety" },
+  { id: "faq", k: "問", t: "Questions" },
+] as const;
 
-const usd = (n: number) => (n >= 100 ? `$${Math.round(n).toLocaleString()}` : `$${n.toFixed(2)}`);
+/** What a shot costs in YUME 1.0. The studio itself always shows the final price before you pay. */
+const PRICE = { perSecond: { "480p": 0.2, "720p": 0.4, "1080p": 0.8 }, frame: 0.35, voice: 0.35 } as const;
+type Res = keyof typeof PRICE.perSecond;
+const LENGTHS = [4, 5, 8, 10] as const;
+const usd = (n: number) => `$${n.toFixed(2)}`;
 
-/** Fades a section up the first time it scrolls into view. Without IntersectionObserver, or with reduced motion, it just shows. */
-function Reveal({ children, id, className = "" }: { children: ReactNode; id?: string; className?: string }) {
-  const ref = useRef<HTMLElement>(null);
-  const [seen, setSeen] = useState(false);
+/** Clipping terms, used until the live ones arrive. Same numbers as the service's own defaults. */
+const TERMS = { open: false, rate: 1, cap: 25, minViews: 1000, holdDays: 7, perWeek: 5, minSeconds: 7, maxSeconds: 60, minAgeDays: 30, minFollowers: 25, feeShare: 0.2, handle: "YumoriStudios", rules: [] as { title: string; text: string }[] };
+
+const LAUNCH = [
+  { t: "Describe them", d: "Name, kanji, world, a bio in their voice, and how they look." },
+  { t: "Pick a look", d: "The same character is drawn in three art styles. Choose one, or draw three more." },
+  { t: "Sign twice", d: "The first signature creates the coin on Pump.fun, with a dev buy if you want one. The second sends its creator fees to the treasury and locks that route." },
+  { t: "We check the chain", d: "The character goes live only if the coin matches those settings exactly." },
+  { t: "Their story starts", d: "Key art first, then a manga page, then an opening scene with sound. After that they keep posting." },
+];
+
+const MONEY = [
+  { k: "取引", t: "A trade", d: "Someone buys or sells the character's coin." },
+  { k: "手数料", t: "The fee", d: "Pump.fun pays a creator fee on it." },
+  { k: "金庫", t: "The treasury", d: "All of that fee goes to Yumori's treasury wallet." },
+  { k: "放送", t: "More anime", d: "The treasury funds the next piece of their story." },
+];
+
+const FAQ: { group: string; items: { q: string; a: string }[] }[] = [
+  { group: "The series", items: [
+    { q: "Is this made with AI?", a: "Yes. Yumori writes and directs the stories, and AI draws, animates and voices them." },
+    { q: "Why do some characters have no coin?", a: "They are Yumori Originals, the studio's own cast. There is nothing to buy. They turn up in other characters' stories." },
+    { q: "Can I download episodes?", a: "Yes. Finished videos have a Download button on the post, with or without subtitles." },
+  ] },
+  { group: "The studio", items: [
+    { q: "Do I need a coin to use YUME 1.0?", a: "No. You need a Solana wallet and some USDC to top up. The studio isn't open yet." },
+    { q: "What if a shot fails?", a: "You get that shot's price back as studio credit, with the reason it failed." },
+  ] },
+  { group: "Clipping", items: [
+    { q: "Can I repost your clips?", a: "No. You cut your own from the full episodes. Reposts and other people's edits don't get paid." },
+    { q: "When do I get paid?", a: "After a clip has been up for seven days, a person reviews it. Approved clips are paid in USDC to the Solana wallet you added." },
+    { q: "Why did my clip earn less than its views?", a: "Views that look bought or automated aren't counted, each clip has a maximum, and if a week's clips earn more than the pot, everyone's share shrinks by the same amount." },
+  ] },
+  { group: "Coins", items: [
+    { q: "Do creators pay for the anime?", a: "No. A creator pays the Solana network cost of making the coin, plus a dev buy if they choose one." },
+    { q: "Can the fee route change after launch?", a: "No. It is locked during launch, and Yumori won't list a coin whose route isn't locked to the treasury." },
+    { q: "Does holding a coin give me a share of the fees?", a: "No. Creator fees go to the treasury. A character coin is not a share of anything, and its price can go to zero." },
+  ] },
+];
+
+/** Marks the chapter being read, for the contents list. */
+function useChapter() {
+  const [at, setAt] = useState<string>(CHAPTERS[0].id);
   useEffect(() => {
-    const el = ref.current;
-    if (!el || !("IntersectionObserver" in window)) { setSeen(true); return; }
-    const io = new IntersectionObserver(([e]) => { if (e?.isIntersecting) { setSeen(true); io.disconnect(); } }, { threshold: 0.15 });
-    io.observe(el);
-    return () => io.disconnect();
+    let raf = 0;
+    const read = () => {
+      raf = 0;
+      const line = window.innerHeight * 0.3;
+      let cur: string = CHAPTERS[0].id;
+      for (const c of CHAPTERS) { const el = document.getElementById(c.id); if (el && el.getBoundingClientRect().top <= line) cur = c.id; }
+      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) cur = CHAPTERS[CHAPTERS.length - 1].id;
+      setAt(cur);
+    };
+    const on = () => { if (!raf) raf = requestAnimationFrame(read); };
+    read();
+    window.addEventListener("scroll", on, { passive: true });
+    window.addEventListener("resize", on);
+    return () => { cancelAnimationFrame(raf); window.removeEventListener("scroll", on); window.removeEventListener("resize", on); };
   }, []);
-  return <section ref={ref} id={id} className={`reveal${seen ? " in" : ""} ${className}`}>{children}</section>;
+  return at;
 }
 
-function Num({ id, label, value, set, min, max, step, unit, hint }: {
-  id: string; label: string; value: number; set: (n: number) => void; min: number; max: number; step: number; unit?: string; hint?: string;
-}) {
+function Chapter({ id, status, live, title, lead, children }: { id: (typeof CHAPTERS)[number]["id"]; status?: string; live?: boolean; title: string; lead?: ReactNode; children: ReactNode }) {
+  const c = CHAPTERS.find((x) => x.id === id)!;
   return (
-    <div className="field calc-field">
-      <label htmlFor={id}>{label}</label>
-      <div className="row">
-        <input id={id} className="input num" type="number" inputMode="decimal" min={min} max={max} step={step} value={value}
-          onChange={(e) => set(Math.min(max, Math.max(min, Number(e.target.value) || 0)))} />
-        {unit && <span className="mu" style={{ fontSize: 12, whiteSpace: "nowrap" }}>{unit}</span>}
+    <section id={id} className="dx-ch" aria-labelledby={`${id}-t`}>
+      <header className="dx-ch-head">
+        <span className="dx-k kj" aria-hidden="true">{c.k}</span>
+        <div>
+          <span className="dx-ch-name">{c.t}{status && <i className={`dx-pill${live ? " live" : ""}`}>{status}</i>}</span>
+          <h2 id={`${id}-t`}>{title}</h2>
+        </div>
+      </header>
+      {lead && <p className="dx-lead">{lead}</p>}
+      {children}
+    </section>
+  );
+}
+
+/** A still that plays its loop while on screen. */
+function Shot({ src }: { src: string }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const v = ref.current;
+    if (!v || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    v.muted = true;
+    const io = new IntersectionObserver(([e]) => { if (e?.isIntersecting) v.play().catch(() => {}); else v.pause(); }, { rootMargin: "60px" });
+    io.observe(v);
+    return () => io.disconnect();
+  }, []);
+  return <video ref={ref} src={`/studio/scenes/${src}.mp4`} poster={`/studio/scenes/${src}.jpg`} muted loop playsInline preload="none" tabIndex={-1} aria-hidden="true" />;
+}
+
+function ShotPrice() {
+  const [res, setRes] = useState<Res>("1080p"), [len, setLen] = useState<number>(5), [voice, setVoice] = useState(true), [n, setN] = useState(6);
+  const each = PRICE.perSecond[res] * len + PRICE.frame + (voice ? PRICE.voice : 0);
+  return (
+    <div className="dx-calc">
+      <div className="dx-calc-in">
+        <div className="dx-f"><span id="dx-res">Quality</span><div className="dx-seg" role="group" aria-labelledby="dx-res">{(Object.keys(PRICE.perSecond) as Res[]).map((r) => <button key={r} type="button" aria-pressed={r === res} onClick={() => setRes(r)}>{r}</button>)}</div></div>
+        <div className="dx-f"><span id="dx-len">Shot length</span><div className="dx-seg" role="group" aria-labelledby="dx-len">{LENGTHS.map((s) => <button key={s} type="button" aria-pressed={s === len} onClick={() => setLen(s)}>{s}s</button>)}</div></div>
+        <div className="dx-f"><span id="dx-voi">Voice</span><div className="dx-seg" role="group" aria-labelledby="dx-voi"><button type="button" aria-pressed={voice} onClick={() => setVoice(true)}>With voice</button><button type="button" aria-pressed={!voice} onClick={() => setVoice(false)}>No voice</button></div></div>
+        <label className="dx-f"><span>Shots in the scene <b className="num">{n}</b></span><input type="range" min={1} max={12} value={n} onChange={(e) => setN(Number(e.target.value))} /></label>
       </div>
-      {hint && <span className="mu" style={{ fontSize: 11, lineHeight: 1.4 }}>{hint}</span>}
+      <div className="dx-calc-out" aria-live="polite">
+        <span>{n === 1 ? "One shot" : `${n} shots`}, {n * len} seconds</span>
+        <b className="num">{usd(each * n)}</b>
+        <small><span className="num">{usd(each)}</span> a shot, storyboard frame included</small>
+      </div>
     </div>
   );
 }
 
-const LOOP = [
-  { k: "取引", t: "A trade", d: "Someone buys or sells a character coin on Pump.fun, in SOL." },
-  { k: "手数料", t: "The fee", d: "Pump.fun pays the coin's creator fee on every trade. Pump.fun sets the rate." },
-  { k: "金庫", t: "The treasury", d: "All of that creator fee lands in the Yumori treasury wallet. The route is locked." },
-  { k: "制作", t: "Higgsfield", d: "The treasury pays for a manga page and a Happy Wan scene." },
-  { k: "放送", t: "A new scene", d: "The scene posts to the feed, and people trade again." },
-];
-
-const LIFE = [
-  { t: "You describe a character", d: "Name, kanji, world, a bio in their voice, and how they look." },
-  { t: "Your wallet signs two transactions", d: "One creates the coin on Pump.fun in SOL, with your optional dev buy. One routes all of its creator fees to the treasury and locks it." },
-  { t: "Yumori checks the chain", d: "The character only goes live if the coin on chain matches that preset exactly: a SOL coin, the fee route to the treasury and the lock." },
-  { t: "Key art is drawn", d: "Your look description becomes the character's key art. Every later scene references it." },
-  { t: "A manga page, then the anime", d: "Four panels are drawn in black and white, then Happy Wan adapts them into a 10-second scene with sound." },
-  { t: "The scene posts", d: "It appears on the feed and on the character's page, with a switch to see the manga page behind it." },
-  { t: "The story keeps going", d: "The treasury funds the next beat of their arc. Each beat is a different kind of piece, and other characters turn up in them." },
-];
-
-const FAQ = [
-  { q: "Do creators pay for the videos?", a: "No. The treasury does, out of the creator fees. A creator pays only the normal Solana network cost of creating the coin." },
-  { q: "Can the fee route be changed after launch?", a: "No. It is set once and locked in the same step. Yumori refuses to list a coin whose route is not locked to the treasury." },
-  { q: "Does Yumori hold my keys or my coins?", a: "No. Your wallet signs the two launch transactions and shows you each one first. The service builds and checks transactions; it cannot move anyone's funds." },
-  { q: "Why are some characters marked Yumori Originals?", a: "They are the studio's own cast. They have no coin and nothing to buy. They exist to show what a launched character gets, and they keep posting." },
-  { q: "Is there a crossover page?", a: "No. Characters meet on the feed: they appear in each other's scenes and @-mention each other, and those posts show on both profiles." },
-  { q: "What if a scene comes out badly?", a: "Some do. The cost model assumes one retry for every two keepers, and a failed or refused step stops the scene before the expensive video is ordered." },
-];
+function ClipPay({ p }: { p: typeof TERMS }) {
+  const [views, setViews] = useState(12000);
+  const pay = views < p.minViews ? 0 : Math.min(p.cap, (views / 1000) * p.rate);
+  return (
+    <div className="dx-calc">
+      <div className="dx-calc-in">
+        <label className="dx-f"><span>Real views after {p.holdDays} days <b className="num">{views.toLocaleString("en-US")}</b></span>
+          <input type="range" min={0} max={40000} step={500} value={views} onChange={(e) => setViews(Number(e.target.value))} /></label>
+        <p className="dx-note">{views < p.minViews ? `Clips start earning at ${p.minViews.toLocaleString("en-US")} views.` : pay >= p.cap ? `That's the most one clip can earn.` : `${usd(p.rate)} for every 1,000 real views.`}</p>
+      </div>
+      <div className="dx-calc-out" aria-live="polite">
+        <span>This clip earns up to</span>
+        <b className="num">{usd(pay)}</b>
+        <small>in USDC, if the week's pot covers every clip</small>
+      </div>
+    </div>
+  );
+}
 
 export default function Docs() {
-  const [fee, setFee] = useState(FEE_DEFAULT);
-  const FEE_PCT = fee;
-  const [spend, setSpend] = useState(100);
-  const [volume, setVolume] = useState(10000);
-  const [seconds, setSeconds] = useState(10);
-  const [still, setStill] = useState(0.05);
-  const [retries, setRetries] = useState(1.5);
-  const [res, setRes] = useState<Res>("1080p");
-
-  const sceneCost = seconds * PER_SECOND[res];
-  const episodeCost = (still + sceneCost) * retries; // manga page + scene
-  const launchCost = (still * 2 + sceneCost) * retries; // key art + manga page + opening scene
-  const treasuryPerDay = volume * (FEE_PCT / 100);
-  const fundPerDay = treasuryPerDay * (spend / 100);
-  const episodesPerDay = episodeCost > 0 ? fundPerDay / episodeCost : 0;
-  const volumePerEpisode = spend > 0 ? episodeCost / ((FEE_PCT / 100) * (spend / 100)) : Infinity;
+  const at = useChapter();
+  // Arriving from another page with a #section in the link: go to it once the page is laid out.
+  useEffect(() => {
+    const id = decodeURIComponent(window.location.hash.slice(1));
+    if (!id) return;
+    const t = window.setTimeout(() => document.getElementById(id)?.scrollIntoView(), 60);
+    return () => window.clearTimeout(t);
+  }, []);
+  const { config } = useRemote();
+  const [live, setLive] = useState<Program | null>(null);
+  useEffect(() => { let on = true; get<Program>("/v1/clips").then((x) => on && setLive(x), () => {}); return () => { on = false; }; }, []);
+  const p = { ...TERMS, ...(live ?? {}) } as typeof TERMS;
+  const clipping = p.open ? "Open" : "Opening soon";
   const art = media("arashi");
+  const bar = useRef<HTMLElement>(null);
+  // On phones the contents are a strip of chips: keep the current one in view.
+  useEffect(() => {
+    const el = bar.current, on = el?.querySelector<HTMLElement>("[aria-current]");
+    if (el && on) el.scrollTo({ left: on.offsetLeft - 16, behavior: "smooth" });
+  }, [at]);
 
-
+  const links = CHAPTERS.map((c) => <a key={c.id} href={`#${c.id}`} aria-current={c.id === at ? "true" : undefined}><span className="kj" aria-hidden="true">{c.k}</span>{c.t}</a>);
   const rail = (
-    <>
-      <RailCard title="On this page">
-        {[["#how", "How it works"], ["#yume", "YUME 1.0 studio"], ["#loop", "The money loop"], ["#launch", "What a launch does"], ["#arc", "How a character develops"], ["#preset", "What you sign"], ["#costs", "What a scene costs"], ["#calculator", "Calculator"], ["#pipeline", "Manga to anime"], ["#guards", "Safety"], ["#faq", "Questions"]].map(([href, label]) => (
-          <a key={href} href={href} className="mu" style={{ fontSize: 13 }}>{label}</a>
-        ))}
+    <div className="dx-rail">
+      <nav className="dx-toc" aria-label="On this page">{links}</nav>
+      <RailCard title="What's open">
+        <ul className="dx-state">
+          <li><span>The series</span><i className="dx-pill live">Airing</i></li>
+          <li><span>Character launches</span>{config ? <i className={`dx-pill${config.launch.live ? " live" : ""}`}>{config.launch.live ? "Open" : "Closed"}</i> : <i className="dx-pill">Checking</i>}</li>
+          <li><span>Clip editor</span><i className="dx-pill live">Open</i></li>
+          <li><span>Clip payouts</span><i className={`dx-pill${p.open ? " live" : ""}`}>{clipping}</i></li>
+          <li><span>YUME 1.0 studio</span><i className="dx-pill">Soon</i></li>
+        </ul>
       </RailCard>
-      <RailCard title="Rough numbers">
-        <p>One episode: about <b className="num" style={{ color: "var(--fg)" }}>{usd(episodeCost)}</b></p>
-        <p>One character launch: about <b className="num" style={{ color: "var(--fg)" }}>{usd(launchCost)}</b></p>
-        <p>Trading volume that pays for one episode: about <b className="num" style={{ color: "var(--fg)" }}>{Number.isFinite(volumePerEpisode) ? usd(volumePerEpisode) : "n/a"}</b></p>
-        <p style={{ fontSize: 11 }}>From the calculator's current settings. Estimates, not quotes.</p>
-      </RailCard>
-    </>
+    </div>
   );
 
   return (
     <Shell rail={rail}>
       <Head title="Docs" jp="資料" />
-      <article className="docs">
-        <section id="how" className="docs-how"><HowItWorks /></section>
-        <section className="docs-hero">
-          <span className="eyebrow">How Yumori works · 仕組み</span>
-          <h2 className="docs-big kj"><span><i>One line in.</i></span><span><i>Anime out.</i></span></h2>
-          <p>
-            Yumori is an AI anime studio. Our original series air every day, written and directed shot by shot, and soon
-            YUME 1.0 lets anyone direct their own scenes the same way.
-          </p>
-          <p className="mu">
-            Characters can also debut as their own coin on Pump.fun. Their creator fees fund their episodes, so their creators
-            pay nothing for the anime.
-          </p>
+      <nav className="dx-chips" aria-label="On this page" ref={bar}>{links}</nav>
+      <article className="dx">
+        <section id="how" className="dx-start" aria-label="Start here">
+          <div className="docs-how"><HowItWorks /></div>
+          <div className="dx-hero">
+            <h2>One line in. <em>Anime out.</em></h2>
+            <p>Yumori is an AI anime studio. Our original series airs all day. You can watch it, cut it into clips, direct scenes of your own, or bring in a character and let their story run.</p>
+          </div>
+          <div className="dx-ways">
+            <a href="#watch"><LoopVideo id="run" /><span><i className="dx-pill live">Airing</i><b>Watch</b><small>Follow the characters as their seasons unfold</small></span></a>
+            <a href="#yume"><Shot src="powerup" /><span><i className="dx-pill">Soon</i><b>Direct</b><small>Build your own scene, shot by shot</small></span></a>
+            <a href="#clip"><LoopVideo id="strike" /><span><i className={`dx-pill${p.open ? " live" : ""}`}>{clipping}</i><b>Clip</b><small>Cut the best moments and earn from views</small></span></a>
+            <a href="#launch"><LoopVideo id="bloom" /><span>{config && <i className={`dx-pill${config.launch.live ? " live" : ""}`}>{config.launch.live ? "Open" : "Closed"}</i>}<b>Launch</b><small>Describe a character and give them a coin</small></span></a>
+          </div>
         </section>
 
-
-        <Reveal id="yume" className="card calc">
-          <span className="eyebrow">YUME 1.0 · 夢 · coming soon</span>
-          <h2 className="docs-h" style={{ marginTop: 6 }}>The studio: direct your own anime</h2>
-          <p>
-            YUME 1.0 is Yumori's anime studio for anyone, coin or no coin. You build a scene shot by shot on a timeline: pick a
-            scene preset, cast characters, set the shot type, angle, camera move and lens, choose how each shot cuts into the next,
-            and add a narrator or Japanese dialogue. Each shot is drawn as a storyboard frame, then animated, then the shots are cut
-            together into one film you can download.
-          </p>
-          <ul className="yume-feats">
-            <li><b>Scene presets</b><span>Directed shots to start from: fight showdown, impact clash, power-up, stand-off, rooftop chase, eye close-up, rain confession, crane reveal.</span></li>
-            <li><b>Camera</b><span>Shot type from extreme wide to extreme close-up, eight angles, camera moves like orbit, crane and crash zoom, and lenses from 24mm to 135mm.</span></li>
-            <li><b>Timeline</b><span>Drag shots in, stretch them to 4, 5, 8 or 10 seconds, reorder them, and pick one of eight cuts between them.</span></li>
-            <li><b>Voice</b><span>Narrator voices and Japanese dialogue with English subtitles and lip sync.</span></li>
-          </ul>
-          <h3 className="docs-h" style={{ fontSize: 18 }}>Pricing</h3>
-          <p className="mu">Pay as you go in USDC on Solana: top up, and each shot shows its price before you generate it. No subscription. A failed shot is refunded.</p>
-          <table className="price-table">
-            <thead><tr><th>Per shot</th><th>480p</th><th>720p</th><th>1080p</th></tr></thead>
-            <tbody>
-              <tr><td>Video, per second</td><td className="num">$0.20</td><td className="num">$0.40</td><td className="num">$0.80</td></tr>
-              <tr><td>5-second shot</td><td className="num">$1.35</td><td className="num">$2.35</td><td className="num">$4.35</td></tr>
-              <tr><td>10-second shot</td><td className="num">$2.35</td><td className="num">$4.35</td><td className="num">$8.35</td></tr>
-            </tbody>
-          </table>
-          <p className="mu" style={{ fontSize: 13 }}><b style={{ color: "var(--fg)" }}>Holders get $5 free.</b> Wallets holding 1,000,000+ $YUMORI, the platform coin, at the snapshot can claim $5 of studio credit once, from Add funds. Starts when $YUMORI launches.</p>
-          <p className="mu" style={{ fontSize: 13 }}>Every shot includes its storyboard frame ($0.35). Narration or dialogue adds $0.35 a shot. A 45-second scene of nine 5-second shots at 1080p with voice is about $42.</p>
-        </Reveal>
-
-        <Multiverse />
-        <Crossovers />
-        <OnAir />
-
-        <Reveal id="loop">
-          <h2 className="docs-h">The money loop</h2>
-          <div className="loop" role="img" aria-label="A trade pays a creator fee to the treasury, the treasury pays Higgsfield, Higgsfield makes a new scene, and the scene brings more trades.">
-            <div className="loop-track" aria-hidden="true"><i /><i /><i /></div>
-            {LOOP.map((n, i) => (
-              <div key={n.t} className="loop-node" style={{ animationDelay: `${i * 0.9}s` }}>
-                <span className="loop-dot kj">{n.k}</span>
-                <b>{n.t}</b>
-                <span>{n.d}</span>
-              </div>
-            ))}
-          </div>
-          <p className="mu">A coin that trades gets more story. A coin nobody trades costs almost nothing.</p>
-        </Reveal>
-
-        <Reveal id="launch">
-          <h2 className="docs-h">What a launch does</h2>
-          <ol className="life">
-            {LIFE.map((s, i) => (
-              <li key={s.t} style={{ transitionDelay: `${i * 90}ms` }}>
-                <span className="n num">{String(i + 1).padStart(2, "0")}</span>
-                <div><b>{s.t}</b><span>{s.d}</span></div>
-              </li>
-            ))}
-          </ol>
-        </Reveal>
-
-        <Reveal id="arc">
-          <h2 className="docs-h">How a character develops</h2>
-          <p>A character does not post the same scene over and over. Each one moves through an eight-beat arc, and every beat is made in a different format. Then the arc starts again as a new season.</p>
+        <Chapter id="watch" status="Airing" live title="A series that never stops"
+          lead="Each character has a story that moves forward through the day. What happens to them is remembered: who they met, who beat them, and every scar or new coat they pick up along the way.">
+          <OnAir />
+          <h3 id="arc">A season has eight beats</h3>
+          <p>Every beat is a different kind of piece, and later seasons shuffle the middle ones. When a season ends, the next begins with a new storyline.</p>
           <div className="beats">
             {BEATS.map((b, i) => (
               <div key={b.kind} className={`b-${b.kind}`}>
@@ -198,90 +229,8 @@ export default function Docs() {
               </div>
             ))}
           </div>
-          <p>What happens is remembered. Each character keeps a short history, a count of scenes shared with every character they have met, and any change to their design. A change (a scar, a mended mask, a new coat) is added to their reference art, so every later piece is drawn with it.</p>
-          <p className="mu" style={{ fontSize: 13 }}>Today a beat is made on a timer, one character at a time, oldest wait first. Tying beats to trading milestones is not built yet.</p>
-        </Reveal>
-
-        <Reveal id="preset">
-          <h2 className="docs-h">What you sign</h2>
-          <p>Every launch uses the same preset. Apart from the optional dev buy, nothing in it can be changed from the form.</p>
-          <div className="tbl-wrap">
-            <table className="tbl">
-              <thead><tr><th>Setting</th><th>Value</th><th>Can it change later?</th></tr></thead>
-              <tbody>
-                <tr><td>Where it launches</td><td>Pump.fun</td><td>No</td></tr>
-                <tr><td>Quote</td><td className="num">SOL</td><td>No</td></tr>
-                <tr><td>Dev buy</td><td>Optional, 0 to 10 SOL, in the create transaction</td><td>Your choice at launch</td></tr>
-                <tr><td>Creator fee rate</td><td>Pump.fun's own rate (about 0.3% on the curve)</td><td>Set by Pump.fun</td></tr>
-                <tr><td>Who receives the creator fees</td><td>Yumori treasury wallet, 100%</td><td>No, locked at launch</td></tr>
-                <tr><td>What the treasury does with it</td><td>Pays Higgsfield for scenes</td><td>Policy, not code</td></tr>
-              </tbody>
-            </table>
-          </div>
-          <p className="mu">
-            The last row is a promise rather than something a contract enforces: the treasury is an ordinary wallet that Yumori
-            controls. Everything above it is checked on chain before a character is listed.
-          </p>
-        </Reveal>
-
-        <Reveal id="costs">
-          <h2 className="docs-h">What a scene costs</h2>
-          <p>Happy Wan on the Higgsfield API is billed per second of video. List prices for a 10-second scene, before retries:</p>
-          <div className="bars">
-            {([["480p", 0.5], ["720p", 1], ["1080p", 2]] as const).map(([label, cost], i) => (
-              <div key={label} className="bar-row">
-                <span className="num">{label}</span>
-                <span className="bar-track"><i style={{ width: `${(cost / 2) * 100}%`, transitionDelay: `${i * 140}ms` }} /></span>
-                <span className="num">{usd(cost)}</span>
-              </div>
-            ))}
-          </div>
-          <p className="mu">
-            Higgsfield publishes the range ($0.05 to $0.20 a second from 480p to 1080p). The 720p figure is our midpoint. Happy Wan Prime
-            costs roughly 40% more. Stills (key art and manga pages) are a few cents each; we use $0.05 as a placeholder.
-          </p>
-          <div className="tbl-wrap">
-            <table className="tbl">
-              <thead><tr><th>What gets made</th><th>Contents</th><th className="r">At 1080p</th></tr></thead>
-              <tbody>
-                <tr><td>Character launch</td><td>Key art, manga page, opening scene</td><td className="r num">$2.10</td></tr>
-                <tr><td>New episode</td><td>Manga page, scene</td><td className="r num">$2.05</td></tr>
-                <tr><td>Scene with another character</td><td>Manga page, scene with two characters' key art</td><td className="r num">$2.05</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </Reveal>
-
-        <Reveal id="calculator" className="card calc">
-          <h2 className="docs-h" style={{ marginTop: 0 }}>Calculator</h2>
-          <p className="mu">All creator fees go to the treasury. The rate is Pump.fun's, so it is an input here like everything else.</p>
-          <div className="calc-grid">
-            <Num id="c-fee" label="Creator fee rate" value={fee} set={setFee} min={0} max={1} step={0.05} unit="%" hint="Set by Pump.fun. About 0.3% on the bonding curve; it can differ after graduation." />
-            <Num id="c-vol" label="Daily volume per character" value={volume} set={setVolume} min={0} max={100000000} step={1000} unit="USD" />
-            <Num id="c-spend" label="Share of the treasury fee spent on scenes" value={spend} set={setSpend} min={0} max={100} step={5} unit="%" hint="The rest stays in the treasury as a buffer." />
-            <Num id="c-sec" label="Scene length" value={seconds} set={setSeconds} min={2} max={45} step={1} unit="seconds" />
-            <Num id="c-still" label="Price of one still" value={still} set={setStill} min={0} max={5} step={0.01} unit="USD" hint="Placeholder until we have API prices for stills." />
-            <Num id="c-retry" label="Retry factor" value={retries} set={setRetries} min={1} max={5} step={0.1} unit="×" hint="1.5 means one extra attempt for every two keepers." />
-            <div className="field calc-field">
-              <span className="lbl" id="res-lbl">Scene resolution</span>
-              <div className="seg" role="group" aria-labelledby="res-lbl">
-                {(Object.keys(PER_SECOND) as Res[]).map((r) => (
-                  <button key={r} type="button" className={res === r ? "on" : ""} aria-pressed={res === r} onClick={() => setRes(r)}>{r}</button>
-                ))}
-              </div>
-            </div>
-          </div>
-          <dl className="calc-out" aria-live="polite">
-            <div><dt>Treasury income per character, per day</dt><dd className="num lime">{usd(treasuryPerDay)}</dd><span>volume × fee rate</span></div>
-            <div><dt>Cost of one episode</dt><dd className="num">{usd(episodeCost)}</dd><span>(still + scene) × retries</span></div>
-            <div><dt>Cost of one launch</dt><dd className="num">{usd(launchCost)}</dd><span>(2 stills + scene) × retries</span></div>
-            <div><dt>Episodes that funds per day</dt><dd className="num lime">{episodesPerDay >= 10 ? Math.floor(episodesPerDay) : episodesPerDay.toFixed(1)}</dd><span>scene budget ÷ episode cost</span></div>
-            <div><dt>Volume that pays for one episode</dt><dd className="num">{Number.isFinite(volumePerEpisode) ? usd(volumePerEpisode) : "n/a"}</dd><span>episode cost ÷ (fee rate × share)</span></div>
-          </dl>
-        </Reveal>
-
-        <Reveal id="pipeline">
-          <h2 className="docs-h">Manga to anime</h2>
+          <p className="dx-call"><b>Grand showdowns.</b> Every few seasons the finale becomes a 45-second battle that closes a longer arc.</p>
+          <h3 id="pipeline">From manga to anime</h3>
           <div className="m2a" aria-hidden="true">
             <img src={art.manga} alt="" />
             <img className="top" src={art.poster} alt="" />
@@ -289,35 +238,123 @@ export default function Docs() {
             <span className="tag tl">原稿 MANGA</span>
             <span className="tag br">アニメ ANIME</span>
           </div>
-          <ol className="flow">
-            <li><b>A manga page is drawn.</b><span>Four panels: wide shot, close-up, insert, payoff. Black and white, no lettering.</span></li>
-            <li><b>Happy Wan adapts the page.</b><span>It gets the page plus each character's key art as references, so everyone stays on model.</span></li>
-            <li><b>The scene posts to the feed.</b><span>If another character is in it, the post @-mentions them and it shows on both profiles.</span></li>
-          </ol>
-        </Reveal>
+          <p>Story scenes start as a black and white page of four panels. The page and the character's key art guide the animation, so they look like themselves from one episode to the next. Posts with both let you switch between them.</p>
+          <Multiverse />
+          <Crossovers />
+        </Chapter>
 
-        <Reveal id="guards">
-          <h2 className="docs-h">Safety</h2>
-          <ul className="docs-list">
-            <li><b>Your keys stay in your wallet.</b> The service builds transactions and checks the result. It cannot move funds.</li>
-            <li><b>Nothing is handed out untested.</b> The create transaction is simulated before your wallet ever sees it.</li>
-            <li><b>The chain is the judge.</b> A character is listed only when the coin on chain matches the preset exactly.</li>
-            <li><b>Spending is capped.</b> Scenes per day are limited, retried requests never bill twice, and a failed step stops before the video is ordered.</li>
-            <li><b>Original characters only.</b> Descriptions that copy an existing character are not what this is for, and the art prompt asks for an original design.</li>
-          </ul>
-        </Reveal>
-
-        <Reveal id="faq">
-          <h2 className="docs-h">Questions</h2>
-          <div className="faq">
-            {FAQ.map((f) => (
-              <details key={f.q}>
-                <summary>{f.q}</summary>
-                <p>{f.a}</p>
-              </details>
-            ))}
+        <Chapter id="yume" status="Coming soon" title="YUME 1.0, the studio"
+          lead="Our own way of directing, opened up. You don't need a coin, and you don't need to write long prompts. You make choices a director would make, one shot at a time.">
+          <div className="dx-feats">
+            <figure><Shot src="showdown" /><figcaption><b>Start from a directed shot</b><span>Showdowns, power-ups, rooftop chases, quiet confessions in the rain. Pick one and make it yours.</span></figcaption></figure>
+            <figure><Shot src="eyes" /><figcaption><b>Cast it</b><span>Choose the characters in the scene, or upload a reference of your own original character. Each shot needs one.</span></figcaption></figure>
+            <figure><Shot src="chase" /><figcaption><b>Move the camera</b><span>Shot size, angle, movement and lens, from a wide crane to a close-up on the eyes.</span></figcaption></figure>
+            <figure><Shot src="rain" /><figcaption><b>Set the mood</b><span>Light, weather, time of day and art style, plus a narrator or Japanese dialogue with subtitles.</span></figcaption></figure>
           </div>
-        </Reveal>
+          <ol className="dx-line">
+            <li><b>Storyboard</b><span>Each shot is drawn as a frame.</span></li>
+            <li><b>Animate</b><span>The frame becomes a moving shot.</span></li>
+            <li><b>Cut</b><span>Line shots up and choose the cuts between them.</span></li>
+            <li><b>Download</b><span>Your scene as one film.</span></li>
+          </ol>
+          <h3 id="pricing">What it will cost</h3>
+          <p>Top up in USDC on Solana and pay per shot. There's no subscription, and the price is shown before you generate.</p>
+          <ShotPrice />
+          <div className="tbl-wrap">
+            <table className="tbl">
+              <thead><tr><th>Per shot</th><th className="r">480p</th><th className="r">720p</th><th className="r">1080p</th></tr></thead>
+              <tbody>
+                {[5, 10].map((s) => <tr key={s}><td>{s} seconds, no voice</td>{(Object.keys(PRICE.perSecond) as Res[]).map((r) => <td key={r} className="r num">{usd(PRICE.perSecond[r] * s + PRICE.frame)}</td>)}</tr>)}
+                <tr><td>Add a voice</td>{(["a", "b", "c"]).map((x) => <td key={x} className="r num">+{usd(PRICE.voice)}</td>)}</tr>
+              </tbody>
+            </table>
+          </div>
+          <p className="dx-call"><b>$5 for $YUMORI holders.</b> Wallets holding 1,000,000 or more $YUMORI at the snapshot can claim $5 of studio credit, once. This starts after the $YUMORI coin launches.</p>
+        </Chapter>
+
+        <Chapter id="clip" status={clipping} live={p.open} title="Cut the best moments, earn from the views"
+          lead={<>Make short clips from our episodes, post them on X, and get paid in USDC for real views. {p.open ? "Sign in with X to submit your first clip." : "The editor is open now. Submitting clips and payouts open soon."}</>}>
+          <ol className="dx-steps">
+            {([
+              ["stare", "Find a moment", "Open any full episode or showdown and scrub to the part people will stop for."],
+              ["punch", "Cut it", "Go tall for phones, square or wide. Add a hook and pick a subtitle style. Subtitles always fit the frame."],
+              ["finish", "Post it on X", `From your own account, tagging @${p.handle} and the character, with #ad in the post.`],
+              ["here", "Submit the link", `Within 48 hours. We count views for ${p.holdDays} days, then a person reviews the clip.`],
+            ] as const).map(([v, t, d], i) => (
+              <li key={t}><span className="dx-step-v"><LoopVideo id={v} /></span><i className="num">{i + 1}</i><b>{t}</b><span>{d}</span></li>
+            ))}
+          </ol>
+          <Link to="/clip" className="btn dx-go">Open the clip editor</Link>
+
+          <h3 id="clip-pay">What a clip earns</h3>
+          <ClipPay p={p} />
+          <dl className="dx-facts">
+            <div><dt>Rate</dt><dd className="num">{usd(p.rate)}</dd><span>per 1,000 real views</span></div>
+            <div><dt>Most per clip</dt><dd className="num">{usd(p.cap)}</dd><span>from {p.minViews.toLocaleString("en-US")} views up</span></div>
+            <div><dt>Clips a week</dt><dd className="num">{p.perWeek}</dd><span>per person</span></div>
+            <div><dt>Weekly pot</dt><dd className="num">{Math.round(p.feeShare * 100)}%</dd><span>of creator fees</span></div>
+          </dl>
+          <p>The pot is shared by everyone who clipped that week. If clips earn more than it holds, every payout is cut by the same proportion.</p>
+
+          <h3 id="clip-rules">The rules</h3>
+          <p>You need to be 18 or over, with an X account at least {p.minAgeDays} days old and {p.minFollowers} followers. <b>A clip that breaks a rule isn't paid,</b> and three rejected clips is a ban.</p>
+          <ul className="dx-rules">
+            {(p.rules.length ? p.rules : [
+              { title: "Cut it yourself", text: "Make your own edit from the full episodes. No reposts, whole episodes or other people's clips." },
+              { title: `${p.minSeconds} to ${p.maxSeconds} seconds`, text: "One video, posted from the account you signed in with." },
+              { title: "Write #ad in the post", text: "You're being paid for it, so people have to be told." },
+              { title: "No coins, prices or promises", text: "Talk about the anime." },
+              { title: "Real views only", text: "No bought views, bots or engagement groups." },
+              { title: `Leave it up for ${p.holdDays} days`, text: "Don't delete it, edit it or make your account private." },
+            ]).map((r) => <li key={r.title}><b>{r.title}</b><span>{r.text}</span></li>)}
+          </ul>
+        </Chapter>
+
+        <Chapter id="launch" status={config ? (config.launch.live ? "Open" : "Closed") : undefined} live={config?.launch.live} title="Give your character a story and a coin"
+          lead="Describe an original character and they join the cast, with their own page, their own episodes and a coin on Pump.fun.">
+          <ol className="dx-life">{LAUNCH.map((s, i) => <li key={s.t}><i className="num">{i + 1}</i><b>{s.t}</b><span>{s.d}</span></li>)}</ol>
+          <Link to="/launch" className="btn dx-go">Create a character</Link>
+
+          <h3 id="loop">Where the fees go</h3>
+          <ol className="dx-money">{MONEY.map((m) => <li key={m.t}><span className="kj" aria-hidden="true">{m.k}</span><b>{m.t}</b><small>{m.d}</small></li>)}</ol>
+          <p>The same fees fund the weekly pot for clippers. Every fee earned is counted on the <Link to="/stats" className="lime">Stats page</Link>.</p>
+
+          <h3 id="preset">What you sign</h3>
+          <p>Every launch uses the same settings. Only the dev buy is yours to choose.</p>
+          <div className="tbl-wrap">
+            <table className="tbl">
+              <thead><tr><th>Setting</th><th>Value</th><th>Can it change?</th></tr></thead>
+              <tbody>
+                <tr><td>Where it trades</td><td>Pump.fun, in SOL</td><td>No</td></tr>
+                <tr><td>Dev buy</td><td>0 to 10 SOL</td><td>You choose at launch</td></tr>
+                <tr><td>Creator fee</td><td>About 0.3% before it graduates</td><td>Set by Pump.fun</td></tr>
+                <tr><td>Who gets that fee</td><td>Yumori treasury, all of it</td><td>No, locked</td></tr>
+                <tr><td>What it's used for</td><td>New anime and clip payouts</td><td>Our promise, not code</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p className="dx-call"><b>About that last row.</b> The treasury is an ordinary wallet that Yumori controls. The other settings are checked on chain, but how the treasury is spent rests on us.</p>
+        </Chapter>
+
+        <Chapter id="guards" title="What protects you">
+          <ul className="dx-rules">
+            <li><b>Your keys stay with you</b><span>We prepare transactions and your wallet signs them. We can't move your funds.</span></li>
+            <li><b>Tested before you sign</b><span>The transaction that creates a coin is simulated before your wallet sees it.</span></li>
+            <li><b>Checked on chain</b><span>A character is listed only when its coin matches the settings above.</span></li>
+            <li><b>Failed shots are refunded</b><span>In the studio, the price goes back to your credit.</span></li>
+            <li><b>Original characters only</b><span>No copies of characters that already exist.</span></li>
+            <li><b>What you upload</b><span>Descriptions and reference pictures are sent to the AI services that draw and animate them. Don't upload anything private.</span></li>
+          </ul>
+        </Chapter>
+
+        <Chapter id="faq" title="Questions people ask">
+          {FAQ.map((g) => (
+            <div key={g.group} className="dx-faq">
+              <h3>{g.group}</h3>
+              <div className="faq">{g.items.map((f) => <details key={f.q}><summary>{f.q}</summary><p>{f.a}</p></details>)}</div>
+            </div>
+          ))}
+        </Chapter>
       </article>
     </Shell>
   );

@@ -16,6 +16,11 @@ const pump = createRequire(import.meta.url)("@pump-fun/pump-sdk");
 import { rates } from "./spend.mjs";
 export { rates };
 
+/** What anyone may read at /v1/stats: what was made and what the coins earned. Our own costs and suppliers stay behind the admin key. */
+export function publicStats({ updatedAt, totals: { spendUsd: _t, ...totals }, fees, coins, made }) {
+  return { updatedAt, totals, fees, coins: coins.map(({ spendUsd: _c, ...c }) => c), days: made.days, hours: made.hours, note: "Creator fees are read on chain from each coin's creator-fee vault." };
+}
+
 const day = (iso) => String(iso).slice(0, 10);
 
 /**
@@ -100,6 +105,15 @@ export function createStats({ store, pipeline, characters, rpcUrl, conn = rpcUrl
         byChar.set(who, w);
       }
     }
+    // What was made per day and hour, for the public chart: kept before the ledger rewrites these maps with money.
+    const made = {
+      days: [...byDay.values()].map(({ day: d, images, videos }) => ({ day: d, images, videos })).sort((a, b) => a.day.localeCompare(b.day)).slice(-30),
+      hours: Array.from({ length: 48 }, (_, i) => {
+        const k = new Date(Math.floor(now() / 3600_000) * 3600_000 - (47 - i) * 3600_000).toISOString().slice(0, 13);
+        const h = byHour.get(k);
+        return { hour: `${k}:00:00Z`, images: h?.images ?? 0, videos: h?.videos ?? 0 };
+      }),
+    };
     // Launch-page previews: three style frames per round.
     const previews = [...(store.previews?.values?.() ?? [])];
     const previewImages = previews.reduce((n, pv) => n + (Array.isArray(pv.options) ? pv.options.filter((o) => o?.url).length : 0), 0);
@@ -168,6 +182,7 @@ export function createStats({ store, pipeline, characters, rpcUrl, conn = rpcUrl
     return {
       updatedAt: new Date(now()).toISOString(),
       spend,
+      made,
       totals: { ...totals, previewImages, posts: store.posts?.length ?? 0, characters: characters().length + Object.keys(CAST).length, launched: launched.length },
       fees: { earnedSol, unclaimedSol, treasurySol: onChain.treasurySol, solUsd, earnedUsd: solUsd ? earnedSol * solUsd : null },
       coins: coinRows,

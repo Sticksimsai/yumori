@@ -1,5 +1,5 @@
 // Yumori Studio editor: a timeline editor for anime scenes, laid out like a video editor.
-// Left: an icon rail that expands (Higgsfield-style) and opens a drawer of presets, looks, cast, media and audio.
+// Left: an icon rail that expands and opens a drawer of presets, looks, cast, media and audio.
 // Centre: the monitor and the clip inspector. Bottom: the timeline, with a track for shots, references,
 // dialogue and narration. Every clip is one shot; generating a clip orders that shot, and the finished
 // clips are joined with their transitions into one film.

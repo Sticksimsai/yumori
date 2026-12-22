@@ -122,7 +122,7 @@ export const SET_CREDITS: Record<string, { model: string; author: string; url: s
 };
 
 /**
- * Scene presets: a ready-made shot like Higgsfield's preset gallery. Picking one writes its prompt (with the
+ * Scene presets: a ready-made, fully directed shot. Picking one writes its prompt (with the
  * chosen cast's names put in for {A} and {B}) and sets the camera, motion and atmosphere it needs. Every
  * setting stays editable afterwards. The example image for each lives at /studio/scenes/<id>.jpg.
  */

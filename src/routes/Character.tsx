@@ -58,8 +58,8 @@ export default function Character() {
           <Link to="/launch" className="btn">Create your own</Link>
         </RailCard>
       )}
-      <RailCard title="Scene engine">
-        <p>Happy Wan on Higgsfield. Every piece is drawn from this character's key art, plus anything their story has changed, so {c.name} stays on model in any world.</p>
+      <RailCard title="Always on model">
+        <p>Every piece is drawn from this character's key art, plus anything their story has changed, so {c.name} stays on model in any world.</p>
       </RailCard>
     </>
   );

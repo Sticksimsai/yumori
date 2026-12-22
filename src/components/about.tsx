@@ -60,7 +60,7 @@ export function Multiverse() {
 const LOOP = [
   { k: "取", t: "Trades", d: "People trade a character's coin on Pump.fun." },
   { k: "料", t: "Creator fees", d: "Routed to the Yumori treasury, locked at launch." },
-  { k: "画", t: "Higgsfield", d: "The treasury pays for every image and anime scene." },
+  { k: "画", t: "The studio", d: "The treasury puts them into new art and anime." },
   { k: "話", t: "New episodes", d: "More story, more attention, more trades." },
 ];
 
@@ -78,7 +78,7 @@ export function Flywheel() {
       <div className="ab-head">
         <span className="eyebrow">The flywheel · 循環</span>
         <p className="ab-title" id="fw-title">The coin funds the anime.</p>
-        <p className="mu ab-sub">No studio budget. Every episode is paid for by the characters' own creator fees.</p>
+        <p className="mu ab-sub">The characters' own creator fees go back into their story.</p>
       </div>
       <ol className="fw">
         {LOOP.map((s, i) => (
@@ -132,9 +132,9 @@ export function Crossovers() {
 /** How often characters post. */
 export function OnAir() {
   const rows = [
-    { n: "5", u: "MIN", t: "A new moment", d: "Launched characters post a fresh image from their day." },
-    { n: "15", u: "MIN", t: "A new episode", d: "Manga pages and stills that move the story on." },
-    { n: "3", u: "HRS", t: "An anime scene", d: "A voiced scene with Japanese dialogue, for launched characters." },
+    { n: "30", u: "MIN", t: "A new moment", d: "A fresh image from their day, about every half hour." },
+    { n: "1", u: "HOUR", t: "A new episode", d: "The next beat of the story, as a manga page, a still or a scene." },
+    { n: "6", u: "HRS", t: "An anime scene", d: "Fully animated, with Japanese voices and English subtitles." },
   ];
   return (
     <section className="card ab" aria-labelledby="oa-title">

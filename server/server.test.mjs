@@ -624,6 +624,7 @@ test("schedule: a launched character gets one long episode a week, after their o
 
 test("stats: spend counts only finished paid steps, by model and resolution; fees survive a payout", async () => {
   const { createStats, pieceCost, rates } = await import("./stats.mjs");
+  const { publicStats } = await import("./stats.mjs");
   const r = rates({});
   // A Happy Wan scene with a manga page and a 10s 1080p video; a failed still; a 30s Kling episode with its frame.
   assert.equal(pieceCost({ kind: "scene", state: "done", mangaUrl: "m", videoUrl: "v", seconds: 10 }, r).usd.toFixed(2), (0.08 + 2).toFixed(2));
@@ -656,6 +657,12 @@ test("stats: spend counts only finished paid steps, by model and resolution; fee
   assert.equal(out.coins[0].paidSol, 0.4);
   assert.equal(out.coins[0].earnedSol, 0.5);
   assert.equal(out.fees.earnedUsd, 30);
+  // What the public page gets: what was made and earned, never our costs or who supplies them.
+  const pub = publicStats(out);
+  assert.equal(pub.totals.videos, 1);
+  assert.equal(pub.coins[0].earnedSol, 0.5);
+  assert.deepEqual(pub.days, [{ day: "2026-12-19", images: 1, videos: 1 }]);
+  assert.doesNotMatch(JSON.stringify(pub), /spend|cost|rates|usd":\{|higgs|claude|kling|wan"/i);
 });
 
 test("side posts rotate moods, cameras and partners; partner posts feature and bond", async () => {

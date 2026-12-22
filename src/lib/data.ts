@@ -1,6 +1,6 @@
 // Sample data. Every figure here is invented for layout and must stay labelled
 // "Yumori Originals" in the UI. The UI reads only through `api` below, so a real backend
-// (Pump.fun launches, Happy Wan scene jobs, on-chain prices) can replace it later
+// (Pump.fun launches, scene jobs, on-chain prices) can replace it later
 // without touching the screens.
 
 export type Episode = {
@@ -27,7 +27,7 @@ export const BEATS: { kind: BeatKind; en: string; jp: string; made: string; line
   { kind: "showdown", en: "Showdown", jp: "決戦", made: "One long take", line: "The season finale, beside their closest ally." },
 ];
 /** The weekly long episode sits outside the eight-beat arc. */
-export const EPISODE_BEAT = { kind: "episode" as BeatKind, en: "Full episode", jp: "本編", made: "Kling 4.5 long episode", line: "One whole day, first light to night, with Japanese dialogue." };
+export const EPISODE_BEAT = { kind: "episode" as BeatKind, en: "Full episode", jp: "本編", made: "Long episode", line: "One whole day, first light to night, with Japanese dialogue." };
 export const beatOf = (kind?: string) => (kind === "episode" ? EPISODE_BEAT : BEATS.find((b) => b.kind === kind));
 
 export type Arc = {

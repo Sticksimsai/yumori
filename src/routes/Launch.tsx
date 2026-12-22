@@ -27,7 +27,7 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const errText = (e: unknown) => (e instanceof ApiError ? (e.detail ?? e.code) : e instanceof Error ? e.message : "Something went wrong.");
 const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/* ---------- Drawing progress: three images take Higgsfield roughly half a minute ---------- */
+/* ---------- Drawing progress: three images take roughly half a minute ---------- */
 const EXPECT = 35; // seconds, typical; the bar eases toward 95% and finishes when the images land
 const STAGES = [
   { at: 0, jp: "構想", en: "Reading your description" },
@@ -276,7 +276,7 @@ export default function Launch() {
 
           <div className="studio-model">
             <span className="studio-model-mark kj" aria-hidden="true">夢</span>
-            <div><span>Model</span><b>Happy Wan · anime</b></div>
+            <div><span>Drawn by</span><b>Yumori Studio · anime</b></div>
           </div>
 
           <section className="studio-box">

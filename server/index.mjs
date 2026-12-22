@@ -18,7 +18,7 @@ import { timingSafeEqual } from "node:crypto";
 import { checkKey, HiggsfieldError } from "./higgsfield.mjs";
 import { createPfp } from "./pfp.mjs";
 import { createCoinStats } from "./coin.mjs";
-import { createStats } from "./stats.mjs";
+import { createStats, publicStats } from "./stats.mjs";
 
 let hfKey = { ok: null, reason: "not_checked" };
 import { CAST, createPipeline } from "./pipeline.mjs";
@@ -237,9 +237,9 @@ createServer(async (req, res) => {
     const dl = (req.method === "GET" || req.method === "HEAD") && path.match(/^\/download\/([A-Za-z0-9_-]{1,80})\.mp4$/);
     if (dl) return (await download(dl[1], url.searchParams.get("clean") === "1", req, res)) || send(res, 404, { error: "not_found" });
     if (req.method === "GET") {
-      if (path === "/health") return send(res, 200, { ok: true, launch: Boolean(launch.config), scenes: pipeline.configured, higgsfieldKey: hfKey.ok === null ? "not_checked" : hfKey.ok ? "accepted" : hfKey.reason, durable: store.durable, finisher: finisher.status(), backup: mirror.status(), clips: { open: clips.open, ...clips.ready }, autoclaim: autoclaim.status() });
+      if (path === "/health") return send(res, 200, { ok: true, launch: Boolean(launch.config), scenes: pipeline.configured, renderKey: hfKey.ok === null ? "not_checked" : hfKey.ok ? "accepted" : hfKey.reason, durable: store.durable, finisher: finisher.status(), backup: mirror.status(), clips: { open: clips.open, ...clips.ready }, autoclaim: autoclaim.status() });
       if (path === "/v1/state") return send(res, 200, state(), { "cache-control": "public, max-age=15" });
-      if (path === "/v1/scenes") return send(res, 200, { scenes: pipeline.list() });
+      if (path === "/v1/scenes") return send(res, 200, { scenes: isAdmin(req) ? pipeline.list() : pipeline.list().map(({ error, ...p }) => ({ ...p, ...(error ? { error: "failed" } : {}) })) });
       if (path === "/v1/clips") return send(res, 200, clips.program(), { "cache-control": "public, max-age=30" });
       if (path === "/v1/clips/me") return send(res, 200, clips.mine(clips.auth(bearer(req))), { "cache-control": "no-store" });
       if (path === "/v1/clips/admin") { clips.auth(bearer(req), true); return send(res, 200, clips.admin(), { "cache-control": "no-store" }); }
@@ -270,10 +270,16 @@ createServer(async (req, res) => {
         const p = await previews.get(draft[1]);
         return p ? send(res, 200, p) : send(res, 404, { error: "not_found" });
       }
-      // Public dashboard numbers: content made, estimated API spend, fees earned by the coins.
+      // Our own costs: admin only.
+      if (path === "/v1/admin/spend") {
+        if (!isAdmin(req)) return send(res, 401, { error: "unauthorized" });
+        const s = await stats.get();
+        return send(res, 200, { spend: s.spend, totalUsd: s.totals.spendUsd, coins: s.coins.map((c) => ({ id: c.id, spendUsd: c.spendUsd })), days: s.days, hours: s.hours, budget: story.budget() }, { "cache-control": "no-store" });
+      }
+      // Public dashboard numbers: content made, fees earned by the coins.
       if (path === "/v1/stats") {
         try {
-          return send(res, 200, { ...(await stats.get()), budget: story.budget() }, { "cache-control": "public, max-age=60" });
+          return send(res, 200, publicStats(await stats.get()), { "cache-control": "public, max-age=60" });
         } catch (e) {
           console.error("stats_failed", e instanceof Error ? e.message : e);
           return send(res, 502, { error: "stats_unavailable" });
@@ -383,7 +389,7 @@ createServer(async (req, res) => {
     if (e instanceof LaunchError) return send(res, e.status, { error: e.code, detail: e.detail });
     if (e instanceof ClipError) return send(res, e.status === 202 ? 409 : e.status, { error: e.code, detail: e.detail, ...e.extra });
     if (e instanceof StudioError) return send(res, e.status, { error: e.code, detail: e.detail });
-    if (e instanceof HiggsfieldError) return send(res, HF_STATUS[e.code] ?? 502, { error: e.code, detail: HF_STATUS[e.code] ? e.message : undefined });
+    if (e instanceof HiggsfieldError) return send(res, HF_STATUS[e.code] ?? 502, { error: e.code, detail: e.code === "not_configured" ? "the studio can't draw right now" : HF_STATUS[e.code] ? e.message : undefined });
     if (e instanceof Error && /beats must be/.test(e.message)) return send(res, 400, { error: "bad_beats", detail: e.message });
     console.error(e);
     return send(res, 500, { error: "internal" });
