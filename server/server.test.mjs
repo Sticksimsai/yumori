@@ -919,3 +919,18 @@ test("auto-claim sends a coin's creator fees to the treasury once they pass the 
   // No payer key: off, and says why.
   assert.equal(createAutoClaim({ store, coins, env: {}, conn, sdk, log: quiet }).status().reason, "no_payer_key");
 });
+
+test("the daily budget stops video past its share and everything at the cap", async () => {
+  const day = new Date().toISOString().slice(0, 10);
+  const store = { characters: new Map([["mika", { ...mika }]]), posts: [], meta: { spend: { days: { [day]: { hfUsd: 8, llmUsd: 0 } } } }, save: async () => {} };
+  const hf = fakeHiggsfield();
+  const pipeline = createPipeline({ env: { ...env, DAILY_SCENE_CAP: "999" }, fetcher: hf.fetcher });
+  const story = createStory({ store, pipeline, env: { DAILY_BUDGET_USD: "10", VIDEO_EVERY_MIN: "0", GRAND_EVERY_SEASONS: "0" }, now: () => new Date() });
+  assert.equal(story.budget().state, "no_video");
+  store.meta.spend.days[day].hfUsd = 11;
+  assert.equal(story.budget().state, "paused");
+  assert.deepEqual(await story.schedule(), []);
+  store.meta.spend.days[day].hfUsd = 2;
+  assert.equal(story.budget().state, "ok");
+  assert.equal(createStory({ store, pipeline, env: {}, now: () => new Date() }).budget().state, "off");
+});

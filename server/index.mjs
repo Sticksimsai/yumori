@@ -199,7 +199,7 @@ createServer(async (req, res) => {
       // Public dashboard numbers: content made, estimated API spend, fees earned by the coins.
       if (path === "/v1/stats") {
         try {
-          return send(res, 200, await stats.get(), { "cache-control": "public, max-age=60" });
+          return send(res, 200, { ...(await stats.get()), budget: story.budget() }, { "cache-control": "public, max-age=60" });
         } catch (e) {
           console.error("stats_failed", e instanceof Error ? e.message : e);
           return send(res, 502, { error: "stats_unavailable" });
