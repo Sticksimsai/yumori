@@ -99,18 +99,38 @@ export function partnersFor(c, others) {
   return first.length ? first : others;
 }
 
+/** Posts kept off the site: Alonsum's opening scene was made twice, and this is the spare take. */
+export const RETIRED_POSTS = ["9e0571be-8f9e-4708-a279-5f5a45d96055"];
+
 /**
- * Set the mastermind up once: his profile, and a first season planned under these rules in place of the one he
- * was given at launch. Returns true when it changed something.
+ * Set the mastermind up: 1) his profile, and a first season planned under these rules in place of the one he
+ * was given at launch; 2) undo the doubled opening scene, which had skipped his next beat, and plan again.
+ * Each step runs once. Returns true when something changed.
  */
 export function applyCanon(store) {
   const c = store.characters.get(MASTERMIND);
-  if (!c || (store.meta.canon ?? 0) >= 1) return false;
-  const { bible, ...profile } = PROFILE;
-  Object.assign(c, profile);
-  const l = store.launches.get(c.launchId);
-  if (l) Object.assign(l.character, profile);
-  if (c.story) { c.story.bible = bible; c.story.plans = {}; }
-  store.meta.canon = 1;
+  const done = store.meta.canon ?? 0;
+  if (!c || done >= 2) return false;
+  const s = c.story;
+  if (done < 1) {
+    const { bible, ...profile } = PROFILE;
+    Object.assign(c, profile);
+    const l = store.launches.get(c.launchId);
+    if (l) Object.assign(l.character, profile);
+    if (s) { s.bible = bible; s.plans = {}; }
+  }
+  if (s) {
+    const origins = (s.past ?? []).filter((e) => e.kind === "origin" && !e.season);
+    if (s.beat === 2 && origins.length === 2) {
+      const lastOnly = (list) => { const i = list.findIndex((e) => e.kind === "origin"); return list.filter((_, k) => k !== i); };
+      s.beat = 1;
+      s.past = lastOnly(s.past);
+      s.log = lastOnly(s.log ?? []);
+    }
+    // Opponents from the plan that was replaced never appear again.
+    s.foes = (s.foes ?? []).filter((f) => f.name !== "Miravel Hush");
+    if (!s.plans?.[0]?.logline) s.plans = {};
+  }
+  store.meta.canon = 2;
   return true;
 }
