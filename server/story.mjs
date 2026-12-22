@@ -869,7 +869,7 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
     const posts = [];
     if (m.grand) s.grands = (s.grands ?? 0) + 1;
     const foe = m.foe?.name ? String(m.foe.name).slice(0, 40) : undefined;
-    if (piece.kind === "scene" || piece.kind === "episode") posts.push({ ...base, id: piece.id, text: m.caption, ...(m.grand ? { grand: true, highlight: true, title: m.title, kicker: "大決戦 GRAND SHOWDOWN", versus: foe } : {}), lines: m.lines?.map(({ shot, speaker, jp, en }) => ({ shot, speaker, jp, en })), shots: m.shots, length: seconds(piece.seconds), video: piece.videoUrl, manga: piece.mangaUrl, poster: (m.grand ? piece.imageUrl : undefined) ?? s.forms.at(-1) ?? piece.keyArtUrl ?? c.keyArtUrl ?? piece.mangaUrl });
+    if (piece.kind === "scene" || piece.kind === "episode") posts.push({ ...base, id: piece.id, text: m.caption, ...(m.grand ? { grand: true, highlight: true, title: m.title, kicker: "大決戦 GRAND SHOWDOWN", versus: foe } : {}), ...(m.beat === "showdown" && !m.grand ? { finish: { title: s.plans?.[season]?.title, foe } } : {}), lines: m.lines?.map(({ shot, speaker, jp, en }) => ({ shot, speaker, jp, en })), shots: m.shots, length: seconds(piece.seconds), video: piece.videoUrl, manga: piece.mangaUrl, poster: (m.grand ? piece.imageUrl : undefined) ?? s.forms.at(-1) ?? piece.keyArtUrl ?? c.keyArtUrl ?? piece.mangaUrl });
     else posts.push({ ...base, id: piece.id, text: m.caption, image: piece.imageUrl ?? piece.mangaUrl, page: piece.kind === "page" || undefined });
     if (partner && m.reply) posts.push(replyTo(piece, partner, m.reply, at));
     return posts;

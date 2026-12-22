@@ -178,7 +178,7 @@ export function PostCard({ p }: { p: Post }) {
         <p><RichText text={p.text} /></p>
         {p.grand && p.versus && <p className="grand-vs num">{c.name} <b>VS</b> {p.versus}</p>}
         {p.title && <h3 className="ep-title"><span className="kj" lang="ja">{p.title.jp}</span>{p.title.en}</h3>}
-        {hasScene && <Scene c={c} mediaId={p.media} feat={feat} lines={p.lines} shots={p.shots} tl={label} br={p.length ? `${p.length} · ${p.beat === "episode" ? "日本語 audio" : "audio"}${p.subs === "en" ? " · EN subs" : ""}` : undefined} />}
+        {hasScene && <Scene c={c} mediaId={p.media} feat={feat} lines={p.subs ? undefined : p.lines} shots={p.shots} tl={label} br={p.length ? `${p.length} · ${p.beat === "episode" ? "日本語 audio" : "audio"}${p.subs === "en" ? " · EN subs" : ""}` : undefined} />}
         {hasScene && p.lines && p.lines.length > 0 && (
           <ol className="lines" aria-label="Dialogue">
             {p.lines.map((l, i) => (
@@ -352,7 +352,7 @@ export function EpisodeHighlight({ p }: { p: Post }) {
             {p.title.en}
           </h2>
         )}
-        {p.versus && <p className="hl-vs">{p.versus}</p>}
+        {p.versus && <p className="hl-vs">{p.grand ? `${c.name} vs ${p.versus}` : p.versus}</p>}
         <p className="hl-text">{p.text}</p>
         <div className="hl-actions">
           {!playing && <button className="btn" onClick={play}>Watch episode</button>}
@@ -388,10 +388,11 @@ export function HighlightReel({ c }: { c: Character }) {
   const [sound, setSound] = useState(false);
   const [paused, setPaused] = useState(false);
   const [t, setT] = useState(0);
+  const [f, setF] = useState(0);
   const ref = useRef<HTMLVideoElement>(null);
   const touch = useRef<number | null>(null);
   const n = reel.length;
-  const go = (k: number) => { setI(((k % n) + n) % n); setT(0); };
+  const go = (k: number) => { setI(((k % n) + n) % n); setT(0); setF(0); };
   useEffect(() => {
     const v = ref.current;
     if (!v) return;
@@ -403,13 +404,18 @@ export function HighlightReel({ c }: { c: Character }) {
   const b = beatOf(p.beat);
   const s = seasonOf(p.ep);
   const showdown = p.grand || p.beat === "showdown" || !!p.versus;
+  // A finished showdown opens on its title card here: the reel skips the logo and gives it longer.
+  const from = p.intro ?? 0, until = p.intro ? from + 20 : 14;
+  // Clips without burned-in subtitles get them from the script.
+  const said = p.subs ? undefined : p.lines?.[cueTimes(p.lines, p.shots).findIndex(([a, z]) => f >= a && f < z)];
   return (
     <section className="reel" aria-roledescription="carousel" aria-label={`${c.name} highlights`}
       onTouchStart={(e) => (touch.current = e.touches[0].clientX)}
       onTouchEnd={(e) => { const x = touch.current; touch.current = null; if (x === null) return; const dx = e.changedTouches[0].clientX - x; if (Math.abs(dx) > 40) go(i + (dx < 0 ? 1 : -1)); }}>
       <div className="reel-stage">
         <video key={p.id} ref={ref} src={media(p.media!).video} poster={media(p.media!).poster} playsInline muted={!sound} autoPlay={!reducedMotion()} preload="auto"
-          onTimeUpdate={(e) => { const v = e.currentTarget; if (v.duration) setT(v.currentTime / v.duration); if (v.currentTime > 14) go(i + 1); }}
+          onLoadedMetadata={(e) => { if (from && e.currentTarget.duration > from) e.currentTarget.currentTime = from; }}
+          onTimeUpdate={(e) => { const v = e.currentTarget, stop = Math.min(v.duration || until, until); if (v.duration) { setT(Math.max(0, v.currentTime - from) / (stop - from)); setF(v.currentTime / v.duration); } if (v.currentTime > until) go(i + 1); }}
           onEnded={() => go(i + 1)} onClick={() => setPaused(!paused)} />
         <div className="reel-shade" aria-hidden="true" />
         <div className="reel-top">
@@ -417,6 +423,7 @@ export function HighlightReel({ c }: { c: Character }) {
           <span className="reel-count num">{i + 1} / {n}</span>
         </div>
         <div className="reel-cap">
+          {said && <p className="reel-subs" lang="en">{said.en}</p>}
           <div className="reel-tags">
             {s && <span className="reel-tag num">S{s}</span>}
             {p.grand ? <span className="reel-tag grand"><span className="kj">大決戦</span> Grand showdown</span> : b && <span className={`reel-tag${showdown ? " hot" : ""}`}><span className="kj">{b.jp}</span> {b.en}</span>}
