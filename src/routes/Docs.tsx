@@ -4,7 +4,7 @@ import { BEATS, media } from "../lib/data";
 import { get, useRemote } from "../lib/remote";
 import type { Program } from "../lib/clips";
 import { Head, RailCard, Shell } from "../components/ui";
-import { Crossovers, Multiverse, OnAir } from "../components/about";
+import { Crossovers, OnAir } from "../components/about";
 import { HowItWorks } from "../components/media";
 import { LoopVideo } from "./ClipWall";
 import "../docs.css";
@@ -239,7 +239,6 @@ export default function Docs() {
             <span className="tag br">アニメ ANIME</span>
           </div>
           <p>Story scenes start as a black and white page of four panels. The page and the character's key art guide the animation, so they look like themselves from one episode to the next. Posts with both let you switch between them.</p>
-          <Multiverse />
           <Crossovers />
         </Chapter>
 
