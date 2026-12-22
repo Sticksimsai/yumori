@@ -1068,3 +1068,21 @@ test("Solana backups take over when the main connection refuses, and it is tried
   const down = rpcFetch("https://main.test", { backups: [], fetcher: async () => { throw new Error("x"); }, log: { error() {} } });
   await assert.rejects(down.fetch("", {}));
 });
+
+test("a pause starts nothing new and spends nothing, then lifts by itself", async () => {
+  const { pausedUntil } = await import("./pause.mjs");
+  let t = Date.parse("2026-12-22T23:00:00Z");
+  const quiet = { ...env, PAUSE_UNTIL: "2026-12-23T08:00:00Z" };
+  const hf = fakeHiggsfield();
+  const now = () => new Date(t);
+  const pipeline = createPipeline({ env: quiet, fetcher: hf.fetcher, now });
+  const p = createPreviews({ env: quiet, fetcher: hf.fetcher, now });
+  const look = "A tall archer in a green cloak with a silver bow and a scar over one eye.";
+  await assert.rejects(pipeline.create({ cast: ["arashi"] }), /paused/);
+  await assert.rejects(p.create({ look, visitor: "a", team: true }), /paused/);
+  assert.equal(hf.calls.length, 0);
+  t = Date.parse("2026-12-23T08:00:01Z");
+  assert.ok((await p.create({ look, visitor: "a" })).id);
+  assert.equal(pausedUntil({}), null);
+  assert.equal(pausedUntil({ PAUSE_UNTIL: "nonsense" }), null);
+});

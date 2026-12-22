@@ -5,6 +5,7 @@
 //   episode: opening frame -> a long Kling episode (a whole day, Japanese dialogue)
 // Each step is one paid Higgsfield job, so every step is idempotent and capped.
 
+import { pausedUntil } from "./pause.mjs";
 import { randomUUID } from "node:crypto";
 import { EPISODE_MODEL, HiggsfieldError, SCENE_MODEL, status, submit } from "./higgsfield.mjs";
 import { checkShots, episodePrompt, keyArtPrompt, mangaPrompt, scenePrompt, stillPrompt } from "./prompts.mjs";
@@ -95,6 +96,7 @@ export function createPipeline({ env = process.env, fetcher = fetch, now = () =>
    * when the daily cap is hit, before anything is billed.
    */
   async function create({ kind = "scene", format = "action", cast, beats, shots = beats, sound, lines = [], meta, viaPage = true, seconds: length, look } = {}) {
+    if (pausedUntil(env, now().getTime())) throw new HiggsfieldError("paused", "The studio is resting. Back in the morning.");
     if (!KINDS.has(kind)) throw new HiggsfieldError("bad_cast", "kind must be scene, page or still");
     if (!Array.isArray(cast) || cast.length < 1 || cast.length > 3) throw new HiggsfieldError("bad_cast", "cast must be one to three characters");
     const people = cast.map(resolve);

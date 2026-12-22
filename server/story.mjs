@@ -10,6 +10,7 @@
 // What happens is remembered: a short log, bonds with the characters they have
 // met, and visible changes to their design that every later piece is drawn with.
 
+import { pausedUntil } from "./pause.mjs";
 import { MASTERMIND, canonFor, facesMastermind, mastermindIn, partnersFor } from "./canon.mjs";
 import { HiggsfieldError } from "./higgsfield.mjs";
 import { CAST } from "./pipeline.mjs";
@@ -788,6 +789,7 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
   const setPace = (f) => { pace = f; };
   async function schedule() {
     const t = now().getTime();
+    if (pausedUntil(env, t)) return [];
     const min = (k, d) => Math.max(0, Number(env[k] ?? d)) * 60_000;
     const sceneGap = min("LAUNCHED_SCENE_MIN", 60), stillGap = min("LAUNCHED_STILL_MIN", 30), originalGap = min("ORIGINAL_EVERY_MIN", 0);
     // The long Kling episode: once every EPISODE_EVERY_MIN (10080, a week) per launched character. 0 turns it off.
@@ -831,6 +833,7 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
 
   /** Advance whoever has waited longest (or one named character). Launched characters go before the example cast. */
   async function tick(id) {
+    if (pausedUntil(env, now().getTime())) throw new HiggsfieldError("paused", "paused; the schedule picks this up when it ends");
     if (!pipeline.configured) throw new HiggsfieldError("not_configured", "set HF_API_KEY_ID and HF_API_KEY_SECRET");
     const all = roster();
     const free = all.filter((c) => !pipeline.busy(c.id) && !starting.has(`${c.id}:arc`) && (!id || c.id === id));

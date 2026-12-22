@@ -12,6 +12,7 @@
 //   POST /v1/scenes                    admin
 //   POST /v1/story/tick  { id? }             admin
 
+import { pausedUntil } from "./pause.mjs";
 import { createServer } from "node:http";
 import { Readable } from "node:stream";
 import { timingSafeEqual } from "node:crypto";
@@ -237,7 +238,7 @@ async function readBody(req, limit = 16_384) {
   }
 }
 
-const HF_STATUS = { not_configured: 503, daily_cap: 429, slow_down: 429, bad_cast: 400, bad_look: 400 };
+const HF_STATUS = { paused: 503, not_configured: 503, daily_cap: 429, slow_down: 429, bad_cast: 400, bad_look: 400 };
 
 createServer(async (req, res) => {
   try {
@@ -258,7 +259,7 @@ createServer(async (req, res) => {
     const dl = (req.method === "GET" || req.method === "HEAD") && path.match(/^\/download\/([A-Za-z0-9_-]{1,80})\.mp4$/);
     if (dl) return (await download(dl[1], url.searchParams.get("clean") === "1", req, res)) || send(res, 404, { error: "not_found" });
     if (req.method === "GET") {
-      if (path === "/health") return send(res, 200, { ok: true, launch: Boolean(launch.config), scenes: pipeline.configured, renderKey: hfKey.ok === null ? "not_checked" : hfKey.ok ? "accepted" : hfKey.reason, durable: store.durable, solana: rpcStatus(launch.config?.rpcUrl), finisher: finisher.status(), backup: mirror.status(), clips: { open: clips.open, ...clips.ready }, autoclaim: autoclaim.status() });
+      if (path === "/health") return send(res, 200, { ok: true, launch: Boolean(launch.config), scenes: pipeline.configured, renderKey: hfKey.ok === null ? "not_checked" : hfKey.ok ? "accepted" : hfKey.reason, durable: store.durable, pausedUntil: pausedUntil(env)?.toISOString() ?? null, solana: rpcStatus(launch.config?.rpcUrl), finisher: finisher.status(), backup: mirror.status(), clips: { open: clips.open, ...clips.ready }, autoclaim: autoclaim.status() });
       if (path === "/v1/state") return send(res, 200, state(), { "cache-control": "public, max-age=15" });
       if (path === "/v1/scenes") return send(res, 200, { scenes: isAdmin(req) ? pipeline.list() : pipeline.list().map(({ error, ...p }) => ({ ...p, ...(error ? { error: "failed" } : {}) })) });
       if (path === "/v1/clips") return send(res, 200, clips.program(), { "cache-control": "public, max-age=30" });
@@ -428,7 +429,7 @@ createServer(async (req, res) => {
   checkKey().then((r) => { hfKey = r; console.log(JSON.stringify({ event: "higgsfield_key_check", ...r })); });
   // Same for Solana: say at boot which connection is answering.
   if (launch.config) connect(launch.config.rpcUrl).getLatestBlockhash("confirmed").then(() => true, () => false).then((ok) => console.log(JSON.stringify({ event: "solana_check", ok, ...rpcStatus(launch.config.rpcUrl) })));
-  console.log(JSON.stringify({ event: "yumori_service_up", launch: launch.config ? "live" : `waiting for ${launch.missing.join(", ")}`, scenes: pipeline.configured, durable: store.durable }));
+  console.log(JSON.stringify({ event: "yumori_service_up", pausedUntil: pausedUntil(env)?.toISOString() ?? null, launch: launch.config ? "live" : `waiting for ${launch.missing.join(", ")}`, scenes: pipeline.configured, durable: store.durable }));
 });
 
 // Scenes take minutes; move them along in the background.

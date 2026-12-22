@@ -3,6 +3,7 @@
 // becomes the character's key art. Each round is three paid stills, and it
 // happens before any coin exists, so rounds are capped per visitor and per day.
 
+import { pausedUntil } from "./pause.mjs";
 import { randomUUID } from "node:crypto";
 import { HiggsfieldError, status, submit } from "./higgsfield.mjs";
 import { keyArtPrompt } from "./prompts.mjs";
@@ -27,6 +28,7 @@ export function createPreviews({ env = process.env, fetcher = fetch, now = () =>
     const text = clean(look, 400);
     if (text.length < 20) throw new HiggsfieldError("bad_look", "describe the character in a bit more detail");
     const t = now();
+    if (pausedUntil(env, t.getTime())) throw new HiggsfieldError("paused", "The studio is resting for the night. New art opens again in the morning.");
     // Drafts are short-lived; drop anything older than two days.
     for (const [id, p] of previews) if (t.getTime() - Date.parse(p.createdAt) > 48 * 3_600_000) previews.delete(id);
     const all = [...previews.values()];
