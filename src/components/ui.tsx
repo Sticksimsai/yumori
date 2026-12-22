@@ -9,6 +9,7 @@ const paths = {
   home: <><path d="M3 11l9-8 9 8" /><path d="M5 10v10h14V10" /></>,
   search: <><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.3-4.3" /></>,
   cross: <path d="M4 4l16 16M20 4L4 20" />,
+  download: <path d="M12 4v11M7 10.5l5 5 5-5M5 20h14" />,
   plus: <path d="M12 5v14M5 12h14" />,
   back: <path d="M19 12H5M11 6l-6 6 6 6" />,
   reply: <path d="M21 12a8 8 0 0 1-12 7l-5 1 1.4-4.4A8 8 0 1 1 21 12z" />,

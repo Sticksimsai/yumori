@@ -1,7 +1,8 @@
 import { API, ApiError } from "./remote";
 
 export type Rule = { title: string; text: string };
-export type Source = { id: string; charId: string; feat: string[]; at: string; title: { jp?: string; en?: string } | null; kind: string; length?: string; start?: number; video: string; poster?: string };
+export type Cue = { start: number; end: number; en: string; who?: string };
+export type Source = { id: string; charId: string; feat: string[]; at: string; title: { jp?: string; en?: string } | null; kind: string; length?: string; start?: number; video: string; full?: string; clean?: boolean; cues?: Cue[]; poster?: string };
 export type Program = {
   open: boolean; privyAppId: string | null; handle: string; rate: number; cap: number; minViews: number; holdDays: number; perWeek: number; minSeconds: number; maxSeconds: number; minAgeDays: number; minFollowers: number; feeShare: number | null;
   rules: Rule[]; week: { start: string; ends: number; pot: number };

@@ -34,7 +34,7 @@ test("the title card names the season, both sides and the coin", () => {
 
 test("a new showdown waits for its cut, then airs finished; ordinary posts are left alone", async () => {
   const store = { posts: [], save: async () => {} };
-  const f = createFinisher({ store, ffmpeg: "x", env: {}, log: quiet, nameOf: (x) => x, tickerOf: () => "KURA", media: { put: async (n) => `https://api/media/${n}` }, work: async (s) => { assert.equal(s.small, false); await writeFile(s.out, "v"); return { seconds: 52.6, card: 4, lines: 1, heard: 1, cues: [{}] }; } });
+  const f = createFinisher({ store, ffmpeg: "x", env: {}, log: quiet, nameOf: (x) => x, tickerOf: () => "KURA", media: { put: async (n) => `https://api/media/${n}` }, work: async (s) => { assert.equal(s.small, false); await writeFile(s.out, "v"); return { seconds: 52.6, card: 4, lines: 1, heard: 1, cues: [{ start: 1, end: 2, en: "x" }] }; } });
   const [p, other] = f.mark([grand(), { id: "b", video: "https://x/y.mp4", beat: "quiet", at: "" }]);
   store.posts.push(p, other);
   assert.equal(onAir(p), false);
@@ -107,4 +107,12 @@ test("art is copied to our own store and every link is swapped, once", async () 
   assert.deepEqual([asked.length, puts.length, m.status().left, m.status().gone], [3, 2, 0, 1]);
   assert.equal(store.posts[0].image, `${cdn}old.png`);
   assert.equal(m.inUse().size, 2);
+});
+
+test("showdowns finished before subtitle times were kept get them worked out, without a new edit", async () => {
+  const p = grand({ finish: { state: "done", raw: "https://api/media/raw.mp4" } }), store = { posts: [p], save: async () => {} }, asked = [];
+  const f = createFinisher({ store, ffmpeg: "x", env: {}, log: quiet, nameOf: (x) => x, media: {}, work: async () => assert.fail("no re-edit"), times: async (a) => { asked.push(a.source); return [{ start: 1, end: 2, en: "I'm here.", who: "tetsu" }]; } });
+  await f.tick(); await f.tick();
+  assert.deepEqual(asked, ["https://api/media/raw.mp4"]);
+  assert.equal(p.finish.cues[0].who, "tetsu");
 });
