@@ -37,9 +37,9 @@ function useStrip(s: Source | undefined, n = 14) {
   return pics;
 }
 
-export default function Editor({ p, first, onRules, onSubmit }: { p: Program; first?: string; onRules: () => void; onSubmit: () => void }) {
+export default function Editor({ p, first, moment, onRules, onSubmit }: { p: Program; first?: string; moment?: { at: number; x: number }; onRules: () => void; onSubmit: () => void }) {
   const start = p.sources.find((s) => s.id === first) ?? p.sources[0];
-  const [cuts, setCuts] = useState<Cut[]>(() => (start ? [newCut(start)] : [])), [sel, setSel] = useState(0);
+  const [cuts, setCuts] = useState<Cut[]>(() => (start ? [moment ? { ...newCut(start, moment.at), x: moment.x } : newCut(start)] : [])), [sel, setSel] = useState(0);
   const [look, setLook] = useState<Look>({ shape: "9:16", subs: "yumori", subSize: 1, subY: SUB_Y["9:16"], hook: "", hookStyle: "box", hookAll: false });
   const [durs, setDurs] = useState<Record<string, number>>({}), [at, setAt] = useState(0), [playing, setPlaying] = useState(false), [panel, setPanel] = useState<"subs" | "hook" | "frame">("subs");
   const [prog, setProg] = useState<number | null>(null), [err, setErr] = useState(""), [done, setDone] = useState<{ url: string; text: string; name: string } | null>(null), [copied, setCopied] = useState(false);
