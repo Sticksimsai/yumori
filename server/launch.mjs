@@ -150,7 +150,7 @@ const handleTaken = (store, id, reserved = []) => reserved.includes(id) || store
  * Step 1. Build the transactions for the creator's wallet to sign.
  * With `launchId`, resume a launch whose coin exists but whose fee route was never sent.
  */
-export async function prepareLaunch({ store, cfg, chain, input, keyArt, reserved = [], vanity, now = () => new Date() }) {
+export async function prepareLaunch({ store, cfg, chain, input, keyArt, reserved = [], vanity, team = null, now = () => new Date() }) {
   if (!BASE58.test(input?.owner ?? "")) throw new LaunchError("wallet_required", 400);
   const owner = new PublicKey(input.owner);
   const treasury = new PublicKey(cfg.treasury);
@@ -175,7 +175,7 @@ export async function prepareLaunch({ store, cfg, chain, input, keyArt, reserved
   if (keyArt) character.keyArtUrl = keyArt.url;
   const since = now().getTime() - 10 * 60_000;
   const recent = [...store.launches.values()].filter((l) => l.owner === input.owner && Date.parse(l.createdAt) > since);
-  if (recent.length >= 3) throw new LaunchError("slow_down", 429, "too many launch attempts; wait a few minutes");
+  if (team !== input.owner && recent.length >= 3) throw new LaunchError("slow_down", 429, "too many launch attempts; wait a few minutes");
 
   // A name is held by a launch that is still under way, but not by an attempt that never made a coin: the same
   // creator trying again, or one old enough that its transaction can no longer land.

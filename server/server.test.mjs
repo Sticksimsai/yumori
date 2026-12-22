@@ -374,8 +374,8 @@ test("a preview round draws three styles, is capped, and only a finished pick ca
   assert.equal(p.pick(round.id, "sketch"), null);
   await p.create({ look, visitor: "a" });
   await assert.rejects(p.create({ look, visitor: "a" }), /slow_down/);
-  await p.create({ look, visitor: "b" });
-  await assert.rejects(p.create({ look, visitor: "c" }), /daily_cap/);
+  await p.create({ look, visitor: "a", team: true }); // a proven team wallet carries on, inside the daily cap
+  await assert.rejects(p.create({ look, visitor: "c", team: true }), /daily_cap/);
 });
 
 test("a launch can carry the chosen key art, with only a name and a ticker typed", async () => {
@@ -1026,4 +1026,27 @@ test("a handle can be changed after launch, everywhere at once, and the old one 
   assert.equal(out.meta.aliases.mika2, "mika");
   assert.equal(renameIds(out, { mika2: "mika" }).done.length, 0);
   assert.equal(renameIds({ characters: { mika2: {}, mika: {} } }, { mika2: "mika" }).done.length, 0); // never over someone else
+});
+
+test("a team wallet has no waiting, but only once it has signed", async () => {
+  const { createTeam } = await import("./team.mjs");
+  const { generateKeyPairSync, sign } = await import("node:crypto");
+  const bs58 = (await import("bs58")).default;
+  const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+  const wallet = bs58.encode(publicKey.export({ format: "der", type: "spki" }).subarray(-32));
+  const team = createTeam({ wallets: [wallet] });
+  assert.equal(team.message(key().toBase58()), null); // not on the list
+  const message = team.message(wallet);
+  assert.equal(team.session(wallet, message, bs58.encode(Buffer.alloc(64, 1))), null); // someone pasting the address
+  const signature = bs58.encode(sign(null, Buffer.from(message), privateKey));
+  const token = team.session(wallet, message, signature);
+  assert.equal(team.wallet(token), wallet);
+  assert.equal(team.session(wallet, message, signature), null); // single use
+  assert.equal(team.wallet(""), null);
+
+  const store = memStore();
+  const go = (t) => prepareLaunch({ store, cfg, chain: fakeChain(), input: { ...draft, owner: wallet }, team: t });
+  for (let i = 0; i < 3; i++) await go(null);
+  await assert.rejects(go(null), /slow_down|too many/);
+  assert.ok((await go(team.wallet(token))).mint);
 });
