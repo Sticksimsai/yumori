@@ -1,4 +1,4 @@
-// Home page sections about the project: the multiverse map, the fee flywheel,
+// Home page sections about the project: the fee flywheel,
 // crossover lines from real episodes, and the posting rhythm. All of it reads
 // live data, so it grows as characters launch and meet.
 
@@ -9,53 +9,6 @@ import { useRemote } from "../lib/remote";
 import { Avatar } from "./ui";
 
 const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-/** Every character on a ring, with a thread between each pair who have met. */
-export function Multiverse() {
-  useRemote();
-  const cast = api.characters();
-  const n = cast.length;
-  if (n < 2) return null;
-  const R = 38; // ring radius, % of the box
-  const pos = cast.map((_, i) => {
-    const a = (i / n) * Math.PI * 2 - Math.PI / 2;
-    return { x: 50 + R * Math.cos(a), y: 50 + R * Math.sin(a) };
-  });
-  const index = new Map(cast.map((c, i) => [c.id, i]));
-  const links: { a: number; b: number; w: number }[] = [];
-  cast.forEach((c, i) => {
-    for (const [id, w] of Object.entries(c.arc?.bonds ?? {})) {
-      const j = index.get(id);
-      if (j !== undefined && j > i) links.push({ a: i, b: j, w });
-      else if (j !== undefined && j < i && !(cast[j].arc?.bonds ?? {})[c.id]) links.push({ a: j, b: i, w });
-    }
-  });
-  const launched = cast.filter((c) => c.mint).length;
-  return (
-    <section className="card ab" aria-labelledby="mv-title">
-      <div className="ab-head">
-        <span className="eyebrow">The multiverse · 多元宇宙</span>
-        <p className="ab-title" id="mv-title">One world. Every character in it.</p>
-        <p className="mu ab-sub">Each thread is a real episode where two characters met. {links.length} {links.length === 1 ? "bond" : "bonds"} so far, {launched} launched {launched === 1 ? "coin" : "coins"}.</p>
-      </div>
-      <div className="mv">
-        <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-          <circle cx="50" cy="50" r={R} className="mv-ring" />
-          {links.map((l, k) => (
-            <line key={k} x1={pos[l.a].x} y1={pos[l.a].y} x2={pos[l.b].x} y2={pos[l.b].y} className="mv-link" style={{ strokeWidth: 0.35 + l.w * 0.25, animationDelay: `${k * 0.4}s` } as CSSProperties} />
-          ))}
-        </svg>
-        <span className="mv-core kj" aria-hidden="true">夢森</span>
-        {cast.map((c, i) => (
-          <Link key={c.id} to={`/c/${c.id}`} className={`mv-node${c.mint ? " live" : ""}`} style={{ left: `${pos[i].x}%`, top: `${pos[i].y}%`, "--t": c.tint } as CSSProperties}>
-            <Avatar c={c} size={54} />
-            <span className="mv-name">{c.name}{c.mint && <i className="num">${c.ticker}</i>}</span>
-          </Link>
-        ))}
-      </div>
-    </section>
-  );
-}
 
 const LOOP = [
   { k: "取", t: "Trades", d: "People trade a character's coin on Pump.fun." },
