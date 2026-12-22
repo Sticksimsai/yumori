@@ -230,7 +230,7 @@ export const media = (id: string): Media => {
 };
 
 export type RemoteState = {
-  config: { launch: { live: boolean; quote?: string; treasury?: string; maxDevBuySol?: number; missing?: string[]; vanity?: string }; scenes: boolean };
+  config: { launch: { live: boolean; quote?: string; treasury?: string; maxDevBuySol?: number; missing?: string[]; vanity?: string }; scenes: boolean; clips?: boolean };
   characters: { id: string; name: string; kanji: string; tint: string; ticker: string; world: string; bio: string; mint: string; keyArtUrl?: string; avatarUrl?: string }[];
   posts: { id: string; charId: string; at: string; text: string; feat?: string[]; length?: string; poster?: string; manga?: string; video?: string; image?: string; beat?: BeatKind; ep?: number; episode?: number; title?: { jp: string; en: string }; page?: boolean; lines?: Line[]; shots?: number; highlight?: boolean; grand?: boolean; kicker?: string; versus?: string; subs?: string; intro?: number; replyTo?: string; replyToChar?: string }[];
   arcs?: Record<string, Omit<Arc, "look"> & { look?: string }>;
