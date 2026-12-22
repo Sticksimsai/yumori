@@ -84,7 +84,7 @@ async function onSceneChange(scene) {
 }
 // Every paid call (Higgsfield jobs, Claude writer calls) is written to the spend ledger as it is made.
 const ledger = createLedger({ store, env });
-const pipeline = createPipeline({ env, scenes: store.scenes, onChange: onSceneChange, ledger });
+const pipeline = createPipeline({ env, scenes: store.scenes, onChange: onSceneChange, ledger, current: store.current });
 const story = createStory({ store, pipeline, env, ledger });
 const previews = createPreviews({ env, previews: store.previews, onChange: () => store.save(), ledger });
 const site = pipeline.settings.site;
@@ -430,6 +430,7 @@ if (pipeline.configured) {
       if (running) return;
       running = true;
       try {
+        if (!(await store.current())) return; // a newer copy is running the schedule now
         for (const piece of await story.schedule()) {
           console.log(JSON.stringify({ event: "story_start", subject: piece?.meta?.subject, beat: piece?.meta?.beat, ep: piece?.meta?.ep, kind: piece?.kind }));
         }
