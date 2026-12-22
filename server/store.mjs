@@ -3,6 +3,7 @@
 // survives restarts; without it everything lives in memory only.
 
 import { randomUUID } from "node:crypto";
+import { renameIds } from "./rename.mjs";
 
 export async function createStore(env = process.env) {
   const state = { characters: new Map(), launches: new Map(), scenes: new Map(), previews: new Map(), posts: [], meta: {} };
@@ -23,7 +24,8 @@ export async function createStore(env = process.env) {
       try { return (await pool.query("SELECT value FROM yumori_state WHERE key = 'owner'")).rows[0]?.value === me; }
       catch (e) { console.warn("owner_check_failed", e instanceof Error ? e.message : e); return true; }
     };
-    const saved = (await pool.query("SELECT value FROM yumori_state WHERE key = 'state'")).rows[0]?.value;
+    const { saved, done } = renameIds((await pool.query("SELECT value FROM yumori_state WHERE key = 'state'")).rows[0]?.value);
+    if (done.length) console.log(JSON.stringify({ event: "handles_renamed", done }));
     if (saved) {
       for (const k of ["characters", "launches", "scenes", "previews"]) state[k] = new Map(Object.entries(saved[k] ?? {}));
       state.posts = saved.posts ?? [];

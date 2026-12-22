@@ -185,6 +185,9 @@ function airing() {
   return store.posts.filter((p) => !held.has(p.id) && !held.has(p.replyTo)).map(({ finish, ...p }) => p);
 }
 
+/** A character by handle, including one they used to have. */
+const byHandle = (id) => store.characters.get(id) ?? store.characters.get(store.meta.aliases?.[id]);
+
 function state() {
   return {
     config: {
@@ -196,6 +199,7 @@ function state() {
       clips: clips.open,
     },
     characters: [...store.characters.values()].map(({ id, name, kanji, tint, ticker, world, bio, mint, keyArtUrl, launchedAt }) => ({ id, name, kanji, tint, ticker, world, bio, mint, keyArtUrl, avatarUrl: keyArtUrl && apiOrigin ? `${apiOrigin}/pfp/${id}.png` : undefined, launchedAt })),
+    aliases: store.meta.aliases,
     arcs: story.arcs(),
     posts: visible(withEpisodes(airing(), episodes)),
   };
@@ -302,7 +306,7 @@ createServer(async (req, res) => {
       // Live coin numbers for a launched character: market cap in USD and holders (cached a minute).
       const coin = path.match(/^\/v1\/coin\/([a-z0-9]{1,24})$/);
       if (coin) {
-        const c = store.characters.get(coin[1]);
+        const c = byHandle(coin[1]);
         if (!c?.mint) return send(res, 404, { error: "not_found" });
         try {
           return send(res, 200, await coins.get(c.mint), { "cache-control": "public, max-age=30" });
@@ -315,7 +319,7 @@ createServer(async (req, res) => {
       if (square) {
         const byLaunch = path.startsWith("/m/");
         const l = byLaunch ? store.launches.get(square[1]) : null;
-        const c = byLaunch ? (l && (store.characters.get(l.character.id) ?? l.character)) : store.characters.get(square[1]);
+        const c = byLaunch ? (l && (store.characters.get(l.character.id) ?? l.character)) : byHandle(square[1]);
         if (!c?.keyArtUrl) return send(res, 404, { error: "not_found" });
         try {
           const png = await pfp.get(c.keyArtUrl);

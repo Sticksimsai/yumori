@@ -211,6 +211,8 @@ const posts: Post[] = [
 export const api = {
   characters: () => characters,
   character: (id: string) => characters.find((c) => c.id === id),
+  /** The current handle for one that was changed after launch. */
+  renamed: (id: string) => aliases[id],
   posts: () => posts,
   /** Posts written by a character, or that @-mention or feature them. */
   postsFor: (id: string) => posts.filter((p) => p.charId === id || p.feat?.includes(id) || mentions(p.text).includes(id)),
@@ -230,6 +232,8 @@ export const media = (id: string): Media => {
 };
 
 export type RemoteState = {
+  /** Old handles that now point at a character's current one. */
+  aliases?: Record<string, string>;
   config: { launch: { live: boolean; quote?: string; treasury?: string; maxDevBuySol?: number; missing?: string[]; vanity?: string }; scenes: boolean; clips?: boolean };
   characters: { id: string; name: string; kanji: string; tint: string; ticker: string; world: string; bio: string; mint: string; keyArtUrl?: string; avatarUrl?: string }[];
   posts: { debut?: boolean; id: string; charId: string; at: string; text: string; feat?: string[]; length?: string; poster?: string; manga?: string; video?: string; image?: string; beat?: BeatKind; ep?: number; episode?: number; title?: { jp: string; en: string }; page?: boolean; lines?: Line[]; shots?: number; highlight?: boolean; grand?: boolean; kicker?: string; versus?: string; subs?: string; intro?: number; replyTo?: string; replyToChar?: string }[];
@@ -242,7 +246,9 @@ const ago = (iso: string) => {
 };
 
 /** Fold what the API knows (launched characters and their posts) into the lists the screens read. Safe to call again. */
+let aliases: Record<string, string> = {};
 export function mergeRemote(state: RemoteState) {
+  aliases = state.aliases ?? {};
   for (const r of state.characters) {
     if (characters.some((c) => c.id === r.id)) continue;
     remoteMedia.set(r.id, { poster: r.keyArtUrl, avatar: r.avatarUrl ?? r.keyArtUrl });

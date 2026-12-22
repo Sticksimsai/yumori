@@ -998,3 +998,32 @@ test("a replaced copy of the service orders nothing new", async () => {
   await assert.rejects(p.create({ kind: "still", format: "keyart", cast: ["arashi"], shots: ["Arashi stands on the deck at dawn, wind in his scarf"] }), (e) => e.code === "replaced");
   assert.equal(p.list().length, 0);
 });
+
+test("a retried launch keeps its name; a name in use still gets a number", async () => {
+  const store = memStore();
+  const owner = key().toBase58(), other = key().toBase58();
+  const at = (chain, o, now) => prepareLaunch({ store, cfg, chain, input: { ...draft, owner: o }, now: () => new Date(now) });
+  const id = (out) => store.launches.get(out.launchId).character.id;
+  const t = Date.parse("2026-12-22T20:00:00Z");
+  assert.equal(id(await at(fakeChain(), owner, t)), "mika");
+  assert.equal(id(await at(fakeChain(), owner, t + 30_000)), "mika"); // tried again: no "2"
+  assert.equal(id(await at(fakeChain(), other, t + 60_000)), "mika2"); // someone else is mid-launch with that name
+  assert.equal(id(await at(fakeChain(), other, t + 20 * 60_000)), "mika"); // long abandoned
+  assert.equal(id(await at(fakeChain({ curve: {} }), owner, t + 40 * 60_000)), "mika3"); // those attempts did make coins
+});
+
+test("a handle can be changed after launch, everywhere at once, and the old one still works", async () => {
+  const { renameIds } = await import("./rename.mjs");
+  const saved = { characters: { mika2: { id: "mika2", name: "Mika", bio: "mika2x stays" } }, launches: { l: { character: { id: "mika2", page: "https://yumori.studio/c/mika2" } } },
+    posts: [{ id: "debut-mika2", charId: "mika2", feat: ["oni", "mika2"], text: "thanks @mika2, not @mika22" }], meta: { samples: { oni: { bonds: { mika2: 3 } } } } };
+  const { saved: out, done } = renameIds(saved, { mika2: "mika" });
+  assert.equal(done.length, 1);
+  assert.equal(out.characters.mika.id, "mika");
+  assert.equal(out.launches.l.character.page, "https://yumori.studio/c/mika");
+  assert.deepEqual(out.posts[0].feat, ["oni", "mika"]);
+  assert.equal(out.posts[0].text, "thanks @mika, not @mika22");
+  assert.equal(out.meta.samples.oni.bonds.mika, 3);
+  assert.equal(out.meta.aliases.mika2, "mika");
+  assert.equal(renameIds(out, { mika2: "mika" }).done.length, 0);
+  assert.equal(renameIds({ characters: { mika2: {}, mika: {} } }, { mika2: "mika" }).done.length, 0); // never over someone else
+});
