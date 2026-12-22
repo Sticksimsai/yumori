@@ -34,10 +34,13 @@ import { loadEpisodes, withEpisodes } from "./episodes.mjs";
 import { createFinisher, onAir } from "./finish.mjs";
 import { createMedia } from "./media.mjs";
 import { createMirror } from "./mirror.mjs";
+import { applyBios } from "./bios.mjs";
 import { ClipError, createClips, createClipStore } from "./clips.mjs";
 
 const env = process.env;
 const store = await createStore(env);
+const newBios = applyBios(store);
+if (newBios.length) { await store.save(); console.log(JSON.stringify({ event: "bios_written", ids: newBios })); }
 // LAUNCH_DISABLED=1 turns launches off (used by the private studio preview).
 const launch = env.LAUNCH_DISABLED === "1" ? { missing: ["LAUNCH_DISABLED"] } : loadLaunchConfig(env);
 const chain = launch.config ? chainReader(launch.config) : null;
