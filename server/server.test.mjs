@@ -817,3 +817,32 @@ test("pipeline charges each step to the ledger and refunds a failed one", async 
   assert.equal(store.meta.spend.images, 1);
   assert.ok(store.meta.spend.hfUsd > 0);
 });
+
+test("every few seasons the finale is a long grand showdown with video", async () => {
+  const briefs = [];
+  const writer = async (_url, init) => {
+    const brief = JSON.parse(JSON.parse(init.body).messages[0].content);
+    briefs.push(brief);
+    const grand = /grand showdown/i.test(brief.format);
+    const n = grand ? 7 : { showdown: 2, setback: 3, flashback: 1, quiet: 1, change: 1, encounter: 3, training: 4, origin: 4 }[brief.beat] ?? 1;
+    return { ok: true, json: async () => ({ content: [{ type: "text", text: JSON.stringify({ shots: Array.from({ length: n }, (_, i) => `shot ${i}`), caption: "a caption", summary: `${brief.beat} happened`, title: grand ? { jp: "決戦", en: "The Last Bell" } : undefined, foe: brief.beat === "showdown" ? { name: "Gravel King", look: "stone" } : undefined }) }] }) };
+  };
+  const hf = fakeHiggsfield();
+  const store = { characters: new Map([["mika", { ...mika }]]), posts: [], meta: {}, save: async () => {} };
+  let story;
+  const pipeline = createPipeline({ env: { ...env, DAILY_SCENE_CAP: "999" }, fetcher: hf.fetcher, onChange: (p) => store.posts.unshift(...story.settle(p)) });
+  // Video is rationed hard (once a day), yet the grand showdown still gets it.
+  story = createStory({ store, pipeline, env: { ANTHROPIC_API_KEY: "k", VIDEO_EVERY_MIN: "1440", GRAND_EVERY_SEASONS: "2" }, fetcher: writer, now: () => new Date() });
+  for (let i = 0; i < 16; i++) {
+    await story.tick("mika");
+    for (let k = 0; k < 4; k++) { hf.finishAll(); await pipeline.advanceAll(); }
+  }
+  const finales = store.posts.filter((p) => p.beat === "showdown").reverse();
+  assert.equal(finales.length, 2);
+  assert.equal(finales[0].grand, undefined);
+  assert.equal(finales[1].grand, true);
+  assert.ok(finales[1].video, "the grand showdown is a video");
+  assert.equal(finales[1].versus, "Gravel King");
+  assert.equal(finales[1].title.en, "The Last Bell");
+  assert.equal(story.arcs().mika.season, 3);
+});
