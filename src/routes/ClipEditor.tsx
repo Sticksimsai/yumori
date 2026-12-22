@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as RKey, type PointerEvent as RPointer } from "react";
 import { Icon } from "../components/ui";
 import type { Program, Source } from "../lib/clips";
-import { cueAt, draw, exportClip, loadFonts, SIZES, SUB_Y, total, type Cut, type Look, type Shape, type SubStyle } from "../lib/clip-maker";
+import { cueAt, draw, exportClip, loadFonts, SHEET, sheetFrame, SIZES, SUB_Y, total, type Cut, type Look, type Shape, type SubStyle } from "../lib/clip-maker";
 import { fileName } from "../lib/download";
 
 export const titleOf = (s: Source) => s.title?.en || s.title?.jp || s.kind;
@@ -13,63 +13,86 @@ const newCut = (s: Source, from = s.start ?? 0, to = from + 8): Cut => ({ key: c
 const SUBS: [SubStyle, string][] = [["yumori", "Yumori"], ["pop", "Pop"], ["box", "Box"], ["minimal", "Minimal"], ["off", "None"]];
 const SHAPES: [Shape, string][] = [["9:16", "Tall"], ["1:1", "Square"], ["16:9", "Wide"]];
 
-/** Small pictures along the episode, taken from the video itself. */
-const strips = new Map<string, string[]>();
-function useStrip(s: Source | undefined, n = 14) {
-  const [pics, setPics] = useState<string[]>([]);
+/** Small pictures along the episode: from its ready-made sheet when there is one, otherwise taken from the video itself. */
+type Strip = { pics: string[]; sheet?: HTMLImageElement };
+const strips = new Map<string, Strip>();
+function useStrip(s: Source | undefined, n = 14): Strip {
+  const [strip, setStrip] = useState<Strip>({ pics: [] });
   useEffect(() => {
     if (!s) return;
-    if (strips.has(s.id)) { setPics(strips.get(s.id)!); return; }
-    setPics([]);
-    let on = true;
-    const v = Object.assign(document.createElement("video"), { crossOrigin: "anonymous", muted: true, playsInline: true, preload: "auto", src: s.video });
+    if (strips.has(s.id)) { setStrip(strips.get(s.id)!); return; }
+    setStrip({ pics: [] });
+    let on = true, v: HTMLVideoElement | null = null;
     const c = Object.assign(document.createElement("canvas"), { width: 128, height: 72 }), g = c.getContext("2d")!, out: string[] = [];
-    const next = () => { v.currentTime = Math.max(0.05, ((out.length + 0.5) / n) * v.duration); };
-    v.onloadeddata = next;
-    v.onseeked = () => {
-      if (!on) return;
-      try { g.drawImage(v, 0, 0, 128, 72); out.push(c.toDataURL("image/jpeg", 0.7)); } catch { return; }
-      setPics([...out]);
-      if (out.length < n) next(); else { strips.set(s.id, out); v.removeAttribute("src"); v.load(); }
+    const fromVideo = () => {
+      const el = (v = Object.assign(document.createElement("video"), { crossOrigin: "anonymous", muted: true, playsInline: true, preload: "auto", src: s.edit ?? s.video }));
+      const next = () => { el.currentTime = Math.max(0.05, ((out.length + 0.5) / n) * el.duration); };
+      el.onloadeddata = next;
+      el.onseeked = () => {
+        if (!on) return;
+        try { g.drawImage(el, 0, 0, 128, 72); out.push(c.toDataURL("image/jpeg", 0.7)); } catch { return; }
+        setStrip({ pics: [...out] });
+        if (out.length < n) next(); else { strips.set(s.id, { pics: out }); el.removeAttribute("src"); el.load(); }
+      };
     };
-    return () => { on = false; v.onseeked = null; v.removeAttribute("src"); v.load(); };
+    if (s.strip) {
+      const im = new Image(); im.crossOrigin = "anonymous";
+      im.onload = () => {
+        if (!on) return;
+        try { for (let i = 0; i < n; i++) { const [x, y] = sheetFrame((i + 0.5) / n, 1); g.drawImage(im, x, y, SHEET.w, SHEET.h, 0, 0, 128, 72); out.push(c.toDataURL("image/jpeg", 0.75)); } } catch { out.length = 0; fromVideo(); return; }
+        const r = { pics: out, sheet: im }; strips.set(s.id, r); setStrip(r);
+      };
+      im.onerror = () => { if (on) fromVideo(); };
+      im.src = s.strip;
+    } else fromVideo();
+    return () => { on = false; if (v) { v.onseeked = null; v.removeAttribute("src"); v.load(); } };
   }, [s, n]);
-  return pics;
+  return strip;
 }
 
 export default function Editor({ p, first, moment, onRules, onSubmit }: { p: Program; first?: string; moment?: { at: number; x: number }; onRules: () => void; onSubmit: () => void }) {
   const start = p.sources.find((s) => s.id === first) ?? p.sources[0];
   const [cuts, setCuts] = useState<Cut[]>(() => (start ? [moment ? { ...newCut(start, moment.at), x: moment.x } : newCut(start)] : [])), [sel, setSel] = useState(0);
   const [look, setLook] = useState<Look>({ shape: "9:16", subs: "yumori", subSize: 1, subY: SUB_Y["9:16"], hook: "", hookStyle: "box", hookAll: false });
-  const [durs, setDurs] = useState<Record<string, number>>({}), [at, setAt] = useState(0), [playing, setPlaying] = useState(false), [panel, setPanel] = useState<"subs" | "hook" | "frame">("subs");
+  const [durs, setDurs] = useState<Record<string, number>>({}), [at, setAt] = useState(() => cuts[0]?.from ?? 0), [playing, setPlaying] = useState(false), [panel, setPanel] = useState<"subs" | "hook" | "frame">("subs");
   const [prog, setProg] = useState<number | null>(null), [err, setErr] = useState(""), [done, setDone] = useState<{ url: string; text: string; name: string } | null>(null), [copied, setCopied] = useState(false);
   const video = useRef<HTMLVideoElement>(null), canvas = useRef<HTMLCanvasElement>(null), track = useRef<HTMLDivElement>(null), dialog = useRef<HTMLDialogElement>(null), stop = useRef(false);
   const cut = cuts[Math.min(sel, cuts.length - 1)] as Cut | undefined, src = cut?.source, dur = src ? durs[src.id] ?? lengthOf(src) : 0;
-  const [W, H] = SIZES[look.shape], len = total(cuts), pics = useStrip(src);
-  const live = useRef({ cuts, sel, look, playing }); live.current = { cuts, sel, look, playing };
+  const [W, H] = SIZES[look.shape], len = total(cuts), { pics, sheet } = useStrip(src);
+  const [waiting, setWaiting] = useState(true);
+  const live = useRef({ cuts, sel, look, playing, sheet, dur }); live.current = { cuts, sel, look, playing, sheet, dur };
+  const spot = useRef(cuts[0]?.from ?? 0); // where the playhead was last put, for the picture shown while the video catches up
 
   const patch = useCallback((d: Partial<Cut>, i = live.current.sel) => setCuts((cs) => cs.map((c, k) => (k === i ? { ...c, ...d } : c))), []);
-  const seek = useCallback((t: number) => { const v = video.current; if (v) v.currentTime = Math.max(0, Math.min(v.duration || t, t)); setAt(t); }, []);
+  const seek = useCallback((t: number) => { spot.current = t; const v = video.current; if (v) v.currentTime = Math.max(0, Math.min(v.duration || t, t)); setAt(t); }, []);
   const halt = useCallback(() => { video.current?.pause(); setPlaying(false); }, []);
   const choose = useCallback((i: number, play = false) => {
     const { cuts: cs, sel: now } = live.current, c = cs[i]; if (!c) return;
     const same = cs[now]?.source.id === c.source.id;
-    setSel(i); if (!play) halt();
+    spot.current = c.from; setSel(i); if (!play) halt();
     if (same) { seek(c.from); if (play) video.current?.play().catch(() => setPlaying(false)); } // another episode starts once it has loaded
   }, [halt, seek]);
 
   useEffect(() => { loadFonts(); }, []);
   // The preview is drawn with the same code as the finished file, and plays the cuts one after another.
   useEffect(() => {
-    let raf = 0, last = -1;
+    let raf = 0, last = -1, late = 0, shown = true;
+    const still = Object.assign(document.createElement("canvas"), { width: SHEET.w, height: SHEET.h }), sg = still.getContext("2d")!;
     const tick = () => {
       raf = requestAnimationFrame(tick);
       const v = video.current, c = canvas.current, g = c?.getContext("2d"), L = live.current, k = L.cuts[L.sel];
       if (!v || !c || !g || !k) return;
       if (!v.paused && !v.seeking && v.currentTime >= k.to - 0.02) { if (L.cuts.length === 1) v.currentTime = k.from; else choose((L.sel + 1) % L.cuts.length, true); }
-      if (Math.abs(v.currentTime - last) > 0.04) { last = v.currentTime; setAt(last); }
-      const before = total(L.cuts.slice(0, L.sel)), t = v.currentTime;
-      draw(g, c.width, c.height, v, v.readyState >= 2 ? v.videoWidth : 0, v.videoHeight, k, L.look, cueAt(k.source, t), t, Math.max(0, before + t - k.from));
+      const ready = v.readyState >= 2, known = v.readyState >= 1;
+      if (known && Math.abs(v.currentTime - last) > 0.04) { last = v.currentTime; setAt(last); }
+      late = ready ? 0 : late || performance.now();
+      const wait = !ready && performance.now() - late > 350;
+      if (wait !== shown) { shown = wait; setWaiting(wait); }
+      const before = total(L.cuts.slice(0, L.sel)), t = ready ? v.currentTime : spot.current, at = Math.max(0, before + t - k.from), cue = cueAt(k.source, t);
+      // Until the video has the frame, the nearest one from the sheet stands in, so dragging always shows where you are.
+      if (ready) draw(g, c.width, c.height, v, v.videoWidth, v.videoHeight, k, L.look, cue, t, at);
+      else if (L.sheet) { const [x, y] = sheetFrame(t, L.dur); sg.drawImage(L.sheet, x, y, SHEET.w, SHEET.h, 0, 0, SHEET.w, SHEET.h); draw(g, c.width, c.height, still, SHEET.w, SHEET.h, k, L.look, cue, t, at); }
+      else if (!known) draw(g, c.width, c.height, still, 0, 0, k, L.look, undefined, t, at);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
@@ -97,7 +120,7 @@ export default function Editor({ p, first, moment, onRules, onSubmit }: { p: Pro
   };
   const remove = (i: number) => { if (cuts.length < 2) return; const c = cuts.filter((_, k) => k !== i), n = clamp(i <= sel ? sel - (i < sel ? 1 : 0) : sel, 0, c.length - 1); halt(); setCuts(c); setSel(n); seek(c[n].from); };
   const move = (i: number, d: number) => { const c = [...cuts], [k] = c.splice(i, 1); c.splice(i + d, 0, k); setCuts(c); setSel(i + d); };
-  const swap = (s: Source) => { if (s.id === src?.id || !cut) return; halt(); setErr(""); setCuts(cuts.map((c, i) => (i === sel ? { ...newCut(s), key: c.key, zoom: c.zoom, whole: c.whole } : c))); setAt(s.start ?? 0); };
+  const swap = (s: Source) => { if (s.id === src?.id || !cut) return; halt(); setErr(""); setCuts(cuts.map((c, i) => (i === sel ? { ...newCut(s), key: c.key, zoom: c.zoom, whole: c.whole } : c))); setAt(s.start ?? 0); spot.current = s.start ?? 0; };
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -163,7 +186,7 @@ export default function Editor({ p, first, moment, onRules, onSubmit }: { p: Pro
     if (!src || !cut) return;
     setDurs((d) => ({ ...d, [src.id]: v.duration }));
     setCuts((cs) => cs.map((c) => (c.source.id === src.id && c.to > v.duration ? { ...c, to: v.duration, from: Math.min(c.from, Math.max(0, v.duration - MIN)) } : c)));
-    v.currentTime = cut.from + 0.01;
+    v.currentTime = Math.max(cut.from, Math.min(cut.to - 0.05, spot.current)) + 0.01;
     if (live.current.playing) v.play().catch(() => setPlaying(false));
   };
   const shape = (s: Shape) => setLook({ ...look, shape: s, subY: SUB_Y[s] });
@@ -180,8 +203,8 @@ export default function Editor({ p, first, moment, onRules, onSubmit }: { p: Pro
 
       <section className="cx-stage" aria-label="Preview">
         <div className="cx-seg" role="radiogroup" aria-label="Shape">{SHAPES.map(([s, l]) => <button key={s} role="radio" aria-checked={look.shape === s} className={look.shape === s ? "on" : ""} onClick={() => shape(s)}><i style={{ aspectRatio: s.replace(":", "/") }} />{l}</button>)}</div>
-        <div className="cx-screen" data-shape={look.shape}><canvas ref={canvas} width={W / 2} height={H / 2} style={{ aspectRatio: `${W}/${H}` }} onPointerDown={pan} data-pan={!cut.whole} aria-label="Preview. Click to play, drag to move the picture." /></div>
-        <video key={src.id} ref={video} src={src.video} crossOrigin="anonymous" playsInline preload="auto" className="clip-hidden" onLoadedMetadata={(e) => loaded(e.currentTarget)} onError={() => { halt(); setErr("That episode couldn't be loaded. Pick another one."); }} />
+        <div className="cx-screen" data-shape={look.shape}><canvas ref={canvas} width={W / 2} height={H / 2} style={{ aspectRatio: `${W}/${H}` }} onPointerDown={pan} data-pan={!cut.whole} aria-label="Preview. Click to play, drag to move the picture." />{waiting && <span className="cx-wait" role="status"><i />{sheet ? "Sharpening…" : "Loading the episode…"}</span>}</div>
+        <video key={src.id} ref={video} src={src.edit ?? src.video} crossOrigin="anonymous" playsInline preload="auto" className="clip-hidden" onLoadedMetadata={(e) => loaded(e.currentTarget)} onError={() => { halt(); setErr("That episode couldn't be loaded. Pick another one."); }} />
       </section>
 
       <aside className="cx-side">
@@ -228,7 +251,7 @@ export default function Editor({ p, first, moment, onRules, onSubmit }: { p: Pro
             <div className="cx-ruler num" onPointerDown={drag("seek")}>{marks.map((t) => <span key={t} style={{ left: pct(t) }}>{Math.floor(t / 60)}:{String(t % 60).padStart(2, "0")}</span>)}</div>
             {(src.cues?.length ?? 0) > 0 && <div className="cx-cues">{src.cues!.map((c, i) => <button key={i} style={{ left: pct(c.start), width: pct(c.end - c.start) }} title={`${c.who ? `${c.who}: ` : ""}${c.en}`} onClick={() => seek(c.start + 0.05)}>{c.en}</button>)}</div>}
             <div className="cx-film" onPointerDown={drag("seek")}>
-              {Array.from({ length: 14 }, (_, i) => (pics[i] ? <img key={i} src={pics[i]} alt="" draggable={false} /> : <i key={i} />))}
+              {Array.from({ length: 14 }, (_, i) => (pics[i] ? <img key={i} src={pics[i]} alt="" draggable={false} /> : <i key={i} className="cx-ghosted" />))}
               {cuts.map((c, i) => i !== sel && c.source.id === src.id && <button key={c.key} className="cx-ghost num" style={{ left: pct(c.from), width: pct(c.to - c.from) }} onPointerDown={(e) => e.stopPropagation()} onClick={() => choose(i)} aria-label={`Select cut ${i + 1}`}>{i + 1}</button>)}
               <div className="cx-range-box" style={{ left: pct(cut.from), width: pct(cut.to - cut.from) }} onPointerDown={drag("move")}>
                 <span role="slider" tabIndex={0} aria-label="Start of the cut" aria-valuemin={0} aria-valuemax={Math.round(dur)} aria-valuenow={Number(cut.from.toFixed(1))} aria-valuetext={clock(cut.from)} onPointerDown={drag("from")} onKeyDown={nudge("from")} />

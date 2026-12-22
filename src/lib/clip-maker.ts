@@ -99,6 +99,9 @@ export function draw(g: Ctx, W: number, H: number, img: CanvasImageSource, w: nu
   g.shadowColor = "rgba(0,0,0,.8)"; g.shadowBlur = 8 * u; g.fillStyle = "rgba(255,255,255,.82)";
   g.fillText("夢森 yumori.studio", W - 28 * u, 48 * u); g.shadowBlur = 0; g.shadowColor = "transparent";
 }
+/** The sheet of small frames made for each episode: 6 across, 5 down, spread evenly over its length. */
+export const SHEET = { across: 6, down: 5, n: 30, w: 256, h: 144 };
+export const sheetFrame = (t: number, length: number) => { const i = Math.max(0, Math.min(SHEET.n - 1, Math.floor((t / (length || 1)) * SHEET.n))); return [(i % SHEET.across) * SHEET.w, Math.floor(i / SHEET.across) * SHEET.h] as const; };
 export const cueAt = (s: Source | undefined, t: number) => s?.cues?.find((c) => t >= c.start && t < c.end);
 
 /** The canvas falls back to a system font until these are in. */

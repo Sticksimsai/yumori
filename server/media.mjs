@@ -5,6 +5,7 @@ import { copyFile, mkdir, open, readdir, rename, rm, stat } from "node:fs/promis
 import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Readable } from "node:stream";
 
 const NAME = /^[A-Za-z0-9_-]{1,80}\.(mp4|jpg)$/;
 const PART = 1024 * 1024;
@@ -12,7 +13,7 @@ const PART = 1024 * 1024;
 export async function createMedia({ env = process.env, pool = null, origin = "", dir = join(tmpdir(), "yumori-media"), maxLocal = 1.5e9 } = {}) {
   if (!pool && env.DATABASE_URL) {
     const { default: pg } = await import("pg");
-    pool = new pg.Pool({ connectionString: env.DATABASE_URL, max: 2, ssl: /\.render\.com/.test(env.DATABASE_URL) ? { rejectUnauthorized: false } : undefined });
+    pool = new pg.Pool({ connectionString: env.DATABASE_URL, max: 4, ssl: /\.render\.com/.test(env.DATABASE_URL) ? { rejectUnauthorized: false } : undefined });
     pool.on("error", (e) => console.error("media_pool", e.message));
   }
   await mkdir(dir, { recursive: true });
@@ -82,10 +83,37 @@ export async function createMedia({ env = process.env, pool = null, origin = "",
     return now ? { path, size: now.size } : null;
   }
 
+  /** How big a file is in Postgres, without reading it. */
+  async function sizeOf(name) {
+    if (!pool || !NAME.test(name)) return 0;
+    const r = (await pool.query("SELECT part, octet_length(bytes) AS len FROM yumori_media WHERE name = $1 ORDER BY part DESC LIMIT 1", [name])).rows[0];
+    return r ? Number(r.part) * PART + Number(r.len) : 0;
+  }
+  /** Bytes start..end straight from Postgres, a part at a time, so nobody waits for a whole file after a deploy. */
+  async function* fromDb(name, start, end) {
+    for (let part = Math.floor(start / PART); part * PART <= end; part++) {
+      const row = (await pool.query("SELECT bytes FROM yumori_media WHERE name = $1 AND part = $2", [name, part])).rows[0];
+      if (!row) throw new Error("missing part");
+      yield row.bytes.subarray(Math.max(0, start - part * PART), Math.min(row.bytes.length, end - part * PART + 1));
+    }
+  }
+  // Files people are watching are copied to disk one at a time, so the copying never crowds out the watching.
+  const queue = [];
+  let filling = false;
+  async function fill(name) {
+    if (!queue.includes(name) && !loading.has(name)) queue.push(name);
+    if (filling) return;
+    filling = true;
+    try { while (queue.length) await local(queue.shift()).catch((e) => console.error("media_fill", e instanceof Error ? e.message : e)); } finally { filling = false; }
+  }
+
   /** `as` sends it as a download under that file name. */
   async function serve(name, req, res, as) {
-    const f = await local(name);
-    if (!f) return false;
+    if (!NAME.test(name)) return false;
+    const have = await stat(join(dir, name)).catch(() => null);
+    const f = have ? { path: join(dir, name), size: have.size } : { path: null, size: await sizeOf(name) };
+    if (!f.size) return false;
+    if (!f.path) fill(name);
     const head = { "content-type": name.endsWith(".jpg") ? "image/jpeg" : "video/mp4", "accept-ranges": "bytes", "cache-control": "public, max-age=31536000, immutable", "access-control-allow-origin": "*", ...(as ? { "content-disposition": `attachment; filename="${as}"` } : {}) };
     const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? "");
     let start = 0, end = f.size - 1, code = 200;
@@ -97,7 +125,7 @@ export async function createMedia({ env = process.env, pool = null, origin = "",
     }
     res.writeHead(code, { ...head, "content-length": end - start + 1, ...(code === 206 ? { "content-range": `bytes ${start}-${end}/${f.size}` } : {}) });
     if (req.method === "HEAD") { res.end(); return true; }
-    const s = createReadStream(f.path, { start, end });
+    const s = f.path ? createReadStream(f.path, { start, end }) : Readable.from(fromDb(name, start, end), { objectMode: false, highWaterMark: 1 });
     s.on("error", () => res.destroy());
     res.on("close", () => s.destroy());
     s.pipe(res);

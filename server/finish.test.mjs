@@ -66,6 +66,7 @@ test("media survives a wiped disk and serves ranges", async () => {
   const query = async (q, a = []) => {
     if (q.startsWith("INSERT")) rows.set(`${a[0]}#${a[1]}`, Buffer.from(a[2]));
     if (q.startsWith("DELETE")) for (const k of [...rows.keys()]) if (k.startsWith(`${a[0]}#`)) rows.delete(k);
+    if (q.includes("octet_length")) { const k = [...rows.keys()].filter((x) => x.startsWith(`${a[0]}#`)).map((x) => Number(x.split("#")[1])).sort((x, y) => y - x)[0]; return { rows: k === undefined ? [] : [{ part: k, len: rows.get(`${a[0]}#${k}`).length }] }; }
     if (q.startsWith("SELECT bytes")) return { rows: rows.has(`${a[0]}#${a[1]}`) ? [{ bytes: rows.get(`${a[0]}#${a[1]}`) }] : [] };
     if (q.startsWith("SELECT DISTINCT")) return { rows: [...new Set([...rows.keys()].map((k) => k.split("#")[0]))].map((name) => ({ name })) };
     return { rows: [] };
@@ -115,4 +116,12 @@ test("showdowns finished before subtitle times were kept get them worked out, wi
   await f.tick(); await f.tick();
   assert.deepEqual(asked, ["https://api/media/raw.mp4"]);
   assert.equal(p.finish.cues[0].who, "tetsu");
+});
+
+test("each showdown gets its light editing copies: the quick ones for all, then the full-size ones", async () => {
+  const mk = (id, at) => grand({ id, at, finish: { state: "done", raw: `https://api/media/${id}.mp4`, cues: [] } }), a = mk("old", "2026-12-20T00:00:00Z"), b = mk("new", "2026-12-21T00:00:00Z"), did = [];
+  const f = createFinisher({ store: { posts: [a, b], save: async () => {} }, ffmpeg: "x", env: {}, log: quiet, nameOf: (x) => x, media: { put: async (n) => `https://api/media/${n}` }, kits: async ({ source, step }) => { did.push(`${step} ${source.split("/").pop()}`); return step === "edit" ? { edit: "e", strip: "s" } : { clean: "c" }; } });
+  for (let i = 0; i < 6; i++) await f.tick();
+  assert.deepEqual(did, ["edit new.mp4", "edit old.mp4", "clean new.mp4", "clean old.mp4"]);
+  assert.deepEqual(b.finish.kit, { edit: "https://api/media/new-edit.mp4", strip: "https://api/media/new-strip.jpg", clean: "https://api/media/new-clean.mp4" });
 });

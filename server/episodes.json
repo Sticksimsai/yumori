@@ -35,7 +35,9 @@
         "who": "Tetsu"
       }
     ],
-    "cleanLength": "0:44"
+    "cleanLength": "0:44",
+    "edit": "/episodes/kurayami-s4-finale-edit.mp4",
+    "strip": "/episodes/kurayami-s4-finale-strip.jpg"
   },
   {
     "id": "ep-baek-s4-finale",
@@ -79,6 +81,8 @@
         "who": "Baek Ryu"
       }
     ],
-    "cleanLength": "0:44"
+    "cleanLength": "0:44",
+    "edit": "/episodes/baek-s4-finale-edit.mp4",
+    "strip": "/episodes/baek-s4-finale-strip.jpg"
   }
 ]
