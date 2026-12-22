@@ -30,6 +30,8 @@ import { createPreviews } from "./preview.mjs";
 import { createStore } from "./store.mjs";
 import { createStudio, createStudioStore, StudioError, streamFile } from "./studio.mjs";
 import { loadEpisodes, withEpisodes } from "./episodes.mjs";
+import { createFinisher, onAir } from "./finish.mjs";
+import { createMedia } from "./media.mjs";
 
 const env = process.env;
 const store = await createStore(env);
@@ -53,7 +55,7 @@ const publish = (posts) => {
 async function onSceneChange(scene) {
   const c = scene.keyArtUrl ? store.characters.get(scene.people[0].id) : null;
   if (c && !c.keyArtUrl) c.keyArtUrl = scene.keyArtUrl;
-  publish(story.settle(scene));
+  publish(finisher.mark(story.settle(scene)));
   // Pieces ordered by hand (the admin endpoint) carry a caption but no story.
   if (scene.state === "done" && scene.meta?.caption && !scene.meta.subject && !scene.meta.posted) {
     scene.meta.posted = true;
@@ -76,6 +78,15 @@ const coins = createCoinStats({ rpcUrl: launch.config?.rpcUrl });
 const studioDb = await createStudioStore(env);
 let ffmpegPath = null;
 try { ffmpegPath = (await import("ffmpeg-static")).default; } catch { /* exports stay off without ffmpeg */ }
+// Showdowns and long episodes get the logo, a title card and English subtitles before they air.
+const mediaStore = await createMedia({ env, origin: apiOrigin }).catch((e) => { console.error("media_store_off", e instanceof Error ? e.message : e); return null; });
+const finisher = createFinisher({
+  store, ffmpeg: ffmpegPath, env, media: apiOrigin ? mediaStore : null,
+  nameOf: (id) => store.characters.get(id)?.name ?? CAST[id]?.name ?? id,
+  tickerOf: (id) => store.characters.get(id)?.ticker,
+});
+finisher.start();
+setInterval(() => mediaStore?.prune(new Set(store.posts.map((p) => `${p.id}.mp4`))).catch((e) => console.warn("media_prune", e?.message)), 6 * 3600_000).unref();
 const studioRpc = env.SOLANA_RPC_URL || (env.HELIUS_API_KEY ? `https://mainnet.helius-rpc.com/?api-key=${env.HELIUS_API_KEY}` : "");
 const studioChain = studioRpc ? new (await import("@solana/web3.js")).Connection(studioRpc, "confirmed") : null;
 /** Characters a studio shot can cast: the example cast and every launched character with key art. */
@@ -108,6 +119,12 @@ const hidden = new Set((env.HIDDEN_POSTS ?? "").split(",").map((s) => s.trim()).
 const isHidden = (id) => !!id && [...hidden].some((h) => h.length >= 8 && id.startsWith(h));
 const visible = (posts) => (hidden.size ? posts.filter((p) => !isHidden(p.id) && !isHidden(p.replyTo)) : posts);
 
+/** Posts ready to be seen: a showdown whose finished cut is still being made waits backstage, with its replies. */
+function airing() {
+  const held = new Set(store.posts.filter((p) => !onAir(p)).map((p) => p.id));
+  return store.posts.filter((p) => !held.has(p.id) && !held.has(p.replyTo)).map(({ finish, ...p }) => p);
+}
+
 function state() {
   return {
     config: {
@@ -119,7 +136,7 @@ function state() {
     },
     characters: [...store.characters.values()].map(({ id, name, kanji, tint, ticker, world, bio, mint, keyArtUrl, launchedAt }) => ({ id, name, kanji, tint, ticker, world, bio, mint, keyArtUrl, avatarUrl: keyArtUrl && apiOrigin ? `${apiOrigin}/pfp/${id}.png` : undefined, launchedAt })),
     arcs: story.arcs(),
-    posts: visible(withEpisodes(store.posts, episodes)),
+    posts: visible(withEpisodes(airing(), episodes)),
   };
 }
 
@@ -165,8 +182,13 @@ createServer(async (req, res) => {
     }
     // YUME 1.0 is not open yet: only a deployment with STUDIO_OPEN=1 (the private preview) serves the studio.
     if (env.STUDIO_OPEN !== "1" && path.startsWith("/v1/studio/")) return send(res, 503, { error: "studio_coming_soon", message: "YUME 1.0 is coming soon" });
+    const film = (req.method === "GET" || req.method === "HEAD") && path.match(/^\/media\/([A-Za-z0-9_-]{1,80}\.mp4)$/);
+    if (film) {
+      if (mediaStore && (await mediaStore.serve(film[1], req, res))) return;
+      return send(res, 404, { error: "not_found" });
+    }
     if (req.method === "GET") {
-      if (path === "/health") return send(res, 200, { ok: true, launch: Boolean(launch.config), scenes: pipeline.configured, higgsfieldKey: hfKey.ok === null ? "not_checked" : hfKey.ok ? "accepted" : hfKey.reason, durable: store.durable, autoclaim: autoclaim.status() });
+      if (path === "/health") return send(res, 200, { ok: true, launch: Boolean(launch.config), scenes: pipeline.configured, higgsfieldKey: hfKey.ok === null ? "not_checked" : hfKey.ok ? "accepted" : hfKey.reason, durable: store.durable, finisher: finisher.status(), autoclaim: autoclaim.status() });
       if (path === "/v1/state") return send(res, 200, state(), { "cache-control": "public, max-age=15" });
       if (path === "/v1/scenes") return send(res, 200, { scenes: pipeline.list() });
       if (path === "/v1/studio/config") return send(res, 200, studio.config(studioCast().map(({ look, keyArtUrl, ...c }) => c)), { "cache-control": "public, max-age=60" });
