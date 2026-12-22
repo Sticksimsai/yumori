@@ -33,6 +33,7 @@ import { loadEpisodes, withEpisodes } from "./episodes.mjs";
 import { createFinisher, onAir } from "./finish.mjs";
 import { createMedia } from "./media.mjs";
 import { createMirror } from "./mirror.mjs";
+import { ClipError, createClips, createClipStore } from "./clips.mjs";
 
 const env = process.env;
 const store = await createStore(env);
@@ -105,6 +106,18 @@ const stats = createStats({ store, pipeline, characters: () => [...store.charact
 // Auto-claim: sends each coin's creator fees from its Pump vault to the treasury (permissionless; CLAIM_PAYER_KEY only pays the network fee).
 const autoclaim = createAutoClaim({ store, coins: () => [...store.characters.values()], env, rpcUrl: launch.config?.rpcUrl || studioRpc });
 autoclaim.start();
+// Clippers: people cut their own clips, post them on X and are paid for real views. Closed until CLIPS_OPEN=1.
+const CLIP_BASE = ["showdown", "episode"];
+const clips = createClips({
+  env, db: await createClipStore(env), chain: studioChain,
+  series: () => [...store.characters.values()].filter((c) => c.mint).map((c) => ({ id: c.id, name: c.name })),
+  // Only whole episodes and showdowns, never the short scenes: cutting is the clipper's job.
+  sources: () => visible(withEpisodes(airing(), episodes)).filter((p) => p.video && (p.grand || CLIP_BASE.includes(p.beat))).slice(0, 40)
+    .map((p) => ({ id: p.id, charId: p.charId, feat: p.feat ?? [], at: p.at, title: p.title ?? null, kind: p.grand ? "Grand showdown" : p.beat === "episode" ? "Episode" : "Showdown", length: p.length, start: p.intro ? p.intro + (p.grand || p.beat === "episode" ? 3.6 : 2.6) : 0, video: p.video, poster: p.poster })),
+  fees: async () => (await stats.get()).fees,
+});
+story.setPace?.(clips.pace);
+clips.start();
 const visitor = (req) => String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").split(",")[0].trim();
 // ALLOWED_ORIGIN may list several origins, comma separated (the custom domain and the onrender one).
 const origins = (env.ALLOWED_ORIGIN || site).split(",").map((o) => o.trim().replace(/\/$/, "")).filter(Boolean);
@@ -137,6 +150,7 @@ function state() {
         : { live: false, missing: launch.missing },
       scenes: pipeline.configured,
       durable: store.durable,
+      clips: clips.open,
     },
     characters: [...store.characters.values()].map(({ id, name, kanji, tint, ticker, world, bio, mint, keyArtUrl, launchedAt }) => ({ id, name, kanji, tint, ticker, world, bio, mint, keyArtUrl, avatarUrl: keyArtUrl && apiOrigin ? `${apiOrigin}/pfp/${id}.png` : undefined, launchedAt })),
     arcs: story.arcs(),
@@ -192,9 +206,12 @@ createServer(async (req, res) => {
       return send(res, 404, { error: "not_found" });
     }
     if (req.method === "GET") {
-      if (path === "/health") return send(res, 200, { ok: true, launch: Boolean(launch.config), scenes: pipeline.configured, higgsfieldKey: hfKey.ok === null ? "not_checked" : hfKey.ok ? "accepted" : hfKey.reason, durable: store.durable, finisher: finisher.status(), backup: mirror.status(), autoclaim: autoclaim.status() });
+      if (path === "/health") return send(res, 200, { ok: true, launch: Boolean(launch.config), scenes: pipeline.configured, higgsfieldKey: hfKey.ok === null ? "not_checked" : hfKey.ok ? "accepted" : hfKey.reason, durable: store.durable, finisher: finisher.status(), backup: mirror.status(), clips: { open: clips.open, ...clips.ready }, autoclaim: autoclaim.status() });
       if (path === "/v1/state") return send(res, 200, state(), { "cache-control": "public, max-age=15" });
       if (path === "/v1/scenes") return send(res, 200, { scenes: pipeline.list() });
+      if (path === "/v1/clips") return send(res, 200, clips.program(), { "cache-control": "public, max-age=30" });
+      if (path === "/v1/clips/me") return send(res, 200, clips.mine(clips.auth(bearer(req))), { "cache-control": "no-store" });
+      if (path === "/v1/clips/admin") { clips.auth(bearer(req), true); return send(res, 200, clips.admin(), { "cache-control": "no-store" }); }
       if (path === "/v1/studio/config") return send(res, 200, studio.config(studioCast().map(({ look, keyArtUrl, ...c }) => c)), { "cache-control": "public, max-age=60" });
       if (path === "/v1/studio/me") return send(res, 200, studio.me(studio.auth(bearer(req))));
       const sshot = path.match(/^\/v1\/studio\/shots\/([0-9a-f-]{36})$/);
@@ -285,6 +302,20 @@ createServer(async (req, res) => {
         if (ex) return send(res, 202, await studio.startExport(wallet, ex[1]));
         return send(res, 404, { error: "not_found" });
       }
+      if (path.startsWith("/v1/clips/")) {
+        const body = await readBody(req);
+        if (path === "/v1/clips/session") return send(res, 200, await clips.session(body.token));
+        if (path === "/v1/clips/signout") return send(res, 200, await clips.signOut(bearer(req)));
+        const staff = path.startsWith("/v1/clips/admin/"), me = clips.auth(bearer(req), staff);
+        if (path === "/v1/clips/wallet") return send(res, 200, await clips.setWallet(me, body.wallet));
+        if (path === "/v1/clips/submit") return send(res, 200, await clips.submit(me, body.url));
+        if (path === "/v1/clips/admin/review") return send(res, 200, await clips.review(me, String(body.id), body.decision, body.note));
+        if (path === "/v1/clips/admin/ban") return send(res, 200, await clips.ban(me, String(body.id), body.banned));
+        if (path === "/v1/clips/admin/close") return send(res, 200, await clips.closeWeek(me, body.week));
+        if (path === "/v1/clips/admin/pay") return send(res, 200, await clips.preparePay(me, String(body.id), String(body.payer), body.again === true));
+        if (path === "/v1/clips/admin/paid") return send(res, 200, await clips.confirmPay(me, String(body.id), body.signature));
+        return send(res, 404, { error: "not_found" });
+      }
       if (path === "/v1/preview") {
         const body = await readBody(req);
         return send(res, 202, await previews.create({ look: body.look, world: body.world, visitor: visitor(req) }));
@@ -319,6 +350,7 @@ createServer(async (req, res) => {
     return send(res, 404, { error: "not_found" });
   } catch (e) {
     if (e instanceof LaunchError) return send(res, e.status, { error: e.code, detail: e.detail });
+    if (e instanceof ClipError) return send(res, e.status === 202 ? 409 : e.status, { error: e.code, detail: e.detail, ...e.extra });
     if (e instanceof StudioError) return send(res, e.status, { error: e.code, detail: e.detail });
     if (e instanceof HiggsfieldError) return send(res, HF_STATUS[e.code] ?? 502, { error: e.code, detail: HF_STATUS[e.code] ? e.message : undefined });
     if (e instanceof Error && /beats must be/.test(e.message)) return send(res, 400, { error: "bad_beats", detail: e.message });

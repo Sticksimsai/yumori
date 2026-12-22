@@ -742,6 +742,9 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
    * Kling episode (a whole day, Japanese dialogue) every EPISODE_EVERY_MIN (a week); they still appear in launched
    * characters' crossovers. At most MAX_STARTS_PER_CHECK (3) pieces start per check.
    */
+  /** Per-character pacing, set by the clippers programme: the series people clip most gets new pieces sooner. */
+  let pace = () => 1;
+  const setPace = (f) => { pace = f; };
   async function schedule() {
     const t = now().getTime();
     const min = (k, d) => Math.max(0, Number(env[k] ?? d)) * 60_000;
@@ -772,9 +775,9 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
           if (originalGap > 0 && t - at(c.story.at) >= originalGap && !working(c.id, false)) started.push(await run(c, all));
         } else if (episodeGap > 0 && (b.state === "ok" || b.state === "off") && c.story.beat >= 1 && t - at(c.story.episodeAt) >= episodeGap && !working(c.id, false)) {
           started.push(await episode(c, all));
-        } else if (t - at(c.story.at) >= sceneGap && !working(c.id, false)) {
+        } else if (t - at(c.story.at) >= sceneGap * pace(c.id) && !working(c.id, false)) {
           started.push(await run(c, all));
-        } else if (t - Math.max(at(c.story.at), at(c.story.momentAt)) >= stillGap && !working(c.id, true)) {
+        } else if (t - Math.max(at(c.story.at), at(c.story.momentAt)) >= stillGap * pace(c.id) && !working(c.id, true)) {
           started.push(await moment(c, all));
         }
       } catch (e) {
@@ -924,5 +927,5 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
   /** A newly launched character starts their arc with the origin beat. */
   const begin = (id) => tick(id);
 
-  return { budget, tick, begin, settle, arcs, roster, schedule, moment, episode };
+  return { budget, tick, begin, settle, arcs, roster, schedule, setPace, moment, episode };
 }

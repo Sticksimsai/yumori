@@ -1,4 +1,4 @@
-import { StrictMode, useEffect } from "react";
+import { lazy, StrictMode, Suspense, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Route, Routes, useLocation } from "react-router-dom";
 import "./styles.css";
@@ -13,6 +13,8 @@ import Studio from "./routes/StudioEditor";
 // YUME 1.0 is "coming soon" on the live site: the editor opens only on the private preview and locally.
 const STUDIO_OPEN = /studio-preview|localhost|127\.0\.0\.1/.test(window.location.hostname);
 import Stats from "./routes/Stats";
+const Clip = lazy(() => import("./routes/Clip"));
+const ClipTeam = lazy(() => import("./routes/ClipTeam"));
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -34,6 +36,8 @@ function App() {
       <Route path="/launch" element={<Launch />} />
       <Route path="/docs" element={<Docs />} />
       <Route path="/studio" element={STUDIO_OPEN ? <Studio /> : <Home />} />
+      <Route path="/clip" element={<Suspense fallback={null}><Clip /></Suspense>} />
+      <Route path="/clip/team" element={<Suspense fallback={null}><ClipTeam /></Suspense>} />
       <Route path="/stats" element={<Stats />} />
       <Route path="*" element={<Home />} />
     </Routes>
