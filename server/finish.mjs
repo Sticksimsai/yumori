@@ -267,7 +267,7 @@ export function createFinisher({ store, ffmpeg, env = process.env, nameOf, ticke
   }
   /** Called with fresh posts before they are published. */
   const mark = (posts) => { if (enabled) for (const p of posts) if (wantsFinish(p)) p.finish = { ...p.finish, state: "pending", tries: 0 }; return posts; };
-  return { start, tick, mark, backfill, enabled, status: () => ({ on: enabled, waiting: store.posts.filter((p) => ["pending", "redo"].includes(p.finish?.state)).length, done: store.posts.filter((p) => p.finish?.state === "done").length, failed: store.posts.filter((p) => p.finish?.state === "failed").length }) };
+  return { start, tick, mark, busy: () => busy, backfill, enabled, status: () => ({ on: enabled, waiting: store.posts.filter((p) => ["pending", "redo"].includes(p.finish?.state)).length, done: store.posts.filter((p) => p.finish?.state === "done").length, failed: store.posts.filter((p) => p.finish?.state === "failed").length }) };
 }
 
 // Child process: `node server/finish.mjs voice.f32` prints when people speak.

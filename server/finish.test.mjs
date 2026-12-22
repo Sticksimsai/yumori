@@ -6,6 +6,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { cardFor, createFinisher, HOLD_MS, onAir, placeLines, subsAss, wantsFinish } from "./finish.mjs";
 import { createMedia } from "./media.mjs";
+import { createMirror } from "./mirror.mjs";
 
 const quiet = { log() {}, error() {} };
 const grand = (o = {}) => ({ id: "aaaaaaaa-1", charId: "kurayami", at: new Date().toISOString(), beat: "showdown", grand: true, ep: 72, versus: "Vael Hoarwick", feat: ["tetsu"], title: { jp: "最後の鐘", en: "The Last Toll" }, video: "https://cdn.example/raw.mp4", shots: 9, lines: [{ jp: "俺がいる。", en: "I'm here.", shot: 5, speaker: "tetsu" }], ...o });
@@ -88,4 +89,22 @@ test("media survives a wiped disk and serves ranges", async () => {
   assert.equal((await fetch(`${at}/x.mp4`)).status, 404);
   srv.close();
   await Promise.all([a, b].map((d) => rm(d, { recursive: true, force: true })));
+});
+
+test("art is copied to our own store and every link is swapped, once", async () => {
+  const cdn = "https://d3u0tzju9qaucj.cloudfront.net/a/b/";
+  const { default: sharp } = await import("sharp");
+  const png = await sharp({ create: { width: 8, height: 8, channels: 3, background: "red" } }).png().toBuffer();
+  const store = { characters: new Map([["k", { keyArtUrl: `${cdn}1.png`, story: { forms: [`${cdn}1.png`] } }]]), launches: new Map(), previews: new Map(), scenes: new Map([["s", { videoUrl: `${cdn}v.mp4`, people: [{ keyArtUrl: `${cdn}1.png` }] }]]), posts: [{ id: "p", image: `${cdn}old.png`, text: `see ${cdn}1.png`, video: "/episodes/x.mp4" }], meta: {}, save: async () => {} };
+  const puts = [], asked = [];
+  const m = createMirror({ store, env: {}, log: { log() {}, warn() {}, error() {} }, media: { put: async (n) => { puts.push(n); return `https://api/media/${n}?v=1`; } }, fetcher: async (u) => { asked.push(u); return u.includes("old") ? new Response("", { status: 404 }) : new Response(u.endsWith("mp4") ? "film" : png); } });
+  for (let i = 0; i < 6; i++) await m.tick();
+  const art = store.characters.get("k");
+  assert.match(art.keyArtUrl, /^https:\/\/api\/media\/[0-9a-f]{32}\.jpg/);
+  assert.equal(art.story.forms[0], art.keyArtUrl);
+  assert.equal(store.scenes.get("s").people[0].keyArtUrl, art.keyArtUrl);
+  assert.match(store.scenes.get("s").videoUrl, /\.mp4\?v=1$/);
+  assert.deepEqual([asked.length, puts.length, m.status().left, m.status().gone], [3, 2, 0, 1]);
+  assert.equal(store.posts[0].image, `${cdn}old.png`);
+  assert.equal(m.inUse().size, 2);
 });
