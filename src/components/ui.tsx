@@ -70,7 +70,7 @@ export function Bar({ pct, height = 6 }: { pct: number; height?: number }) {
   );
 }
 
-/** Placeholder scene art until real Happy Wan frames exist: halftone in the character's colour. */
+/** Placeholder scene art until real frames exist: halftone in the character's colour. */
 export function Tile({ glyph, tint, tl, br, ratio = "16 / 9", size = 96, className = "", muted = false }: {
   glyph: string; tint: string; tl?: string; br?: string; ratio?: string; size?: number; className?: string; muted?: boolean;
 }) {
