@@ -118,7 +118,7 @@ const clips = createClips({
       // `clean` is the picture alone: no intro, no burned-in subtitles. Subtitles come as timed text, so they fit any shape.
       const f = store.posts.find((x) => x.id === p.id)?.finish, clean = f?.state === "done" && f.cues ? f.raw : p.clean ?? (p.intro || p.subs ? undefined : p.video), cues = f?.cues ?? p.cues ?? [];
       const burnt = p.intro ? p.intro + (p.grand || p.beat === "episode" ? 3.6 : 2.6) : 0;
-      return { id: p.id, charId: p.charId, feat: p.feat ?? [], at: p.at, title: p.title ?? null, kind: p.grand ? "Grand showdown" : p.beat === "episode" ? "Episode" : "Showdown", ep: p.ep, length: (clean && (p.cleanLength ?? shorter(p.length, burnt))) || p.length, poster: p.poster, full: p.video, video: clean ?? p.video, clean: Boolean(clean), start: clean ? 0 : burnt, cues: clean ? cues : [] };
+      return { id: p.id, charId: p.charId, feat: p.feat ?? [], at: p.at, title: p.title ?? null, kind: p.grand ? "Grand showdown" : p.beat === "episode" ? "Episode" : "Showdown", ep: p.ep, length: (clean && (p.cleanLength ?? shorter(p.length, burnt))) || p.length, poster: p.poster, full: p.video, video: (clean && f?.kit?.clean) || (clean ?? p.video), edit: (clean && f?.kit?.edit) || p.edit, strip: (clean && f?.kit?.strip) || p.strip, clean: Boolean(clean), start: clean ? 0 : burnt, cues: clean ? cues : [] };
     }),
   fees: async () => (await stats.get()).fees,
 });
@@ -152,7 +152,7 @@ function fileName(p, clean) {
 /** GET /download/<post id>.mp4 (?clean=1 for the version without the intro and subtitles). */
 async function download(id, clean, req, res) {
   const p = visible(airing()).some((x) => x.id === id) && store.posts.find((x) => x.id === id);
-  const url = p ? (clean ? p.finish?.raw : p.video) : undefined, ours = url?.match(/\/media\/([A-Za-z0-9_-]{1,80}\.mp4)/)?.[1];
+  const url = p ? (clean ? p.finish?.kit?.clean ?? p.finish?.raw : p.video) : undefined, ours = url?.match(/\/media\/([A-Za-z0-9_-]{1,80}\.mp4)/)?.[1];
   if (!url) return false;
   if (ours && mediaStore) return mediaStore.serve(ours, req, res, fileName(p, clean));
   // Not copied to our store yet: pass it through so it still arrives with a proper name.

@@ -187,6 +187,28 @@ export async function timeVideo({ ffmpeg, source, work, lines = [], shots }) {
 }
 const tidy = (cues) => cues.map(({ start, end, en, who }) => ({ start: Math.round(start * 100) / 100, end: Math.round(end * 100) / 100, en, who }));
 
+/**
+ * What the clip editor works with. First "edit": a sheet of 30 small frames for the timeline and a light 540p copy to
+ * scrub through. Then "clean": a full-size copy at a sensible bitrate for the finished clip. The originals run past 100 MB.
+ */
+export async function kitVideo({ ffmpeg, source, work, step }) {
+  const src = join(work, "src.mp4");
+  await grab(source, src);
+  const seconds = secondsOf((await run(ffmpeg, ["-hide_banner", "-i", src]).catch((e) => ({ err: e.stderr ?? "" }))).err);
+  if (!seconds) throw new Error("unreadable source");
+  const enc = (crf, rate, gop) => ["-map", "0:a:0?", "-c:v", "libx264", "-preset", "veryfast", "-crf", crf, "-maxrate", `${rate}k`, "-bufsize", `${rate * 2}k`, "-g", gop, "-pix_fmt", "yuv420p", "-threads", "1", "-x264-params", "rc-lookahead=0:sync-lookahead=0:ref=1:bframes=0:mbtree=0", "-c:a", "aac", "-ac", "2", "-movflags", "+faststart"];
+  const first = ["-v", "error", "-y", "-filter_threads", "1", "-filter_complex_threads", "1", "-threads", "1", "-i", src];
+  if (step === "clean") {
+    const clean = join(work, "clean.mp4");
+    await run(ffmpeg, [...first, "-map", "0:v:0", "-vf", "scale=1920:1080,setsar=1", ...enc("20", 7000, "48"), "-b:a", "160k", clean]);
+    return { clean };
+  }
+  const edit = join(work, "edit.mp4"), strip = join(work, "strip.jpg");
+  await run(ffmpeg, [...first, "-filter_complex", "[0:v]scale=960:540,setsar=1[v]", "-map", "[v]", ...enc("26", 1100, "12"), "-b:a", "96k", edit]);
+  await run(ffmpeg, ["-v", "error", "-y", "-threads", "1", "-i", edit, "-an", "-vf", `fps=30/${seconds.toFixed(3)},scale=256:144,tile=6x5`, "-frames:v", "1", "-q:v", "5", strip]);
+  return { edit, strip };
+}
+
 /** Download → listen → logo, title, subtitled scene → one MP4. Returns { seconds, intro, cues }. */
 export async function finishVideo({ ffmpeg, source, out, work, card, lines = [], shots, short = false, small = false }) {
   const src = join(work, "src.mp4");
@@ -232,7 +254,7 @@ export function cardFor(post, nameOf = (id) => id, tickerOf = () => undefined) {
   return { kicker: [season && `Season ${season}`, kind].filter(Boolean).join(" · "), title, versus: foe ? `${side} vs ${foe}` : side, ticker: tickerOf(post.charId) };
 }
 
-export function createFinisher({ store, ffmpeg, env = process.env, nameOf, tickerOf, media, work = null, times = timeVideo, log = console }) {
+export function createFinisher({ store, ffmpeg, env = process.env, nameOf, tickerOf, media, work = null, times = timeVideo, kits = kitVideo, log = console }) {
   const enabled = Boolean(ffmpeg && media) && env.FINISH_VIDEOS !== "0";
   let busy = false;
   /** Older showdowns that aired raw get their finished cut too; they stay visible meanwhile. */
@@ -244,12 +266,31 @@ export function createFinisher({ store, ffmpeg, env = process.env, nameOf, ticke
   /** Finished before subtitle times were kept: work them out so clippers can restyle the subtitles. */
   async function catchUp() {
     const p = store.posts.find((x) => x.finish?.state === "done" && !x.finish.cues && (x.finish.cueTries ?? 0) < 3);
-    if (!p) return null;
+    if (!p) return makeKit();
     busy = true;
     p.finish.cueTries = (p.finish.cueTries ?? 0) + 1;
     const dir = await mkdtemp(join(tmpdir(), "yumori-cues-"));
     try { p.finish.cues = p.lines?.length ? await times({ ffmpeg, source: p.finish.raw, work: dir, lines: spoken(p), shots: p.shots }) : []; log.log(JSON.stringify({ event: "cues_timed", id: p.id, cues: p.finish.cues.length })); return p; }
     catch (e) { log.error("cues_failed", p.id, e instanceof Error ? e.message : e); return null; }
+    finally { await rm(dir, { recursive: true, force: true }).catch(() => {}); await store.save(); busy = false; }
+  }
+  /** The clip editor's own light copies. Every showdown gets the quick ones first, then the full-size ones, newest first. */
+  async function makeKit() {
+    const done = store.posts.filter((x) => x.finish?.state === "done" && (x.finish.kitTries ?? 0) < 4).sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+    const p = done.find((x) => !x.finish.kit?.edit) ?? done.find((x) => !x.finish.kit?.clean);
+    if (!p) return null;
+    busy = true;
+    const step = p.finish.kit?.edit ? "clean" : "edit", t0 = Date.now();
+    p.finish.kitTries = (p.finish.kitTries ?? 0) + 1;
+    await store.save();
+    const dir = await mkdtemp(join(tmpdir(), "yumori-kit-"));
+    try {
+      const made = await kits({ ffmpeg, source: p.finish.raw, work: dir, step }), kit = { ...p.finish.kit };
+      for (const [k, path] of Object.entries(made)) kit[k] = await media.put(`${p.id}-${k}.${k === "strip" ? "jpg" : "mp4"}`, path);
+      p.finish.kit = kit; p.finish.kitTries = 0;
+      log.log(JSON.stringify({ event: "clip_kit", id: p.id, step, took: Math.round((Date.now() - t0) / 1000) }));
+      return p;
+    } catch (e) { log.error("clip_kit_failed", p.id, step, e instanceof Error ? e.message : e); return null; }
     finally { await rm(dir, { recursive: true, force: true }).catch(() => {}); await store.save(); busy = false; }
   }
   async function tick() {
