@@ -21,6 +21,7 @@ import { createStats } from "./stats.mjs";
 
 let hfKey = { ok: null, reason: "not_checked" };
 import { CAST, createPipeline } from "./pipeline.mjs";
+import { createAutoClaim } from "./claim.mjs";
 import { chainReader, confirmLaunch, LaunchError, loadLaunchConfig, prepareLaunch, PRESET, reclaimVanity, tokenMetadata } from "./launch.mjs";
 import { createVanity } from "./vanity.mjs";
 import { createLedger } from "./spend.mjs";
@@ -86,6 +87,9 @@ function studioCast() {
 const studio = createStudio({ env, db: studioDb, chain: studioChain, ffmpeg: ffmpegPath, castLookup: (id) => studioCast().find((c) => c.id === id) });
 const bearer = (req) => (req.headers.authorization || "").replace(/^Bearer /, "");
 const stats = createStats({ store, pipeline, characters: () => [...store.characters.values()], rpcUrl: launch.config?.rpcUrl, coins, env, ledger });
+// Auto-claim: sends each coin's creator fees from its Pump vault to the treasury (permissionless; CLAIM_PAYER_KEY only pays the network fee).
+const autoclaim = createAutoClaim({ store, coins: () => [...store.characters.values()], env, rpcUrl: launch.config?.rpcUrl || studioRpc });
+autoclaim.start();
 const visitor = (req) => String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").split(",")[0].trim();
 // ALLOWED_ORIGIN may list several origins, comma separated (the custom domain and the onrender one).
 const origins = (env.ALLOWED_ORIGIN || site).split(",").map((o) => o.trim().replace(/\/$/, "")).filter(Boolean);
@@ -162,7 +166,7 @@ createServer(async (req, res) => {
     // YUME 1.0 is not open yet: only a deployment with STUDIO_OPEN=1 (the private preview) serves the studio.
     if (env.STUDIO_OPEN !== "1" && path.startsWith("/v1/studio/")) return send(res, 503, { error: "studio_coming_soon", message: "YUME 1.0 is coming soon" });
     if (req.method === "GET") {
-      if (path === "/health") return send(res, 200, { ok: true, launch: Boolean(launch.config), scenes: pipeline.configured, higgsfieldKey: hfKey.ok === null ? "not_checked" : hfKey.ok ? "accepted" : hfKey.reason, durable: store.durable });
+      if (path === "/health") return send(res, 200, { ok: true, launch: Boolean(launch.config), scenes: pipeline.configured, higgsfieldKey: hfKey.ok === null ? "not_checked" : hfKey.ok ? "accepted" : hfKey.reason, durable: store.durable, autoclaim: autoclaim.status() });
       if (path === "/v1/state") return send(res, 200, state(), { "cache-control": "public, max-age=15" });
       if (path === "/v1/scenes") return send(res, 200, { scenes: pipeline.list() });
       if (path === "/v1/studio/config") return send(res, 200, studio.config(studioCast().map(({ look, keyArtUrl, ...c }) => c)), { "cache-control": "public, max-age=60" });

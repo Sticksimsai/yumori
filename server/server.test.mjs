@@ -885,3 +885,37 @@ test("a season is planned once and every beat is written from the plan", async (
   assert.ok(store.characters.get("mika").story.traits.includes("a glass shard set into her left gauntlet"));
   assert.equal(story.arcs().mika.plan.title.en, "Thunder 2");
 });
+
+test("auto-claim sends a coin's creator fees to the treasury once they pass the minimum", async () => {
+  const { createAutoClaim, payerFrom } = await import("./claim.mjs");
+  const { Keypair } = await import("@solana/web3.js");
+  const bs58 = (await import("bs58")).default;
+  const kp = Keypair.generate();
+  assert.equal(payerFrom(bs58.encode(kp.secretKey)).publicKey.toBase58(), kp.publicKey.toBase58());
+  assert.equal(payerFrom("not a key"), null);
+  const vaults = { [Keypair.generate().publicKey.toBase58()]: 30_000_000, [Keypair.generate().publicKey.toBase58()]: 120_000_000 };
+  const [small, big] = Object.keys(vaults);
+  const sentTx = [];
+  const sdk = {
+    getMinimumDistributableFee: async (mint) => ({ canDistribute: true, distributableFees: vaults[mint.toBase58()], minimumRequired: 1 }),
+    buildDistributeCreatorFeesInstructions: async () => ({ instructions: [], isGraduated: false, sweepCount: 0 }),
+  };
+  const conn = {
+    getBalance: async () => 10_000_000,
+    getLatestBlockhash: async () => ({ blockhash: "11111111111111111111111111111111", lastValidBlockHeight: 1 }),
+    sendTransaction: async (tx) => { sentTx.push(tx); return `sig${sentTx.length}`; },
+    confirmTransaction: async () => ({ value: { err: null } }),
+  };
+  const store = { meta: {}, save: async () => {} };
+  const coins = () => [{ id: "a", ticker: "AAA", mint: small }, { id: "b", ticker: "BBB", mint: big }];
+  const quiet = { log() {}, warn() {} };
+  const claim = createAutoClaim({ store, coins, env: { CLAIM_PAYER_KEY: bs58.encode(kp.secretKey), AUTOCLAIM_MIN_SOL: "0.05" }, conn, sdk, log: quiet });
+  const sent = await claim.run();
+  // 0.03 SOL is under the minimum and waits; 0.12 SOL is sent.
+  assert.deepEqual(sent.map((r) => [r.ticker, r.sol]), [["BBB", 0.12]]);
+  assert.equal(sentTx.length, 1);
+  assert.equal(claim.status().on, true);
+  assert.equal(claim.status().recent[0].sig, "sig1");
+  // No payer key: off, and says why.
+  assert.equal(createAutoClaim({ store, coins, env: {}, conn, sdk, log: quiet }).status().reason, "no_payer_key");
+});
