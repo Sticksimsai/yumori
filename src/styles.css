@@ -1317,6 +1317,7 @@ a.arc-chip:hover { border-color: var(--t); }
 .reel-th span { position: absolute; left: 4px; bottom: 3px; font-size: 9.5px; color: #fff; text-shadow: 0 1px 4px #000; }
 @media (max-width: 600px) { .reel { padding: 12px; } .reel-nav { display: none; } .reel-cap { right: 92px; } .reel-title { font-size: 13.5px; } }
 /* Grand showdown: the long battle that ends an arc every few seasons */
+.beat-tag.b-debut { background: var(--p); color: var(--pf); border-color: transparent; font-weight: 700; }
 .beat-tag.b-grand { background: linear-gradient(90deg, #ff3d3d, #ff9a3d); color: #fff; border-color: transparent; font-weight: 700; box-shadow: 0 0 14px rgba(255,80,60,.45); }
 .reel-tag.grand { background: linear-gradient(90deg, #ff3d3d, #ff9a3d); box-shadow: 0 0 16px rgba(255,80,60,.5); }
 .grand-vs { margin: 2px 0 0; font-size: 13px; letter-spacing: .06em; color: var(--mu); }

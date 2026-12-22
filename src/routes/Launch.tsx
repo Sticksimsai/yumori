@@ -235,7 +235,7 @@ export default function Launch() {
       for (let attempt = 0; attempt < 15; attempt++) {
         const out = await post<Confirmed>("/v1/launch/confirm", { launchId });
         if (out.launched && out.id) {
-          await refreshRemote();
+          await refreshRemote(true);
           navigate(`/c/${out.id}`);
           return;
         }

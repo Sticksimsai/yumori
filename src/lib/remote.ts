@@ -9,10 +9,11 @@ let snap: Snapshot = { loaded: !API, version: 0, config: null };
 const listeners = new Set<() => void>();
 const emit = (next: Partial<Snapshot>) => { snap = { ...snap, ...next }; listeners.forEach((l) => l()); };
 
-export async function refreshRemote() {
+/** `fresh` skips the browser's short cache, for right after something changed (a launch). */
+export async function refreshRemote(fresh = false) {
   if (!API) return;
   try {
-    const res = await fetch(`${API}/v1/state`);
+    const res = await fetch(`${API}/v1/state`, fresh ? { cache: "no-store" } : undefined);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const state = (await res.json()) as RemoteState;
     mergeRemote(state);
