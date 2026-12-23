@@ -310,7 +310,8 @@ export function createFinisher({ store, ffmpeg, env = process.env, nameOf, ticke
       const r = await edit({ ffmpeg, source: f.raw ?? p.video, out, work: dir, card: cardFor(p, nameOf, tickerOf), lines: spoken(p), shots: p.shots, short: !p.grand && p.beat !== "episode", small: f.tries > 1 }); // a retry works at 720p, in case the first ran out of memory
       const { size } = await stat(out);
       const url = await media.put(`${p.id}.mp4`, out);
-      p.finish = { state: "done", raw: f.raw ?? p.video, at: new Date().toISOString(), cues: r.cues };
+      // The words on the card are kept, so the clip can be made again later with the same title.
+      p.finish = { state: "done", ...(f.title ? { title: f.title } : {}), ...(f.foe ? { foe: f.foe } : {}), raw: f.raw ?? p.video, at: new Date().toISOString(), cues: r.cues };
       Object.assign(p, { video: url, length: clock(r.seconds), intro: r.card, subs: r.cues.length ? "en" : undefined });
       log.log(JSON.stringify({ event: "showdown_finished", id: p.id, char: p.charId, lines: r.lines, heard: r.heard, mb: Math.round(size / 1e5) / 10, took: Math.round((Date.now() - t0) / 1000) }));
       return p;
