@@ -8,12 +8,10 @@ import Explore from "./routes/Explore";
 import Character from "./routes/Character";
 import Launch from "./routes/Launch";
 import Docs from "./routes/Docs";
-import Studio from "./routes/StudioEditor";
-
-// YUME 1.0 is "coming soon" on the live site: the editor opens only on the private preview and locally.
-const STUDIO_OPEN = /studio-preview|localhost|127\.0\.0\.1/.test(window.location.hostname);
 import Stats from "./routes/Stats";
 const Clip = lazy(() => import("./routes/Clip"));
+const Studio = lazy(() => import("./routes/StudioEditor"));
+const Control = lazy(() => import("./routes/Control"));
 const ClipTeam = lazy(() => import("./routes/ClipTeam"));
 
 function ScrollToTop() {
@@ -25,17 +23,21 @@ function ScrollToTop() {
 }
 
 function App() {
-  const { version } = useRemote();
+  const { version, config, loaded } = useRemote();
   useEffect(() => { refreshRemote(); }, []);
+  // The studio keeps its place when live data arrives: its page isn't remounted.
+  const { pathname } = useLocation(), inStudio = pathname === "/studio";
+  if (inStudio && !loaded) return <div className="page-wait" role="status">Opening the studio…</div>;
   // Launched characters arrive from the API after first paint; the key remounts the pages so they pick them up.
   return (
-    <Routes key={version}>
+    <Routes key={inStudio ? "studio" : version}>
       <Route path="/" element={<Home />} />
       <Route path="/explore" element={<Explore />} />
       <Route path="/c/:id" element={<Character />} />
       <Route path="/launch" element={<Launch />} />
       <Route path="/docs" element={<Docs />} />
-      <Route path="/studio" element={STUDIO_OPEN ? <Studio /> : <Home />} />
+      <Route path="/studio" element={config?.studio ? <Suspense fallback={<div className="page-wait" role="status">Opening the studio…</div>}><Studio /></Suspense> : <Home />} />
+      <Route path="/control" element={<Suspense fallback={null}><Control /></Suspense>} />
       <Route path="/clip" element={<Suspense fallback={null}><Clip /></Suspense>} />
       <Route path="/clip/team" element={<Suspense fallback={null}><ClipTeam /></Suspense>} />
       <Route path="/stats" element={<Stats />} />

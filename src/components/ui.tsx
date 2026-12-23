@@ -151,8 +151,9 @@ export function WalletButton() {
 
 /** The studio's own mark: YUME 1.0, the anime studio, over spinning focus lines. */
 export function PoweredBy() {
+  const open = Boolean(useRemote().config?.studio);
   return (
-    <Link className="pwr" to="/docs#yume" aria-label="YUME 1.0, Yumori's anime studio, coming soon">
+    <Link className="pwr" to={open ? "/studio" : "/docs#yume"} aria-label={`YUME 1.0, Yumori's anime studio${open ? "" : ", coming soon"}`}>
       <span className="pwr-tile" aria-hidden="true">
         <span className="pwr-burst" />
         <span className="pwr-kanji kj">夢</span>
@@ -162,14 +163,14 @@ export function PoweredBy() {
         <span className="pwr-by">Anime studio</span>
         <span className="pwr-name">YUME 1.0</span>
       </span>
-      <span className="pwr-soon">SOON</span>
+      <span className="pwr-soon">{open ? "OPEN" : "SOON"}</span>
     </Link>
   );
 }
 
 const nav = [
   { to: "/", icon: "home", en: "Home", jp: "ホーム" },
-  { to: "/studio", icon: "film", en: "YUME 1.0", jp: "夢", soon: true },
+  { to: "/studio", icon: "film", en: "YUME 1.0", jp: "夢" },
   { to: "/explore", icon: "search", en: "Explore", jp: "探索" },
   { to: "/clip", icon: "cut", en: "Clip", jp: "切抜" },
   { to: "/stats", icon: "chart", en: "Stats", jp: "統計" },
@@ -215,14 +216,14 @@ function SideStatus() {
 export function Shell({ children, rail, wide }: { children: ReactNode; rail?: ReactNode; wide?: boolean }) {
   // Clip joins the menu once clipping is open.
   const { config } = useRemote();
-  const items = nav.filter((n) => n.to !== "/clip" || config?.clips);
+  const items = nav.filter((n) => n.to !== "/clip" || config?.clips).map((n) => ({ ...n, soon: n.to === "/studio" && !config?.studio }));
   return (
     <div className={`shell${wide ? " wide" : ""}`}>
       <aside className="side">
         <Link to="/" className="brand"><Logo /></Link>
         <span className="side-lbl"><span className="kj">メニュー</span>Menu</span>
         <nav aria-label="Main navigation" className="side-nav">
-          {items.map((n) => "soon" in n ? (
+          {items.map((n) => n.soon ? (
             <span key={n.to} className="nav-item soon" aria-disabled="true" title="Coming soon">
               <span className="nav-ic"><Icon name={n.icon} /></span><span>{n.en}</span><span className="soon-tag">SOON</span>
             </span>
@@ -249,7 +250,7 @@ export function Shell({ children, rail, wide }: { children: ReactNode; rail?: Re
       {rail && <aside className="rail">{rail}</aside>}
       <WalletModal />
       <nav className="mobile-nav" aria-label="Mobile navigation">
-        {items.filter((n) => !("soon" in n)).map((n) => (
+        {items.filter((n) => !n.soon).map((n) => (
           <NavLink key={n.to} to={n.to} end aria-label={n.en} className={({ isActive }) => (isActive ? "active" : "")}>
             <Icon name={n.icon} size={22} />
           </NavLink>

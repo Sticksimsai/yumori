@@ -39,10 +39,12 @@ import { createMedia } from "./media.mjs";
 import { createMirror } from "./mirror.mjs";
 import { applyCanon, MASTERMIND, RETIRED_POSTS } from "./canon.mjs";
 import { debutPost } from "./debut.mjs";
+import { createSwitches, ownerWallets } from "./owner.mjs";
 import { ClipError, createClips, createClipStore } from "./clips.mjs";
 
 const env = process.env;
 const store = await createStore(env);
+const switches = createSwitches({ store, env });
 const canonSet = applyCanon(store);
 if (canonSet) { await store.save(); console.log(JSON.stringify({ event: "canon_set", id: MASTERMIND })); }
 // LAUNCH_DISABLED=1 turns launches off (used by the private studio preview).
@@ -95,7 +97,7 @@ const apiOrigin = (process.env.PUBLIC_API_URL || "").replace(/\/$/, "");
 const pfp = createPfp();
 const coins = createCoinStats({ rpcUrl: launch.config?.rpcUrl });
 // Yumori Studio: pay-per-shot anime director, at /studio on the site.
-const studioDb = await createStudioStore(env);
+const studioDb = await createStudioStore(env, null, store.current);
 let ffmpegPath = null;
 try { ffmpegPath = (await import("ffmpeg-static")).default; } catch { /* exports stay off without ffmpeg */ }
 // Showdowns and long episodes get the logo, a title card and English subtitles before they air.
@@ -107,7 +109,9 @@ const finisher = createFinisher({
 });
 finisher.start();
 // The art service deletes its files after a week: keep our own copy of everything and point the data at it.
-const mirror = createMirror({ store, media: apiOrigin && mediaStore && store.durable ? mediaStore : null, env, busy: () => finisher.busy() });
+const mirror = createMirror({ store, media: apiOrigin && mediaStore && store.durable ? mediaStore : null, env, busy: () => finisher.busy(),
+  // Studio shots and frames too: people paid for them.
+  extra: { roots: () => [studioDb.data.shots, studioDb.data.scenes], save: () => studioDb.save() } });
 setTimeout(() => mirror.start(), 20_000).unref();
 setInterval(() => mediaStore?.prune(mirror.inUse()).catch((e) => console.warn("media_prune", e?.message)), 6 * 3600_000).unref();
 const studioRpc = env.SOLANA_RPC_URL || (env.HELIUS_API_KEY ? `https://mainnet.helius-rpc.com/?api-key=${env.HELIUS_API_KEY}` : "");
@@ -118,8 +122,13 @@ function studioCast() {
   const live = [...store.characters.values()].filter((c) => c.keyArtUrl).map((c) => ({ id: c.id, name: c.name, look: c.look, keyArtUrl: c.keyArtUrl, avatar: apiOrigin ? `${apiOrigin}/pfp/${c.id}.png` : c.keyArtUrl, kind: "launched", ticker: c.ticker }));
   return [...live, ...ex];
 }
-const studio = createStudio({ env, db: studioDb, chain: studioChain, ffmpeg: ffmpegPath, castLookup: (id) => studioCast().find((c) => c.id === id) });
+/** Open for new orders. Once it has been open, closing it only pauses orders: people keep their account, shots and films. */
+const studioOpen = () => env.STUDIO_OPEN === "1";
+const studioState = () => (studioOpen() ? "open" : store.meta.studioOpened ? "paused" : undefined);
+if (studioOpen() && !store.meta.studioOpened) store.meta.studioOpened = true;
+const studio = createStudio({ env, db: studioDb, isOpen: studioOpen, media: apiOrigin && store.durable ? mediaStore : null, busy: () => finisher.busy(), chain: studioChain, ffmpeg: ffmpegPath, castLookup: (id) => studioCast().find((c) => c.id === id) });
 const team = createTeam();
+const owner = createTeam({ wallets: ownerWallets(env), what: "open the control room" });
 const bearer = (req) => (req.headers.authorization || "").replace(/^Bearer /, "");
 const stats = createStats({ store, pipeline, characters: () => [...store.characters.values()], rpcUrl: launch.config?.rpcUrl, coins, env, ledger });
 // Auto-claim: sends each coin's creator fees from its Pump vault to the treasury (permissionless; CLAIM_PAYER_KEY only pays the network fee).
@@ -128,7 +137,7 @@ autoclaim.start();
 // Clippers: people cut their own clips, post them on X and are paid for real views. Closed until CLIPS_OPEN=1.
 const CLIP_BASE = ["showdown", "episode"];
 const clips = createClips({
-  env, db: await createClipStore(env), chain: studioChain,
+  env, db: await createClipStore(env, null, store.current), chain: studioChain,
   series: () => [...store.characters.values()].filter((c) => c.mint).map((c) => ({ id: c.id, name: c.name })),
   // Only whole episodes and showdowns, never the short scenes: cutting is the clipper's job.
   sources: () => visible(withEpisodes(airing(), episodes)).filter((p) => p.video && (p.grand || CLIP_BASE.includes(p.beat))).slice(0, 40)
@@ -201,11 +210,41 @@ function state() {
       scenes: pipeline.configured,
       durable: store.durable,
       clips: clips.open,
+      studio: studioState(),
     },
     characters: [...store.characters.values()].map(({ id, name, kanji, tint, ticker, world, bio, mint, keyArtUrl, launchedAt }) => ({ id, name, kanji, tint, ticker, world, bio, mint, keyArtUrl, avatarUrl: keyArtUrl && apiOrigin ? `${apiOrigin}/pfp/${id}.png` : undefined, launchedAt })),
     aliases: store.meta.aliases,
     arcs: story.arcs(),
     posts: visible(withEpisodes(airing(), episodes)),
+  };
+}
+
+/** Everything the control page shows: each part, whether it is on, what it still needs, and today's numbers. */
+function control() {
+  const r = studio.ready, c = clips.ready, key = hfKey.ok !== false;
+  const chk = (label, ok, fix, must = true) => ({ label, ok: Boolean(ok), fix, must });
+  return {
+    parts: [
+      { id: "studio", on: studioOpen(), checks: [
+        chk("Rendering", r.render && key, "the render service key is missing or refused (HF_API_KEY_ID and HF_API_KEY_SECRET in Render)"),
+        chk("Taking payments", r.deposits, "payments need TREASURY_WALLET and the Solana connection"),
+        chk("Saving accounts", r.saved, "accounts need the database (DATABASE_URL)"),
+        chk("Joining films", r.films, "films need ffmpeg", false),
+        chk("Keeping videos", mirror.enabled, "videos would be lost after a week without the media store"),
+        chk("Render account has funds", !studio.report().paused, "top up the render account; orders are on hold until then", false),
+      ] },
+      { id: "clips", on: clips.open, checks: [
+        chk("Sign in with X", c.signIn, "add PRIVY_APP_ID and PRIVY_APP_SECRET in Render"),
+        chk("Reading X posts", c.x, "add X_BEARER_TOKEN in Render"),
+        chk("Saving clips", c.saved, "clips need the database (DATABASE_URL)"),
+        chk("Paying clippers", c.payouts, "payouts need the Solana connection", false),
+      ] },
+      { id: "posting", on: !pausedUntil(env), checks: [
+        chk("Rendering", pipeline.configured && key, "the render service key is missing or refused"),
+        chk("Story writer", env.ANTHROPIC_API_KEY, "stories need ANTHROPIC_API_KEY"),
+      ] },
+    ],
+    studio: studio.report(), clips: { toReview: clips.admin().clips.filter((x) => x.state === "review").length, counting: clips.admin().clips.filter((x) => x.state === "watching").length, toPayUsd: clips.admin().payouts.filter((x) => x.state !== "paid").reduce((t, x) => t + x.usd, 0) },
   };
 }
 
@@ -249,8 +288,13 @@ createServer(async (req, res) => {
       res.writeHead(204, { ...cors, ...(origins.includes(asked) ? { "access-control-allow-origin": asked } : {}) });
       return res.end();
     }
-    // YUME 1.0 is not open yet: only a deployment with STUDIO_OPEN=1 (the private preview) serves the studio.
-    if (env.STUDIO_OPEN !== "1" && path.startsWith("/v1/studio/")) return send(res, 503, { error: "studio_coming_soon", message: "YUME 1.0 is coming soon" });
+    // YUME 1.0 answers once it has been opened (STUDIO_OPEN=1, or the switch on the control page).
+    if (path.startsWith("/v1/studio/") && !studioState()) return send(res, 503, { error: "studio_coming_soon", detail: "YUME 1.0 is coming soon" });
+    if (req.method === "POST" && /^\/v1\/(studio|clips|owner)\//.test(path)) {
+      if (!studioOpen() && /^\/v1\/studio\/(shots|refs|deposit\/prepare|holder\/claim)$/.test(path)) return send(res, 503, { error: "studio_paused", detail: "The studio is taking a short break. Your credit, shots and films are safe." });
+      // During a deploy two copies run side by side for a minute. The older one must not take anything in: the new one would never hear of it.
+      if (!(await store.current())) return send(res, 503, { error: "updating", detail: "We're updating the site. Try again in a minute; nothing was charged." });
+    }
     const film = (req.method === "GET" || req.method === "HEAD") && path.match(/^\/media\/([A-Za-z0-9_-]{1,80}\.(?:mp4|jpg))$/);
     if (film) {
       if (mediaStore && (await mediaStore.serve(film[1], req, res))) return;
@@ -265,13 +309,13 @@ createServer(async (req, res) => {
       if (path === "/v1/clips") return send(res, 200, clips.program(), { "cache-control": "public, max-age=30" });
       if (path === "/v1/clips/me") return send(res, 200, clips.mine(clips.auth(bearer(req))), { "cache-control": "no-store" });
       if (path === "/v1/clips/admin") { clips.auth(bearer(req), true); return send(res, 200, clips.admin(), { "cache-control": "no-store" }); }
-      if (path === "/v1/studio/config") return send(res, 200, studio.config(studioCast().map(({ look, keyArtUrl, ...c }) => c)), { "cache-control": "public, max-age=60" });
+      if (path === "/v1/studio/config") return send(res, 200, studio.config(studioCast().map(({ look, keyArtUrl, ...c }) => c)), { "cache-control": "public, max-age=10" });
       if (path === "/v1/studio/me") return send(res, 200, studio.me(studio.auth(bearer(req))));
       const sshot = path.match(/^\/v1\/studio\/shots\/([0-9a-f-]{36})$/);
       if (sshot) return send(res, 200, await studio.getShot(studio.auth(bearer(req)), sshot[1]));
       const sref = path.match(/^\/v1\/studio\/refs\/([0-9a-f-]{36})\.jpg$/);
       if (sref) {
-        const img = studio.refImage(sref[1]);
+        const img = await studio.refImage(sref[1]);
         if (!img) return send(res, 404, { error: "not_found" });
         res.writeHead(200, { "content-type": "image/jpeg", "content-length": img.length, "cache-control": "public, max-age=31536000, immutable", ...cors });
         return res.end(img);
@@ -279,8 +323,23 @@ createServer(async (req, res) => {
       const sexp = path.match(/^\/v1\/studio\/scenes\/([0-9a-f-]{36})\/export\.mp4$/);
       if (sexp) {
         const f = await studio.exportFile(studio.auth(url.searchParams.get("token") || bearer(req)), sexp[1]);
+        if (f.media) return (await mediaStore?.serve(f.media, req, res, f.name)) || send(res, 404, { error: "not_found" });
         res.writeHead(200, { "content-type": "video/mp4", "content-length": f.size, "content-disposition": `attachment; filename="${f.name}"`, ...cors });
         return streamFile(f.path).pipe(res);
+      }
+      const sfile = path.match(/^\/v1\/studio\/shots\/([0-9a-f-]{36})\/file\.mp4$/);
+      if (sfile) {
+        const f = studio.shotFile(studio.auth(url.searchParams.get("token") || bearer(req)), sfile[1]);
+        if (f.media && (await mediaStore?.serve(f.media, req, res, f.name))) return;
+        const up = await fetch(f.url, { signal: AbortSignal.timeout(180_000) });
+        if (!up.ok) { await up.body?.cancel(); return send(res, 502, { error: "file_unavailable" }); }
+        res.writeHead(200, { "content-type": "video/mp4", "content-disposition": `attachment; filename="${f.name}"`, ...(up.headers.get("content-length") ? { "content-length": up.headers.get("content-length") } : {}), ...cors });
+        const body = Readable.fromWeb(up.body); body.on("error", () => res.destroy()); res.on("close", () => body.destroy());
+        return body.pipe(res);
+      }
+      if (path === "/v1/owner") {
+        if (!owner.wallet(bearer(req))) return send(res, 401, { error: "sign_in", detail: "Sign in with an owner wallet." });
+        return send(res, 200, control(), { "cache-control": "no-store" });
       }
       const one = path.match(/^\/v1\/scenes\/([0-9a-f-]{36})$/);
       if (one) {
@@ -351,6 +410,8 @@ createServer(async (req, res) => {
           return send(res, 200, await studio.grant(body.wallet, body.usd));
         }
         const wallet = studio.auth(bearer(req));
+        const drop = path.match(/^\/v1\/studio\/shots\/([0-9a-f-]{36})\/cancel$/);
+        if (drop) return send(res, 200, await studio.cancel(wallet, drop[1]));
         if (path === "/v1/studio/shots") return send(res, 202, await studio.order(wallet, body.shot));
         if (path === "/v1/studio/scenes") return send(res, 200, await studio.saveScene(wallet, body));
         if (path === "/v1/studio/refs") return send(res, 200, await studio.uploadRef(wallet, body.image));
@@ -373,6 +434,24 @@ createServer(async (req, res) => {
         if (path === "/v1/clips/admin/close") return send(res, 200, await clips.closeWeek(me, body.week));
         if (path === "/v1/clips/admin/pay") return send(res, 200, await clips.preparePay(me, String(body.id), String(body.payer), body.again === true));
         if (path === "/v1/clips/admin/paid") return send(res, 200, await clips.confirmPay(me, String(body.id), body.signature));
+        return send(res, 404, { error: "not_found" });
+      }
+      if (path.startsWith("/v1/owner/")) {
+        const body = await readBody(req);
+        if (path === "/v1/owner/message") return send(res, 200, { message: owner.message(body.wallet) });
+        if (path === "/v1/owner/session") {
+          const token = owner.session(body.wallet, body.message, body.signature);
+          return token ? send(res, 200, { token }) : send(res, 401, { error: "bad_signature", detail: "The wallet signature didn't match. Try again." });
+        }
+        const by = owner.wallet(bearer(req));
+        if (!by) return send(res, 401, { error: "sign_in", detail: "Sign in with an owner wallet." });
+        if (path === "/v1/owner/switch") {
+          const blocked = body.on === true && control().parts.find((x) => x.id === body.name)?.checks.find((x) => !x.ok && x.must);
+          if (blocked) return send(res, 409, { error: "not_ready", detail: `Not ready yet: ${blocked.fix}` });
+          if (!(await switches.set(body.name, body.on, by))) return send(res, 400, { error: "bad_switch" });
+          return send(res, 200, control());
+        }
+        if (path === "/v1/owner/credit") { await studio.grant(body.wallet, body.usd); return send(res, 200, control()); }
         return send(res, 404, { error: "not_found" });
       }
       if (path === "/v1/team/message") return send(res, 200, { message: team.message((await readBody(req)).wallet) });
@@ -441,6 +520,13 @@ if (pipeline.configured) {
     const old = [...store.characters].filter(([, c]) => { const p = c.story?.plans?.[Math.floor((c.story.beat ?? 0) / 8)]; return p?.logline && p.v !== PLAN_VERSION; }).map(([id]) => id).sort((a, b) => Number(a === MASTERMIND) - Number(b === MASTERMIND));
     for (const id of old) await story.replan(id, { fresh: true }).catch((e) => console.error("replan_failed", id, e?.message));
   })().then(trials);
+  // TEST_STUDIO=<name>: one real run of the studio at start-up (about a dollar), once per name, printed to the log.
+  if (env.TEST_STUDIO && !(store.meta.trials ??= {})[`studio-${env.TEST_STUDIO}`]) setTimeout(async () => {
+    if (!(await store.current())) return;
+    store.meta.trials[`studio-${env.TEST_STUDIO}`] = true;
+    await store.save();
+    await studio.trial(process.env.TRIAL_CAST||"baekryu").catch((e) => console.error("studio_trial_failed", e instanceof Error ? e.message : e));
+  }, Number(process.env.TRIAL_WAIT || 100_000)).unref();
   /** TEST_CLIPS="name=baekryu:setback:3, name=...:render": trial scripts, each run once, printed to the log and never posted. */
   async function trials() {
     for (const t of (env.TEST_CLIPS ?? "").split(",").map((x) => x.trim()).filter(Boolean)) {

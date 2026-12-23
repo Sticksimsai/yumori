@@ -167,7 +167,7 @@ export function splitPot(potCents, shares, clips) {
 
 // ── Storage ────────────────────────────────────────────────────────────────
 
-export async function createClipStore(env = process.env, pool = null) {
+export async function createClipStore(env = process.env, pool = null, current = async () => true) {
   const data = { clippers: {}, sessions: {}, clips: {}, payouts: {}, weeks: {}, admins: {}, spend: {}, log: [] };
   let write = async () => {};
   if (env.DATABASE_URL || pool) {
@@ -178,9 +178,9 @@ export async function createClipStore(env = process.env, pool = null) {
     write = (json) => db.query("INSERT INTO yumori_state (key, value) VALUES ('clips', $1) ON CONFLICT (key) DO UPDATE SET value = $1", [json]);
   }
   let queue = Promise.resolve();
-  /** Rejects if the write fails, so money steps can refuse to go on. */
-  const save = () => { const json = JSON.stringify(data); const p = queue.then(() => write(json)); queue = p.catch((e) => console.error("clips_save_failed", e instanceof Error ? e.message : e)); return p; };
-  return { data, save, durable: Boolean(env.DATABASE_URL || pool) };
+  /** Rejects if the write fails, so money steps can refuse to go on. A copy of the service that a deploy has replaced never writes. */
+  const save = () => { const json = JSON.stringify(data); const p = queue.then(async () => { if (await current()) await write(json); }); queue = p.catch((e) => console.error("clips_save_failed", e instanceof Error ? e.message : e)); return p; };
+  return { data, save, current, durable: Boolean(env.DATABASE_URL || pool) };
 }
 
 // ── The service ────────────────────────────────────────────────────────────
@@ -189,7 +189,8 @@ export function createClips({ env = process.env, db, fetcher = fetch, now = () =
   const s = settings(env), d = db.data;
   const appId = (env.PRIVY_APP_ID || "").trim(), secret = (env.PRIVY_APP_SECRET || "").trim(), bearer = (env.X_BEARER_TOKEN || "").trim();
   const ready = { signIn: Boolean(appId && secret), x: Boolean(bearer), saved: db.durable, payouts: Boolean(chain) };
-  const open = env.CLIPS_OPEN === "1" && ready.signIn && ready.x && (ready.saved || env.CLIPS_ALLOW_MEMORY === "1");
+  // Read each time: the control page can open and close clipping while the service runs.
+  const canOpen = ready.signIn && ready.x && (ready.saved || env.CLIPS_ALLOW_MEMORY === "1"), isOpen = () => env.CLIPS_OPEN === "1" && canOpen;
   const adminNames = (env.CLIP_ADMINS || s.handle).split(",").map((x) => x.trim().replace(/^@/, "").toLowerCase()).filter(Boolean);
   const note = (event, extra) => { d.log.unshift({ at: now(), event, ...extra }); d.log.length = Math.min(d.log.length, 300); };
   const tagged = () => series().map((c) => ({ id: c.id, name: c.name, tag: tagFor(c.name) }));
@@ -268,7 +269,7 @@ export function createClips({ env = process.env, db, fetcher = fetch, now = () =
   // ---- clippers ----
   const submitting = new Set();
   async function submit(me, url) {
-    if (!open) throw new ClipError("not_open", 503, "Clipping isn't open yet.");
+    if (!isOpen()) throw new ClipError("not_open", 503, "Clipping isn't open yet.");
     if (me.banned) throw new ClipError("banned", 403, "This account can't submit clips any more.");
     if (!me.wallet) throw new ClipError("no_wallet", 400, "Add the wallet you want to be paid to first.");
     const id = postId(url);
@@ -288,7 +289,9 @@ export function createClips({ env = process.env, db, fetcher = fetch, now = () =
       const r = judge({ ...got, clipper: me, series: tagged(), now: now(), s });
       const broken = r.rules.filter((x) => !x.ok);
       if (broken.length) { await db.save(); throw new ClipError("rules", 422, broken[0].text, { rules: r.rules }); }
-      if (mine.length >= s.perWeek || d.clips[id]) throw new ClipError("already_in", 409, "That post was already submitted.");
+      if (d.clips[id]) throw new ClipError("already_in", 409, "That post was already submitted.");
+      // Counted again: several posts can be sent in at once.
+      if (Object.values(d.clips).filter((c) => c.by === me.id && c.week === week && c.state !== "void").length >= s.perWeek) throw new ClipError("weekly_limit", 429, `You can submit ${s.perWeek} clips a week. The next week starts Monday.`);
       const c = (d.clips[id] = { id, by: me.id, url: `https://x.com/${me.x.username}/status/${id}`, text: r.text.slice(0, 400), series: r.series, seconds: r.seconds, at: now(), postedAt: Date.parse(got.post.created_at), week, state: "watching", check: 0, snaps: [snapshot(got.post, got.media, now())], user: userFacts(got.user), rulesVersion: RULES_VERSION });
       // Two people posting the very same file is a copied clip: the later one is flagged.
       c.ms = got.media.find((m) => m.type === "video")?.duration_ms;
@@ -345,6 +348,13 @@ export function createClips({ env = process.env, db, fetcher = fetch, now = () =
     return out;
   }
   function weekRow(w = weekOf(now())) {
+    const row = d.weeks[w], fresh = row && !row.closed && w === weekOf(now()) ? series().filter((c) => !(c.id in row.shares)) : [];
+    // A character that launches mid-week joins that week's split with an even share; the others keep their proportions.
+    if (fresh.length) {
+      const n = Object.keys(row.shares).length + fresh.length, even = 1 / n;
+      for (const k of Object.keys(row.shares)) row.shares[k] *= 1 - even * fresh.length;
+      for (const c of fresh) row.shares[c.id] = Object.keys(row.shares).length ? even : 1 / fresh.length;
+    }
     return (d.weeks[w] ??= { shares: seriesShares(traction(Date.parse(`${w}T00:00:00Z`) - 7 * DAY, Date.parse(`${w}T00:00:00Z`))), fromSol: null, toSol: null, solUsd: null, closed: null });
   }
   function potOf(w) {
@@ -366,7 +376,7 @@ export function createClips({ env = process.env, db, fetcher = fetch, now = () =
   }
   /** How often a series gets new pieces, relative to normal: the traction leaders wait less, the others a little more. */
   function pace(id) {
-    if (!open || env.CLIP_STEER === "0") return 1;
+    if (!isOpen() || env.CLIP_STEER === "0") return 1;
     const sh = weekRow().shares, n = Object.keys(sh).length;
     return sh[id] && n > 1 ? Math.min(1.5, Math.max(0.7, 1 / (sh[id] * n))) : 1;
   }
@@ -375,7 +385,7 @@ export function createClips({ env = process.env, db, fetcher = fetch, now = () =
   const dueAt = (c) => c.at + CHECKS[c.check] * HOUR;
   let ticking = false;
   async function tick() {
-    if (!ready.x || ticking) return 0;
+    if (!ready.x || ticking || (db.current && !(await db.current()))) return 0;
     ticking = true;
     try {
       const due = Object.values(d.clips).filter((c) => c.state === "watching" && now() >= dueAt(c) && now() >= (c.retryAt ?? 0)).sort((a, b) => dueAt(a) - dueAt(b)).slice(0, 50);
@@ -384,6 +394,8 @@ export function createClips({ env = process.env, db, fetcher = fetch, now = () =
       for (const [list, withUser] of [[rest, false], [last, true]]) {
         if (!list.length) continue;
         const got = await readPosts(list.map((c) => c.id), withUser);
+        // Several posts all missing at once is X having a problem, not everyone deleting their clip.
+        if (!got.size && list.length >= 3) { for (const c of list) c.retryAt = now() + HOUR; log.error("x_returned_nothing", list.length); continue; }
         for (const c of list) {
           const g = got.get(c.id), me = d.clippers[c.by];
           if (!g) {
@@ -417,7 +429,7 @@ export function createClips({ env = process.env, db, fetcher = fetch, now = () =
       return { week: w, pot: potOf(w), shares: d.weeks[w]?.shares ?? {}, clips: own.length, watching: left.filter((c) => c.state === "watching").length, toReview: left.filter((c) => c.state === "review").length, approved: own.filter((c) => c.state === "approved").length, closed: d.weeks[w]?.closed ?? null, canClose: !d.weeks[w]?.closed && now() >= weekEnd(w) && !left.length && own.some((c) => c.state === "approved") };
     });
     const payouts = Object.values(d.payouts).sort((a, b) => b.at - a.at).slice(0, 200).map((p) => ({ ...p, usd: p.cents / 100, clipper: d.clippers[p.by]?.x, wallet: p.wallet ?? d.clippers[p.by]?.wallet, walletChangedAt: d.clippers[p.by]?.walletChangedAt }));
-    return { ready, open, settings: s, clips, weeks, payouts, traction: traction(), pace: Object.fromEntries(series().map((c) => [c.id, pace(c.id)])), xSpend: { today: spent(), cap: s.xDaily }, clippers: Object.values(d.clippers).length, log: d.log.slice(0, 40) };
+    return { ready, open: isOpen(), settings: s, clips, weeks, payouts, traction: traction(), pace: Object.fromEntries(series().map((c) => [c.id, pace(c.id)])), xSpend: { today: spent(), cap: s.xDaily }, clippers: Object.values(d.clippers).length, log: d.log.slice(0, 40) };
   }
   async function review(who, id, decision, text) {
     const c = d.clips[id];
@@ -497,7 +509,7 @@ export function createClips({ env = process.env, db, fetcher = fetch, now = () =
     const w = weekOf(now()), sh = weekRow(w).shares, score = traction();
     const list = Object.values(d.clips).filter((c) => payable(c) && verdictOf(c.score) !== "likely_bots");
     return {
-      open, privyAppId: ready.signIn ? appId : null, handle: s.handle, rate: s.rate, cap: s.cap, minViews: s.minViews, holdDays: s.holdDays, perWeek: s.perWeek, minSeconds: s.minSeconds, maxSeconds: s.maxSeconds, minAgeDays: s.minAgeDays, minFollowers: s.minFollowers, feeShare: s.weeklyUsd == null ? s.share : null,
+      open: isOpen(), privyAppId: ready.signIn ? appId : null, handle: s.handle, rate: s.rate, cap: s.cap, minViews: s.minViews, holdDays: s.holdDays, perWeek: s.perWeek, minSeconds: s.minSeconds, maxSeconds: s.maxSeconds, minAgeDays: s.minAgeDays, minFollowers: s.minFollowers, feeShare: s.weeklyUsd == null ? s.share : null,
       rules: rulesText(s), week: { start: w, ends: weekEnd(w), pot: potOf(w) },
       series: tagged().map((c) => ({ ...c, share: sh[c.id] ?? 0, score: score[c.id] ?? 0, clips: list.filter((x) => x.series === c.id).length, views: list.filter((x) => x.series === c.id).reduce((t, x) => t + x.verified, 0) })),
       paidUsd: Object.values(d.payouts).filter((p) => p.state === "paid").reduce((t, p) => t + p.cents, 0) / 100,
@@ -510,5 +522,5 @@ export function createClips({ env = process.env, db, fetcher = fetch, now = () =
     const f = () => trackFees().then(() => db.save()).catch((e) => log.error("clips_fees", e instanceof Error ? e.message : e));
     setTimeout(f, 60_000).unref(); setInterval(f, HOUR).unref();
   }
-  return { program, session, signOut, auth, mine, submit, setWallet, admin, review, ban, closeWeek, preparePay, confirmPay, tick, trackFees, traction, pace, potOf, start, open, ready };
+  return { program, session, signOut, auth, mine, submit, setWallet, admin, review, ban, closeWeek, preparePay, confirmPay, tick, trackFees, traction, pace, potOf, start, get open() { return isOpen(); }, canOpen, ready };
 }

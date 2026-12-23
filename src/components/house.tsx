@@ -3,6 +3,7 @@
 // new launch adds another series to it.
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
+import { useRemote } from "../lib/remote";
 import "../house.css";
 import { api, media, type Character } from "../lib/data";
 import { Icon } from "./ui";
@@ -47,6 +48,7 @@ function Typer() {
 const seasonOf = (c: Character) => (c.arc ? Math.floor(c.arc.beat / 8) + 1 : 1);
 
 export function StudioHero() {
+  const studio = useRemote().config?.studio;
   return (
     <section className="hs-hero" aria-labelledby="hs-title">
       <Loop className="hs-hero-v" src="/studio/reel.mp4" poster="/studio/reel.jpg" />
@@ -56,7 +58,7 @@ export function StudioHero() {
         <p className="hs-sub">Stop prompting. Start directing. Yumori turns one line into a fully directed anime scene, with camera, cuts and voice set shot by shot.</p>
         <div className="hs-ctas">
           <Link to="/launch" className="btn hs-btn"><Icon name="plus" size={16} />Launch a series</Link>
-          <span className="hs-soon" aria-disabled="true">YUME 1.0 · coming soon</span>
+          {studio ? <Link to="/studio" className="btn ghost hs-btn"><Icon name="film" size={16} />Open the studio</Link> : <span className="hs-soon" aria-disabled="true">YUME 1.0 · coming soon</span>}
         </div>
       </div>
     </section>
@@ -70,11 +72,12 @@ const DIVISIONS: { to: string; n: string; jp: string; en: string; line: string; 
 ];
 
 export function Divisions() {
+  const studio = useRemote().config?.studio;
   return (
     <section className="hs-sec" aria-labelledby="hs-div">
       <header className="hs-h"><span className="kj">部門</span><h3 id="hs-div">Inside the studio</h3></header>
       <div className="hs-divs">
-        {DIVISIONS.map((d) => d.soon ? (
+        {DIVISIONS.map((d) => d.soon && !studio ? (
           <div key={d.n} className="hs-div hs-div-soon" aria-label={`${d.en}, coming soon`}>
             <Loop className="hs-div-m" src={d.video} poster={d.poster} />
             <span className="hs-div-n num">{d.n}</span><span className="hs-soon-chip">COMING SOON · 近日公開</span>

@@ -1,0 +1,7 @@
+.ctl-in { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; padding: 20px 0; } .ctl-in p { max-width: 52ch; line-height: 1.6; color: #c9c9ce; }
+.ctl-parts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.ctl-part { padding: 20px; border-radius: 16px; background: var(--card); } .ctl-part header { display: flex; justify-content: space-between; align-items: center; } .clip .ctl-part h3 { margin: 0; font-size: 18px; }
+.ctl-part p { margin-top: 8px; font-size: 14px; line-height: 1.5; color: var(--mu); } .ctl-part p.lime { color: var(--p); }
+.ctl-part ul { list-style: none; margin: 14px 0 0; padding: 12px 14px; display: grid; gap: 8px; border-radius: 10px; background: rgba(242, 184, 75, .08); font-size: 13px; line-height: 1.5; color: #c9c9ce; } .ctl-part li b { color: var(--warn); } .ctl-part li b::after { content: ":"; }
+.ctl-part [role="switch"] { position: relative; width: 56px; height: 32px; border: 0; border-radius: 99px; background: var(--input); transition: background .2s; } .ctl-part [role="switch"]:disabled { opacity: .4; cursor: not-allowed; } .ctl-part [role="switch"] i { position: absolute; left: 4px; top: 4px; width: 24px; height: 24px; border-radius: 50%; background: var(--fg); transition: transform .2s, background .2s; } .ctl-part.on [role="switch"] { background: var(--p); } .ctl-part.on [role="switch"] i { transform: translateX(24px); background: var(--pf); }
+@media (max-width: 860px) { .ctl-parts { grid-template-columns: minmax(0, 1fr); } }
