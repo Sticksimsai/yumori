@@ -5,7 +5,7 @@ import { connectedWallet, connectWallet, signAndSend, signMessage } from "./wall
 
 export type Opt = [string, string, ...string[]];
 export type StudioConfig = {
-  live: boolean; deposits: boolean; exports: boolean; treasury: string; usdcMint: string;
+  live: boolean; open?: boolean; paused?: boolean; deposits: boolean; exports: boolean; treasury: string; usdcMint: string;
   pricing: { perSecond: number; resolution: Record<string, number>; frame: number; voice: number; minDeposit: number; maxDeposit: number };
   options: {
     locations: Opt[]; times: Opt[]; weather: Opt[]; moods: Opt[]; angles: Opt[]; moves: Opt[]; lenses: Opt[]; intensity: Opt[]; speeds: Opt[]; styles: Opt[];
@@ -22,7 +22,7 @@ export type ShotSettings = {
   fog: string; haze: string; volumetrics: string; lighting: string; texture: string; particles: string;
   framing?: string; narrator?: { voice: string; text: string } | null; refs?: string[];
 };
-export type Shot = { id: string; settings: ShotSettings; state: "frame" | "video" | "done" | "failed"; frameUrl?: string; videoUrl?: string; usd: number; error?: string; reason?: { code: string; title: string; tip: string }; createdAt: string; stageAt?: string; refunded: boolean };
+export type Shot = { id: string; settings: ShotSettings; state: "frame" | "video" | "done" | "failed"; frameUrl?: string; videoUrl?: string; usd: number; error?: string; reason?: { code: string; title: string; tip: string }; createdAt: string; startedAt?: string; stageAt?: string; queued?: boolean; refunded: boolean };
 export type SceneShot = { id: string; transition: string };
 export type Scene = { id: string; title: string; aspect: string; updatedAt: string; shots: SceneShot[]; export: { state: string; error?: string } };
 export type HolderStatus = { on: boolean; credit?: number; min?: number; mints?: string[]; claimed?: boolean; claimedUsd?: number; snapshot?: string | null; inSnapshot?: boolean | null; open?: boolean };
@@ -77,6 +77,25 @@ async function authed<T>(path: string, body?: unknown, retry = body !== undefine
   return json as T;
 }
 
+// A sent transfer is remembered until it is credited, so closing the page can't lose it. The server also looks for it by itself.
+const PENDING = "yumori.studio.deposit.";
+const pendingDeposit = () => { const w = connectedWallet()?.address; try { return w ? localStorage.getItem(PENDING + w) : null; } catch { return null; } };
+const keepPending = (sig: string | null) => { const w = connectedWallet()?.address; try { if (w) { if (sig) localStorage.setItem(PENDING + w, sig); else localStorage.removeItem(PENDING + w); } } catch { /* storage can be off */ } };
+async function confirmDeposit(signature: string, tries = 6): Promise<{ usd: number; credited: number }> {
+  for (let i = 1; ; i++) {
+    try {
+      const r = await authed<{ usd: number; credited: number }>("/v1/studio/deposit/confirm", { signature });
+      keepPending(null);
+      return r;
+    } catch (e) {
+      const code = (e as { code?: string }).code;
+      if (code === "no_deposit" || code === "not_yours" || code === "bad_signature") { keepPending(null); throw e; }
+      if (i >= tries) throw new Error("Your USDC was sent. It's taking longer than usual to confirm, and it will be added to your credit by itself within a few minutes.");
+      await new Promise((ok) => setTimeout(ok, 5000));
+    }
+  }
+}
+
 export const studioApi = {
   config: () => get<StudioConfig>("/v1/studio/config"),
   /** Connect if needed, then sign in with a signed message (once per wallet, per week). */
@@ -96,20 +115,28 @@ export const studioApi = {
   shot: (id: string) => authed<Shot>(`/v1/studio/shots/${id}`),
   saveScene: (scene: { id?: string; title: string; aspect: string; shots: SceneShot[] }) => authed<Scene>("/v1/studio/scenes", scene),
   exportScene: (id: string) => authed<Scene>(`/v1/studio/scenes/${id}/export`, {}),
+  /** Take a shot that hasn't started out of the line; its price comes back. */
+  cancel: (id: string) => authed<Shot>(`/v1/studio/shots/${id}/cancel`, {}),
+  shotUrl: (id: string) => `${API}/v1/studio/shots/${id}/file.mp4?token=${encodeURIComponent(token() ?? "")}`,
   exportUrl: (id: string) => `${API}/v1/studio/scenes/${id}/export.mp4?token=${encodeURIComponent(token() ?? "")}`,
   /** Holder credit: free studio balance for wallets that held a Yumori coin at the snapshot. Once per wallet. */
   claimHolder: () => authed<{ usd: number; credited: number }>("/v1/studio/holder/claim", {}),
   async deposit(usd: number) {
     const { transaction } = await authed<{ transaction: string }>("/v1/studio/deposit/prepare", { usd });
     const [signature] = await signAndSend([transaction]);
-    return authed<{ usd: number; credited: number }>("/v1/studio/deposit/confirm", { signature });
+    keepPending(signature);
+    return confirmDeposit(signature);
   },
+  /** A transfer that was sent but not credited yet (the page was closed, or the connection dropped): finish it. */
+  async finishDeposit() { const s = pendingDeposit(); return s && token() ? confirmDeposit(s, 2) : null; },
 };
 
 /** The price shown on the Generate button, computed the same way the API does. */
+/** Takes over 15 seconds are only made in 1080p. */
+export const lengthFor = (duration: number, resolution: string) => Math.min(duration, resolution === "1080p" ? 30 : 15);
 export function priceOf(s: ShotSettings, cfg: StudioConfig) {
   const p = cfg.pricing;
-  const usd = p.perSecond * s.duration * (p.resolution[s.resolution] ?? 1) + p.frame + (s.lines.some((l) => l.jp.trim()) || (s.narrator && s.narrator.voice !== "none" && s.narrator.text.trim()) ? p.voice : 0);
+  const usd = p.perSecond * lengthFor(s.duration, s.resolution) * (p.resolution[s.resolution] ?? 1) + p.frame + (s.lines.some((l) => l.jp.trim()) || (s.narrator && s.narrator.voice !== "none" && s.narrator.text.trim()) ? p.voice : 0);
   return Math.round(usd * 100) / 100;
 }
 

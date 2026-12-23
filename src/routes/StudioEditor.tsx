@@ -7,21 +7,22 @@ import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type
 import { Link } from "react-router-dom";
 import "../studio.css";
 import "../studio-editor.css";
-import { DEFAULT_SHOT, priceOf, SCENE_PRESETS, presetPrompt, studioApi, type Line, type Me, type Opt, type Scene, type ScenePreset, type Shot, type ShotSettings, type StudioConfig } from "../lib/studio";
+import { DEFAULT_SHOT, lengthFor, priceOf, SCENE_PRESETS, presetPrompt, studioApi, type Line, type Me, type Opt, type Scene, type ScenePreset, type Shot, type ShotSettings, type StudioConfig } from "../lib/studio";
 import { disconnect, reconnectLast, short, useWallet } from "../lib/wallet";
 import { WalletModal } from "../components/wallet-modal";
+import StudioQuick from "./StudioQuick";
 import { AngleIcon, Funds, MoveIcon, Seg, fmt, label, presetImg, useTick } from "./Studio";
 
 /** data: the image itself, kept in memory this session so an upload the server lost can be sent again (never saved to storage). */
 type Ref = { key: string; src: string; value?: string; pending?: string; name: string; data?: string; expired?: boolean };
 type Clip = { key: string; s: ShotSettings; preset?: string; refs: Ref[]; transition: string; shotId?: string };
-type Project = { title: string; aspect: string; resolution: string; clips: Clip[] };
+type Project = { title: string; aspect: string; resolution: string; clips: Clip[]; sceneId?: string };
 type Panel = "mine" | "presets" | "looks" | "cast" | "media" | "audio" | "export";
 type Drag = { kind: "preset"; id: string } | { kind: "ref"; src: string; value?: string; name: string } | { kind: "cast"; id: string } | { kind: "clip"; key: string };
 
 const STORE = "yumori.studio.project.v1";
 const MEDIA = "yumori.studio.media.v1";
-const DURATIONS = [4, 5, 8, 10];
+const DURATIONS = [4, 5, 8, 10, 15, 30];
 const uid = () => Math.random().toString(36).slice(2, 10);
 const newClip = (over: Partial<ShotSettings> = {}): Clip => ({ key: uid(), s: { ...DEFAULT_SHOT, framing: "auto", narrator: null, refs: [], ...over }, refs: [], transition: "cut" });
 const tc = (sec: number) => `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(Math.floor(sec % 60)).padStart(2, "0")}.${String(Math.floor((sec % 1) * 10))}`;
@@ -66,9 +67,10 @@ const LEDGER: Record<string, string> = { welcome: "Free test credit", holder: "H
 /** Rough progress for a shot still rendering, from how long each stage usually takes (the art service gives no percentage). */
 function progressOf(x: Shot, nowMs: number) {
   if (x.state === "done" || x.state === "failed") return 100;
+  if (x.queued) return 0;
   const since = (iso?: string) => Math.max(0, (nowMs - Date.parse(iso ?? x.createdAt)) / 1000);
   const ease = (sec: number, expected: number) => 1 - Math.exp(-sec / expected * 1.6);
-  if (x.state === "frame") return Math.min(34, Math.round(34 * ease(since(), 60)));
+  if (x.state === "frame") return Math.min(34, Math.round(34 * ease(since(x.startedAt), 60)));
   const expected = 60 + x.settings.duration * 18 * (x.settings.resolution === "1080p" ? 1.6 : 1);
   return Math.min(97, Math.round(35 + 62 * ease(since(x.stageAt), expected)));
 }
@@ -86,6 +88,13 @@ const PANELS: { id: Panel; name: string; jp: string }[] = [
   { id: "audio", name: "Voice & narration", jp: "声" },
   { id: "export", name: "Export", jp: "書出" },
 ];
+
+/** Narrow screens get the one-shot version; the timeline needs room. */
+function usePhone() {
+  const q = "(max-width: 1099px)", [on, setOn] = useState(() => window.matchMedia(q).matches);
+  useEffect(() => { const m = window.matchMedia(q), f = () => setOn(m.matches); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, []);
+  return on;
+}
 
 export default function StudioEditor() {
   const wallet = useWallet();
@@ -111,16 +120,19 @@ export default function StudioEditor() {
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
   const [funds, setFunds] = useState(false);
-  const [sceneId, setSceneId] = useState<string | undefined>();
-  const [sceneState, setSceneState] = useState<Scene["export"]>({ state: "none" });
   const [trMenu, setTrMenu] = useState<{ key: string; x: number; y: number } | null>(null);
   const [dropAt, setDropAt] = useState<string | null>(null);
-  const t = useTick(true);
+  const t = useTick(!usePhone());
   const fileIn = useRef<HTMLInputElement>(null);
+  const phone = usePhone();
 
   useEffect(() => { document.title = "YUME 1.0 · Yumori"; studioApi.config().then(setCfg).catch((e) => setCfgErr(e.message)); }, []);
-  useEffect(() => { try { localStorage.setItem(STORE, JSON.stringify(project)); } catch { /* full */ } }, [project]);
-  useEffect(() => { try { localStorage.setItem(MEDIA, JSON.stringify(media.slice(0, 40).map(({ data: _d, ...r }) => r))); } catch { /* full */ } }, [media]);
+  // Pictures already on the server are kept by their address; ones not uploaded yet are dropped only if the browser has no room.
+  useEffect(() => {
+    const slim = (all: boolean) => JSON.stringify({ ...project, clips: project.clips.map((c) => ({ ...c, refs: c.refs.filter((r) => all || !r.pending).map(({ data: _d, ...r }) => r) })) });
+    try { localStorage.setItem(STORE, slim(true)); } catch { try { localStorage.setItem(STORE, slim(false)); } catch { /* full */ } }
+  }, [project]);
+  useEffect(() => { try { localStorage.setItem(MEDIA, JSON.stringify(media.slice(0, 40).map(({ data: _d, ...r }) => r))); } catch { try { localStorage.setItem(MEDIA, JSON.stringify(media.filter((r) => !r.pending).slice(0, 40).map(({ data: _d, ...r }) => r))); } catch { /* full */ } } }, [media]);
   useEffect(() => { reconnectLast().catch(() => {}); }, []);
   // The server dropped this session: show signed-out instead of a stale account; the next action signs in again.
   useEffect(() => { const h = () => setMe(null); window.addEventListener("yumori:signed-out", h); return () => window.removeEventListener("yumori:signed-out", h); }, []);
@@ -129,16 +141,27 @@ export default function StudioEditor() {
   useEffect(() => { setMe((m) => (m && m.wallet !== wallet ? null : m)); if (!wallet) setShots({}); }, [wallet]);
   useEffect(() => { if (wallet && (!me || me.wallet !== wallet)) studioApi.quietMe().then((m) => m && load(m)).catch(() => {}); }, [wallet, me, load]);
 
-  // Poll shots still being made.
+  useEffect(() => { if (me) studioApi.finishDeposit().then((r) => { if (r?.credited) { setMe((m) => m && { ...m, usd: r.usd }); setErr(""); } }).catch(() => {}); }, [me?.wallet]);
+
+  // Poll shots still being made. A shot that fails gives its money back, so the balance is read again.
   const active = Object.values(shots).filter((x) => x.state === "frame" || x.state === "video");
   useEffect(() => { if (!active.length) return; const i = window.setInterval(() => setNowMs(Date.now()), 1000); return () => window.clearInterval(i); }, [active.length]);
   useEffect(() => {
     if (!active.length) return;
-    const id = window.setInterval(async () => {
-      for (const a of active) { try { const n = await studioApi.shot(a.id); setShots((c) => ({ ...c, [n.id]: n })); } catch { /* next round */ } }
-    }, 4000);
-    return () => window.clearInterval(id);
-  }, [active.map((a) => a.id + a.state).join()]);
+    let on = true, timer = 0;
+    const round = async () => {
+      if (!document.hidden) {
+        const got = await Promise.all(active.map((a) => studioApi.shot(a.id).catch(() => null)));
+        if (!on) return;
+        const fresh = got.filter((x): x is Shot => !!x);
+        if (fresh.length) setShots((c) => ({ ...c, ...Object.fromEntries(fresh.map((n) => [n.id, n])) }));
+        if (fresh.some((x) => x.state === "failed")) studioApi.quietMe().then((m) => m && on && setMe(m)).catch(() => {});
+      }
+      if (on) timer = window.setTimeout(round, 4000);
+    };
+    timer = window.setTimeout(round, 4000);
+    return () => { on = false; window.clearTimeout(timer); };
+  }, [active.map((a) => a.id + a.state + (a.queued ? "q" : "")).join()]);
 
   const clips = project.clips;
   const sel = clips.find((c) => c.key === selKey) ?? clips[0];
@@ -236,8 +259,19 @@ export default function StudioEditor() {
     }
     return out;
   }
-  const priceOfClip = (c: Clip) => (cfg ? priceOf({ ...c.s, resolution: project.resolution, aspect: project.aspect }, cfg) : 0);
-  const todo = clips.filter((c) => !c.shotId || shots[c.shotId]?.state === "failed");
+  const priceOfClip = (c: Clip, resolution = project.resolution) => (cfg ? priceOf({ ...c.s, resolution, aspect: project.aspect }, cfg) : 0);
+  /** Quality is one setting for the whole project. Below 1080p a 30-second take becomes 15. */
+  const setQuality = (resolution: string) => setProject((p) => ({ ...p, resolution, clips: p.clips.map((c) => (lengthFor(c.s.duration, resolution) === c.s.duration ? c : { ...c, shotId: undefined, s: { ...c.s, duration: lengthFor(c.s.duration, resolution) } })) }));
+  // A clip whose shot isn't in this account (another wallet made it, or it is gone) has to be made again too.
+  const todo = clips.filter((c) => !c.shotId || (me ? !shots[c.shotId] : false) || shots[c.shotId]?.state === "failed");
+  const setAspect = (aspect: string) => setProject((p) => (p.aspect === aspect ? p : { ...p, aspect, clips: p.clips.map((c) => ({ ...c, shotId: undefined })) }));
+  /** A new cast for a clip. While the words are still the preset's own, the new names go into them. */
+  const withCast = (c: Clip, cast: string[]) => {
+    const p = SCENE_PRESETS.find((x) => x.id === c.preset);
+    const own = p && c.s.prompt === presetPrompt(p, c.s.cast.map(castName));
+    return { ...c.s, cast, lines: c.s.lines.filter((l) => cast.includes(l.speaker)), prompt: own ? presetPrompt(p, cast.map(castName)) : c.s.prompt };
+  };
+  const setCast = (key: string, cast: string[]) => patch(key, (c) => ({ ...c, shotId: undefined, s: withCast(c, cast) }));
   const todoPrice = todo.reduce((n, c) => n + priceOfClip(c), 0);
 
   // Generating: check every shot, show the price and balance for a yes, then order and follow progress.
@@ -247,7 +281,8 @@ export default function StudioEditor() {
   const [copied, setCopied] = useState(false);
   /** Put a finished shot from My generations on the timeline, linked so it plays and exports. */
   function useShot(x: Shot) {
-    const c = addClip();
+    const blank = clips.length === 1 && !clips[0].shotId && !clips[0].s.prompt.trim() ? clips[0] : null; // a new project: fill its empty shot
+    const c = blank ?? addClip();
     patch(c.key, (k) => ({ ...k, s: { ...k.s, ...x.settings }, shotId: x.id }));
     setSelKey(c.key);
   }
@@ -257,7 +292,7 @@ export default function StudioEditor() {
     patch(c.key, (k) => ({ ...k, s: { ...k.s, ...x.settings }, shotId: undefined }));
     setSelKey(c.key);
   }
-  const [confirm, setConfirm] = useState<{ list: Clip[]; cost: number; balance: number } | null>(null);
+  const [confirm, setConfirm] = useState<{ keys: string[]; balance: number } | null>(null);
   const [tray, setTray] = useState<{ ids: string[]; charged: number; balance: number } | null>(null);
   async function generate(list: Clip[]) {
     setErr("");
@@ -268,9 +303,9 @@ export default function StudioEditor() {
     if (noRef) { setSelKey(noRef.key); setErr(`Shot ${n(noRef)} needs a character or reference image.`); return; }
     try {
       const m = await ensureSignedIn();
-      const cost = list.reduce((t, c) => t + priceOfClip(c), 0);
-      if (m.usd < cost) { setFunds(true); return; }
-      setConfirm({ list, cost, balance: m.usd });
+      // The cheapest quality decides whether they can go on; the quality itself is picked in the next step.
+      if (m.usd < list.reduce((t, c) => t + priceOfClip(c, "480p"), 0)) { setFunds(true); return; }
+      setConfirm({ keys: list.map((c) => c.key), balance: m.usd });
     } catch (e) { setErr((e as Error).message); }
   }
   async function placeOrders(list: Clip[]) {
@@ -306,24 +341,33 @@ export default function StudioEditor() {
     } finally {
       setBusy("");
       const m = await studioApi.me().catch(() => null);
-      if (m) setMe(m);
+      if (m) load(m);
       if (ids.length) setTray({ ids, charged, balance: m?.usd ?? 0 });
     }
   }
   const allDone = clips.every((c) => shotOf(c)?.state === "done");
+  // The film on the server belongs to this project only while its shots, order, cuts and shape are the same.
+  const saved = me?.scenes.find((x) => x.id === project.sceneId);
+  const sameCut = saved && saved.aspect === project.aspect && JSON.stringify(saved.shots) === JSON.stringify(clips.map((c, i) => ({ id: c.shotId, transition: i ? c.transition : saved.shots[0]?.transition })));
+  const sceneState: Scene["export"] = saved && sameCut ? saved.export : { state: "none" };
+  const keepScene = (sc: Scene) => setMe((m) => m && { ...m, scenes: [sc, ...m.scenes.filter((x) => x.id !== sc.id)] });
   async function render() {
+    setBusy("Starting film…");
     try {
-      const sc = await studioApi.saveScene({ id: sceneId, title: project.title, aspect: project.aspect, shots: clips.map((c) => ({ id: c.shotId!, transition: c.transition })) });
-      setSceneId(sc.id);
-      const r = await studioApi.exportScene(sc.id);
-      setSceneState(r.export);
-    } catch (e) { setErr((e as Error).message); }
+      const sc = await studioApi.saveScene({ id: project.sceneId, title: project.title, aspect: project.aspect, shots: clips.map((c) => ({ id: c.shotId!, transition: c.transition })) });
+      setProject((p) => ({ ...p, sceneId: sc.id }));
+      keepScene(await studioApi.exportScene(sc.id));
+    } catch (e) { setErr((e as Error).message); } finally { setBusy(""); }
   }
+  const filming = Boolean(me?.scenes.some((x) => x.export.state === "rendering"));
   useEffect(() => {
-    if (sceneState.state !== "rendering") return;
-    const id = window.setInterval(() => studioApi.me().then((m) => { const sc = m.scenes.find((x) => x.id === sceneId); if (sc) setSceneState(sc.export); }).catch(() => {}), 4000);
+    if (!filming) return;
+    const id = window.setInterval(() => studioApi.quietMe().then((m) => m && setMe(m)).catch(() => {}), 5000);
     return () => window.clearInterval(id);
-  }, [sceneState.state, sceneId]);
+  }, [filming]);
+  async function cancelShot(id: string) {
+    try { const x = await studioApi.cancel(id); setShots((c) => ({ ...c, [id]: x })); const m = await studioApi.quietMe(); if (m) setMe(m); } catch (e) { setErr((e as Error).message); }
+  }
 
   // Drop handling for the timeline and the monitor.
   function onDropClip(e: DragEvent, key: string) {
@@ -332,7 +376,7 @@ export default function StudioEditor() {
     const d = getDrag(e); if (!d) return;
     if (d.kind === "preset") { const p = SCENE_PRESETS.find((x) => x.id === d.id); if (p) applyPreset(key, p); }
     else if (d.kind === "ref") addRef(key, { src: d.src, value: d.value, name: d.name });
-    else if (d.kind === "cast") patch(key, (c) => (c.s.cast.includes(d.id) || c.s.cast.length >= 3 ? c : { ...c, s: { ...c.s, cast: [...c.s.cast, d.id] }, shotId: undefined }));
+    else if (d.kind === "cast") patch(key, (c) => (c.s.cast.includes(d.id) || c.s.cast.length >= 3 ? c : { ...c, s: withCast(c, [...c.s.cast, d.id]), shotId: undefined }));
     else if (d.kind === "clip") move(d.key, clips.findIndex((c) => c.key === key));
     setSelKey(key);
   }
@@ -352,7 +396,7 @@ export default function StudioEditor() {
     const x0 = e.clientX, d0 = c.s.duration;
     const onMove = (ev: PointerEvent) => {
       const want = d0 + (ev.clientX - x0) / zoom;
-      const d = DURATIONS.reduce((b, v) => (Math.abs(v - want) < Math.abs(b - want) ? v : b), DURATIONS[0]);
+      const d = DURATIONS.filter((v) => v <= lengthFor(30, project.resolution)).reduce((b, v) => (Math.abs(v - want) < Math.abs(b - want) ? v : b), DURATIONS[0]);
       if (d !== c.s.duration) patch(c.key, (x) => (x.s.duration === d ? x : { ...x, s: { ...x.s, duration: d }, shotId: undefined }));
     };
     const onUp = () => { window.removeEventListener("pointermove", onMove); window.removeEventListener("pointerup", onUp); };
@@ -367,7 +411,7 @@ export default function StudioEditor() {
     window.addEventListener("pointermove", onMove); window.addEventListener("pointerup", onUp);
   }
 
-  if (!cfg) return <div className="st-loading">{cfgErr ? `Studio unavailable: ${cfgErr}` : "Opening the studio…"}</div>;
+  if (!cfg) return <div className="st-loading">{cfgErr ? <span>The studio isn't answering. <button className="tl" onClick={() => { setCfgErr(""); studioApi.config().then(setCfg).catch((e) => setCfgErr(e.message)); }}>Try again</button></span> : "Opening the studio…"}</div>;
   const O = cfg.options;
   const FRAMING: Opt[] = O.framing ?? [["auto", "Auto"], ["ws", "Wide"], ["ms", "Medium"], ["cu", "Close-up"], ["ecu", "Extreme close-up"]];
   const NARRATORS: Opt[] = O.narrators ?? [["none", "No narrator"]];
@@ -388,15 +432,140 @@ export default function StudioEditor() {
   ];
   const lk = looks.find((g) => g.key === lookTab) ?? looks[0];
   const wide = railOpen || pinned;
+  const confirmList = confirm ? clips.filter((c) => confirm.keys.includes(c.key)) : [], confirmCost = confirmList.reduce((t, c) => t + priceOfClip(c), 0);
+  /** Everything that opens over the page: the same on a phone and on a computer. */
+  const dialogs = (<>
+      {profile && wallet && (
+        <div className="ed-pop-bg" onClick={() => setProfile(false)}>
+          <div className="ed-profile" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Account">
+            <div className="ed-pf-h">
+              <span className={`ed-av lg${me ? " in" : ""}`}>{wallet.slice(0, 2)}</span>
+              <div className="ed-pf-w"><b className="num">{short(wallet)}</b><span className={me ? "ok" : ""}>{me ? "● Signed in" : "○ Not signed in"}</span></div>
+              <button className="ed-x" onClick={() => setProfile(false)} aria-label="Close">×</button>
+            </div>
+            <button className="ed-pf-copy num" onClick={() => { navigator.clipboard?.writeText(wallet).catch(() => {}); setCopied(true); setTimeout(() => setCopied(false), 1200); }}>{copied ? "Copied ✓" : `${wallet.slice(0, 10)}…${wallet.slice(-8)} · copy`}</button>
+            {me ? (<>
+              <div className="ed-pf-stats">
+                <div><span>Studio credit</span><b className="num">{fmt(me.usd)}</b></div>
+                <div><span>Shots</span><b className="num">{me.shots.filter((x) => x.state === "done").length}</b></div>
+                <div><span>Generating</span><b className="num">{active.length}</b></div>
+                <div><span>Films</span><b className="num">{me.scenes.length}</b></div>
+              </div>
+              <div className="ed-pf-acts">
+                <button className="ed-btn lime" onClick={() => { setProfile(false); setFunds(true); }}>Add funds</button>
+                <button className="ed-btn" onClick={() => { setProfile(false); setPanel("mine"); }}>My generations</button>
+              </div>
+              {me.ledger.length > 0 && (<>
+                <span className="ed-k">Recent activity</span>
+                <div className="ed-pf-ledger">
+                  {me.ledger.slice(0, 5).map((l, i) => (
+                    <div key={i}><span>{LEDGER[l.why] ?? l.why}</span><b className={`num ${l.usd >= 0 ? "plus" : ""}`}>{l.usd >= 0 ? "+" : "−"}{fmt(Math.abs(l.usd))}</b></div>
+                  ))}
+                </div>
+              </>)}
+            </>) : (
+              <div className="ed-pf-acts"><button className="ed-btn lime" onClick={() => ensureSignedIn().catch((e) => setErr(e.message))}>Sign in · one signature, no fee</button></div>
+            )}
+            <div className="ed-pf-foot">
+              {me && <button onClick={() => { studioApi.signOut(); setMe(null); setShots({}); setProfile(false); }}>Sign out</button>}
+              <button onClick={async () => { studioApi.signOut(); setMe(null); setShots({}); setProfile(false); await disconnect(); }}>Disconnect wallet</button>
+            </div>
+            <p className="ed-hint">Your shots and credit stay with this wallet. Connect it again on any device to pick up where you left off.</p>
+          </div>
+        </div>
+      )}
+
+      {viewing && shots[viewing] && (() => {
+        const x = shots[viewing];
+        return (
+          <div className="st-modal" role="dialog" aria-modal="true" aria-label="Generation" onClick={() => setViewing(null)}>
+            <div className="st-modal-in ed-view" onClick={(e) => e.stopPropagation()}>
+              {x.videoUrl ? <video src={x.videoUrl} poster={x.frameUrl} controls autoPlay playsInline /> : x.frameUrl ? <img src={x.frameUrl} alt="" /> : null}
+              {x.state === "failed" && <div className="ed-why"><b>{x.reason?.title ?? "This shot failed"}</b><span>{x.reason?.tip}</span><span className="num">{fmt(x.usd)} refunded to your studio credit</span></div>}
+              <p className="ed-view-p">{x.settings.prompt}</p>
+              <p className="mu num" style={{ fontSize: 12 }}>{x.settings.duration}s · {x.settings.resolution} · {x.settings.aspect} · {fmt(x.usd)} · {new Date(x.createdAt).toLocaleString()}{x.state === "failed" ? ` · failed, ${fmt(x.usd)} refunded` : ""}</p>
+              <div className="st-modal-r">
+                <button className="st-ghost" onClick={() => setViewing(null)}>Close</button>
+                {x.videoUrl && <a className="st-ghost" href={studioApi.shotUrl(x.id)}>Download</a>}
+                {x.state === "done" && <button className="st-gen" style={{ height: 44 }} onClick={() => { useShot(x); setViewing(null); }}>Add to timeline</button>}
+                {x.state === "failed" && <button className="st-gen" style={{ height: 44 }} onClick={() => { reuseShot(x); setViewing(null); }}>Try again with these settings</button>}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+      {confirm && (
+        <div className="st-modal" role="dialog" aria-modal="true" aria-label="Confirm generation" onClick={() => setConfirm(null)}>
+          <div className="st-modal-in ed-confirm" onClick={(e) => e.stopPropagation()}>
+            <div className="st-k">Confirm · 確認</div>
+            <h2>Generate {confirmList.length === 1 ? (phone ? "this shot" : `shot ${clips.indexOf(confirmList[0]) + 1}`) : `${confirmList.length} shots`}?</h2>
+            <div className="ed-cf-q" role="radiogroup" aria-label="Quality">
+              {([["480p", "Draft", "To try an idea"], ["720p", "Standard", "For posting"], ["1080p", "Best", "Sharpest, our top engine"]] as const).filter(([q]) => O.resolutions.includes(q)).map(([q, n, why]) => (
+                <button key={q} role="radio" aria-checked={project.resolution === q} className={project.resolution === q ? "on" : ""} onClick={() => setQuality(q)}><b>{n} <span className="num">{q}</span></b><small>{why}</small><em className="num">{fmt(confirmList.reduce((t, c) => t + priceOfClip(c, q), 0))}</em></button>
+              ))}
+            </div>
+            <ul className="ed-cf-list">
+              {confirmList.map((c) => (
+                <li key={c.key}>
+                  <b>Shot {clips.indexOf(c) + 1}</b>
+                  <span>{c.s.duration}s · {project.resolution} · {c.s.cast.length ? `${c.s.cast.length} cast` : `${c.refs.length} ref`}{c.s.lines.length ? " · voice" : ""}</span>
+                  <em className="num">{fmt(priceOfClip(c))}</em>
+                </li>
+              ))}
+            </ul>
+            <div className="ed-cf-sum num">
+              <span>Studio credit</span><b>{fmt(confirm.balance)}</b>
+              <span>This costs</span><b>−{fmt(confirmCost)}</b>
+              <span>After</span><b className="lime">{fmt(confirm.balance - confirmCost)}</b>
+            </div>
+            <p className="mu" style={{ fontSize: 12.5 }}>Paid from your studio credit, not straight from your wallet. You top it up with USDC from Add funds{me?.ledger.some((l) => l.why === "welcome" || l.why === "holder") ? `, and it includes ${fmt(me.ledger.filter((l) => l.why === "welcome" || l.why === "holder").reduce((a, l) => a + l.usd, 0))} of free credit` : ""}. Each shot takes about 2–4 minutes. If a shot fails, its cost goes straight back to your balance.</p>
+            <div className="st-modal-r">
+              <button className="st-ghost" onClick={() => setConfirm(null)}>Cancel</button>
+              <button className="st-gen" style={{ height: 48 }} disabled={!confirmList.length} onClick={() => { if (confirm.balance < confirmCost) { setConfirm(null); setFunds(true); } else placeOrders(confirmList); }}>{confirm.balance < confirmCost ? `Add funds · ${fmt(confirmCost - confirm.balance)} short` : `Confirm & generate · ${fmt(confirmCost)}`}</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {tray && (
+        <div className="ed-tray" role="status" aria-live="polite">
+          <div className="ed-tray-h">
+            <b>{tray.ids.every((id) => shots[id]?.state === "done" || shots[id]?.state === "failed") ? "Generation finished" : "Generating"}</b>
+            <button aria-label="Hide" onClick={() => setTray(null)}>×</button>
+          </div>
+          <p className="ed-tray-paid num">✓ Payment confirmed · {fmt(tray.charged)} taken · balance {fmt(tray.balance)}</p>
+          {tray.ids.map((id) => {
+            const x = shots[id]; const c = clips.find((k) => k.shotId === id);
+            const st = x?.state ?? "frame";
+                        return (
+              <button key={id} className={`ed-tray-row ${st}`} onClick={() => c && setSelKey(c.key)}>
+                <span className="ed-tray-n">{c ? `Shot ${clips.indexOf(c) + 1}` : "Shot"}</span>
+                <span className="ed-tray-s">{x?.queued ? "Waiting for its turn" : st === "frame" ? `Drawing storyboard… ${x ? progressOf(x, nowMs) : 0}%` : st === "video" ? `Animating… ${x ? progressOf(x, nowMs) : 0}%` : st === "done" ? "Ready ✓" : "Failed · refunded"}</span>
+                <span className="ed-tray-bar"><i style={{ width: st === "failed" || st === "done" ? "100%" : `${x ? progressOf(x, nowMs) : 2}%` }} /></span>
+                {st === "failed" && x?.reason && <span className="ed-tray-why"><b>{x.reason.title}.</b> {x.reason.tip}</span>}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {funds && me && <Funds cfg={cfg} me={me} onClose={() => setFunds(false)} onDone={(usd) => setMe({ ...me, usd })} />}
+      <WalletModal />
+  </>);
+  if (phone) return (
+    <StudioQuick cfg={cfg} me={me} wallet={wallet} s={sel.s} preset={sel.preset} refs={sel.refs} aspect={project.aspect} resolution={project.resolution} price={priceOfClip(sel)} busy={busy} err={err}
+      shots={Object.values(shots).sort((a, b) => b.createdAt.localeCompare(a.createdAt))} progress={(x) => progressOf(x, nowMs)} ago={ago} dialogs={dialogs}
+      on={{
+        preset: (id) => { const p = SCENE_PRESETS.find((x) => x.id === id); if (p) applyPreset(sel.key, p); },
+        cast: (id) => patch(sel.key, (c) => { const cast = c.s.cast.includes(id) ? c.s.cast.filter((x) => x !== id) : [...c.s.cast, id].slice(0, 3); return { ...c, shotId: undefined, s: withCast(c, cast) }; }),
+        prompt: (v) => setS("prompt", v), length: (d) => setS("duration", d), aspect: setAspect, quality: setQuality, narrator: (n) => setS("narrator", n),
+        files: (f) => { importFiles(f, sel.key); }, dropRef: (k) => patch(sel.key, (c) => ({ ...c, shotId: undefined, refs: c.refs.filter((x) => x.key !== k) })),
+        generate: () => generate([sel]), signIn: () => { ensureSignedIn().catch((e) => setErr(e.message)); }, funds: () => setFunds(true), account: () => setProfile(true), view: setViewing,
+        again: (x) => { patch(sel.key, (c) => ({ ...c, preset: undefined, refs: [], shotId: undefined, s: { ...c.s, ...x.settings, refs: [] } })); setProject((p) => ({ ...p, aspect: x.settings.aspect, resolution: x.settings.resolution })); },
+        cancel: cancelShot, clearErr: () => setErr(""),
+      }} />
+  );
 
   return (
     <>
-    <div className="ed-mobile" role="note">
-      <span className="kj">夢</span>
-      <b>YUME 1.0 is built for a bigger screen</b>
-      <p>Directing shot by shot needs a timeline and an inspector side by side. Open this page on a laptop or desktop.</p>
-      <Link to="/" className="btn">Back to Yumori</Link>
-    </div>
     <div className={`st ed${wide ? " rail-open" : ""}${panel ? "" : " no-drawer"}`}>
       {/* ── Rail: icons that expand into labels ── */}
       <nav className="ed-rail" onMouseEnter={() => setRailOpen(true)} onMouseLeave={() => setRailOpen(false)} aria-label="Studio">
@@ -445,46 +614,6 @@ export default function StudioEditor() {
         )}
       </nav>
 
-      {profile && wallet && (
-        <div className="ed-pop-bg" onClick={() => setProfile(false)}>
-          <div className="ed-profile" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Account">
-            <div className="ed-pf-h">
-              <span className={`ed-av lg${me ? " in" : ""}`}>{wallet.slice(0, 2)}</span>
-              <div className="ed-pf-w"><b className="num">{short(wallet)}</b><span className={me ? "ok" : ""}>{me ? "● Signed in" : "○ Not signed in"}</span></div>
-              <button className="ed-x" onClick={() => setProfile(false)} aria-label="Close">×</button>
-            </div>
-            <button className="ed-pf-copy num" onClick={() => { navigator.clipboard?.writeText(wallet).catch(() => {}); setCopied(true); setTimeout(() => setCopied(false), 1200); }}>{copied ? "Copied ✓" : `${wallet.slice(0, 10)}…${wallet.slice(-8)} · copy`}</button>
-            {me ? (<>
-              <div className="ed-pf-stats">
-                <div><span>Studio credit</span><b className="num">{fmt(me.usd)}</b></div>
-                <div><span>Shots</span><b className="num">{me.shots.filter((x) => x.state === "done").length}</b></div>
-                <div><span>Generating</span><b className="num">{active.length}</b></div>
-                <div><span>Films</span><b className="num">{me.scenes.length}</b></div>
-              </div>
-              <div className="ed-pf-acts">
-                <button className="ed-btn lime" onClick={() => { setProfile(false); setFunds(true); }}>Add funds</button>
-                <button className="ed-btn" onClick={() => { setProfile(false); setPanel("mine"); }}>My generations</button>
-              </div>
-              {me.ledger.length > 0 && (<>
-                <span className="ed-k">Recent activity</span>
-                <div className="ed-pf-ledger">
-                  {me.ledger.slice(0, 5).map((l, i) => (
-                    <div key={i}><span>{LEDGER[l.why] ?? l.why}</span><b className={`num ${l.usd >= 0 ? "plus" : ""}`}>{l.usd >= 0 ? "+" : "−"}{fmt(Math.abs(l.usd))}</b></div>
-                  ))}
-                </div>
-              </>)}
-            </>) : (
-              <div className="ed-pf-acts"><button className="ed-btn lime" onClick={() => ensureSignedIn().catch((e) => setErr(e.message))}>Sign in · one signature, no fee</button></div>
-            )}
-            <div className="ed-pf-foot">
-              {me && <button onClick={() => { studioApi.signOut(); setMe(null); setShots({}); setProfile(false); }}>Sign out</button>}
-              <button onClick={async () => { studioApi.signOut(); setMe(null); setShots({}); setProfile(false); await disconnect(); }}>Disconnect wallet</button>
-            </div>
-            <p className="ed-hint">Your shots and credit stay with this wallet. Connect it again on any device to pick up where you left off.</p>
-          </div>
-        </div>
-      )}
-
       {/* ── Drawer: the panel picked in the rail ── */}
       {panel && (
         <aside className="ed-drawer">
@@ -508,7 +637,7 @@ export default function StudioEditor() {
                     {running.map((x) => (
                       <div key={x.id} className={`ed-gen-row ${x.state}`}>
                         {x.frameUrl ? <img src={x.frameUrl} alt="" /> : <span className="ed-gen-ph kj">夢</span>}
-                        <span className="ed-gen-t"><b>{x.settings.prompt.slice(0, 48) || "Shot"}</b><span>{x.state === "frame" ? "Drawing storyboard" : "Animating"} · {progressOf(x, nowMs)}% · {ago(x.createdAt)}</span><span className="ed-tray-bar"><i style={{ width: `${progressOf(x, nowMs)}%` }} /></span></span>
+                        <span className="ed-gen-t"><b>{x.settings.prompt.slice(0, 48) || "Shot"}</b><span>{x.queued ? "Waiting for its turn" : `${x.state === "frame" ? "Drawing storyboard" : "Animating"} · ${progressOf(x, nowMs)}%`} · {ago(x.createdAt)}</span><span className="ed-tray-bar"><i style={{ width: `${progressOf(x, nowMs)}%` }} /></span></span>
                       </div>
                     ))}
                   </>)}
@@ -569,7 +698,7 @@ export default function StudioEditor() {
                   const on = sel?.s.cast.includes(c.id);
                   return (
                     <button key={c.id} draggable onDragStart={(e) => setDrag(e, { kind: "cast", id: c.id })} className={on ? "on" : ""}
-                      onClick={() => sel && setS("cast", on ? sel.s.cast.filter((x) => x !== c.id) : sel.s.cast.length < 3 ? [...sel.s.cast, c.id] : sel.s.cast)}>
+                      onClick={() => sel && setCast(sel.key, on ? sel.s.cast.filter((x) => x !== c.id) : sel.s.cast.length < 3 ? [...sel.s.cast, c.id] : sel.s.cast)}>
                       <img src={c.avatar} alt="" loading="lazy" draggable={false} /><b>{c.name}</b>{c.ticker && <small className="num">${c.ticker}</small>}
                     </button>
                   );
@@ -636,13 +765,15 @@ export default function StudioEditor() {
               <div className="ed-k">Project</div>
               <input className="ed-in" value={project.title} onChange={(e) => setProject((p) => ({ ...p, title: e.target.value }))} aria-label="Scene title" />
               <div className="ed-k">Aspect</div>
-              <Seg list={O.aspects.map((a) => [a, a] as Opt)} v={project.aspect} on={(v) => setProject((p) => ({ ...p, aspect: v, clips: p.clips.map((c) => ({ ...c, shotId: undefined })) }))} />
+              <Seg list={O.aspects.map((a) => [a, a] as Opt)} v={project.aspect} on={setAspect} />
               <div className="ed-k">Quality</div>
-              <Seg list={O.resolutions.map((r) => [r, r] as Opt)} v={project.resolution} on={(v) => setProject((p) => ({ ...p, resolution: v }))} />
+              <Seg list={O.resolutions.map((r) => [r, r] as Opt)} v={project.resolution} on={setQuality} />
               <div className="ed-k">Film</div>
               <p className="ed-hint">{clips.length} shots · {total}s. {allDone ? "Every shot is ready." : `${clips.filter((c) => shotOf(c)?.state === "done").length} of ${clips.length} shots ready.`} Rendering joins them with the cuts you picked.</p>
-              {sceneState.state === "done" && sceneId ? <a className="ed-btn lime" href={studioApi.exportUrl(sceneId)}>Download film</a>
-                : <button className="ed-btn lime" disabled={!allDone || !cfg.exports || sceneState.state === "rendering"} onClick={render}>{sceneState.state === "rendering" ? "Rendering…" : "Render film"}</button>}
+              {sceneState.state === "done" && saved ? <a className="ed-btn lime" href={studioApi.exportUrl(saved.id)}>Download film</a>
+                : <button className="ed-btn lime" disabled={!!busy || !allDone || !cfg.exports || sceneState.state === "rendering"} onClick={render}>{sceneState.state === "rendering" ? "Putting your film together…" : sceneState.state === "failed" ? "Try again" : "Render film"}</button>}
+              {sceneState.state === "rendering" && <p className="ed-hint">This takes a few minutes. You can leave; it's kept in My generations.</p>}
+              {sceneState.state === "failed" && <p className="ed-hint">{sceneState.error ?? "The film couldn't be put together. Try again."}</p>}
             </>)}
           </div>
         </aside>
@@ -652,11 +783,12 @@ export default function StudioEditor() {
       <main className="ed-main">
         <header className="ed-top">
           <input className="ed-title" value={project.title} onChange={(e) => setProject((p) => ({ ...p, title: e.target.value }))} aria-label="Scene title" />
-          <span className="ed-meta num">{clips.length} shots · {tc(total)} · {project.aspect} · {project.resolution}</span>
+          <span className="ed-meta num">{clips.length} {clips.length === 1 ? "shot" : "shots"} · {tc(total)} · {project.aspect} · {project.resolution}</span>
           <span className="ed-sp" />
+          <button className="ed-btn ghost" onClick={() => { if (!clips.some((c) => c.s.prompt.trim() || c.shotId) || window.confirm("Start a new project? Shots you've made stay in My generations.")) { const c = newClip({ aspect: project.aspect, resolution: project.resolution }); setProject((p) => ({ title: "Untitled scene", aspect: p.aspect, resolution: p.resolution, clips: [c] })); setSelKey(c.key); setTime(0); setTray(null); } }}>New</button>
           <button className="ed-btn ghost" onClick={() => setTour(-1)} title="How the studio works"><span aria-hidden="true">?</span> Guide</button>
           <button className="ed-btn" disabled={!!busy || !cfg.live || !sel} onClick={() => sel && generate([sel])}>Generate shot <small className="num">{sel ? fmt(priceOfClip(sel)) : ""}</small></button>
-          <button className="ed-btn lime" disabled={!!busy || !cfg.live || !todo.length} onClick={() => generate(todo)}>{busy || (cfg.live ? `Generate all · ${todo.length}` : "Studio offline")} <small className="num">{fmt(todoPrice)}</small></button>
+          <button className="ed-btn lime" disabled={!!busy || !cfg.live || !todo.length} onClick={() => generate(todo)}>{busy || (cfg.live ? `Generate all · ${todo.length}` : "Orders paused")} <small className="num">{fmt(todoPrice)}</small></button>
         </header>
 
         <section className="ed-mid">
@@ -682,9 +814,10 @@ export default function StudioEditor() {
                   <div className={`ed-render${vshot.frameUrl ? " has-frame" : ""}`} aria-live="polite">
                     <div className="ed-render-scan" aria-hidden="true" />
                     <div className="ed-ring" style={{ ["--p" as string]: `${pct}` }}><b className="num">{pct}%</b></div>
-                    <b className="ed-render-t">{vshot.state === "frame" ? "Drawing the storyboard frame" : "Animating your shot"}</b>
-                    <span className="ed-render-s">{vshot.state === "frame" ? "Step 1 of 2 · locking the look and the cast" : "Step 2 of 2 · camera, motion and sound"} · {ago(vshot.createdAt).replace(" ago", "")} so far</span>
+                    <b className="ed-render-t">{vshot.queued ? "Waiting for its turn" : vshot.state === "frame" ? "Drawing the storyboard frame" : "Animating your shot"}</b>
+                    <span className="ed-render-s">{vshot.queued ? "Three shots are made at a time. This one starts by itself" : vshot.state === "frame" ? "Step 1 of 2 · locking the look and the cast" : "Step 2 of 2 · camera, motion and sound"} · {ago(vshot.createdAt).replace(" ago", "")} so far</span>
                     <span className="ed-render-h">You can keep editing or leave; it's saved in My generations.</span>
+                    {vshot.queued && <button className="ed-btn" onClick={() => cancelShot(vshot.id)}>Cancel and refund {fmt(vshot.usd)}</button>}
                   </div>
                 );
               })()}
@@ -722,12 +855,12 @@ export default function StudioEditor() {
               <textarea className="ed-ta" rows={5} maxLength={600} value={sel.s.prompt} onChange={(e) => setS("prompt", e.target.value)} placeholder="What happens in this shot: who, where, the action, the feeling." />
               <div className="ed-refs" onDragOver={(e) => { e.preventDefault(); setDropAt("refs"); }} onDragLeave={() => setDropAt(null)} onDrop={(e) => onDropClip(e, sel.key)} data-over={dropAt === "refs" || undefined}>
                 {sel.refs.map((r) => <span key={r.key} className={`ed-ref${r.expired ? " expired" : ""}`} title={r.expired ? "This image expired. Remove it and add it again." : r.name}><img src={r.src} alt="" onError={() => patch(sel.key, (c) => ({ ...c, refs: c.refs.map((x) => (x.key === r.key && !x.data && !x.pending ? { ...x, expired: true } : x)) }))} />{r.expired && <em>Expired</em>}<button aria-label="Remove reference" onClick={() => patch(sel.key, (c) => ({ ...c, refs: c.refs.filter((x) => x.key !== r.key), shotId: undefined }))}>×</button></span>)}
-                {sel.s.cast.map((id) => <span key={id} className="ed-ref cast"><img src={cfg.cast.find((c) => c.id === id)?.avatar} alt="" /><button aria-label={`Remove ${castName(id)}`} onClick={() => setS("cast", sel.s.cast.filter((x) => x !== id))}>×</button></span>)}
+                {sel.s.cast.map((id) => <span key={id} className="ed-ref cast"><img src={cfg.cast.find((c) => c.id === id)?.avatar} alt="" /><button aria-label={`Remove ${castName(id)}`} onClick={() => setCast(sel.key, sel.s.cast.filter((x) => x !== id))}>×</button></span>)}
                 {sel.refs.length < 4 && <button className="ed-ref add" onClick={() => setPanel("media")}>+ <small>Image</small></button>}
                 {sel.s.cast.length < 3 && <button className="ed-ref add" onClick={() => setPanel("cast")}>+ <small>Cast</small></button>}
                 {!sel.refs.length && !sel.s.cast.length && <span className="ed-refs-h">{sel && !sel.s.cast.length && !sel.refs.length ? <b style={{ color: "#f0b44a" }}>Needed: add a character or reference image before generating.</b> : "Add characters and reference images, or drop them here."}</span>}
               </div>
-              <div className="ed-len"><span>Length</span>{DURATIONS.map((d) => <button key={d} className={sel.s.duration === d ? "on" : ""} onClick={() => setS("duration", d)}>{d}s</button>)}</div>
+              <div className="ed-len"><span>Length</span>{DURATIONS.map((d) => <button key={d} className={sel.s.duration === d ? "on" : ""} disabled={d > 15 && project.resolution !== "1080p"} title={d > 15 && project.resolution !== "1080p" ? "30-second takes need 1080p" : undefined} onClick={() => setS("duration", d)}>{d}s</button>)}</div>
               <div className="ed-card">
                 <div className="ed-card-h">Camera</div>
                 <SetRow id="framing" open={openRow} setOpen={setOpenRow} k="Shot type" v={label(FRAMING, sel.s.framing ?? "auto")}>
@@ -854,75 +987,7 @@ export default function StudioEditor() {
           </div>
         </>);
       })()}
-      {viewing && shots[viewing] && (() => {
-        const x = shots[viewing];
-        return (
-          <div className="st-modal" role="dialog" aria-modal="true" aria-label="Generation" onClick={() => setViewing(null)}>
-            <div className="st-modal-in ed-view" onClick={(e) => e.stopPropagation()}>
-              {x.videoUrl ? <video src={x.videoUrl} poster={x.frameUrl} controls autoPlay playsInline /> : x.frameUrl ? <img src={x.frameUrl} alt="" /> : null}
-              {x.state === "failed" && <div className="ed-why"><b>{x.reason?.title ?? "This shot failed"}</b><span>{x.reason?.tip}</span><span className="num">{fmt(x.usd)} refunded to your studio credit</span></div>}
-              <p className="ed-view-p">{x.settings.prompt}</p>
-              <p className="mu num" style={{ fontSize: 12 }}>{x.settings.duration}s · {x.settings.resolution} · {x.settings.aspect} · {fmt(x.usd)} · {new Date(x.createdAt).toLocaleString()}{x.state === "failed" ? ` · failed, ${fmt(x.usd)} refunded` : ""}</p>
-              <div className="st-modal-r">
-                <button className="st-ghost" onClick={() => setViewing(null)}>Close</button>
-                {x.videoUrl && <a className="st-ghost" href={x.videoUrl} target="_blank" rel="noreferrer" download>Download</a>}
-                {x.state === "done" && <button className="st-gen" style={{ height: 44 }} onClick={() => { useShot(x); setViewing(null); }}>Add to timeline</button>}
-                {x.state === "failed" && <button className="st-gen" style={{ height: 44 }} onClick={() => { reuseShot(x); setViewing(null); }}>Try again with these settings</button>}
-              </div>
-            </div>
-          </div>
-        );
-      })()}
-      {confirm && (
-        <div className="st-modal" role="dialog" aria-modal="true" aria-label="Confirm generation" onClick={() => setConfirm(null)}>
-          <div className="st-modal-in ed-confirm" onClick={(e) => e.stopPropagation()}>
-            <div className="st-k">Confirm · 確認</div>
-            <h2>Generate {confirm.list.length === 1 ? `shot ${clips.indexOf(confirm.list[0]) + 1}` : `${confirm.list.length} shots`}?</h2>
-            <ul className="ed-cf-list">
-              {confirm.list.map((c) => (
-                <li key={c.key}>
-                  <b>Shot {clips.indexOf(c) + 1}</b>
-                  <span>{c.s.duration}s · {project.resolution} · {c.s.cast.length ? `${c.s.cast.length} cast` : `${c.refs.length} ref`}{c.s.lines.length ? " · voice" : ""}</span>
-                  <em className="num">{fmt(priceOfClip(c))}</em>
-                </li>
-              ))}
-            </ul>
-            <div className="ed-cf-sum num">
-              <span>Studio credit</span><b>{fmt(confirm.balance)}</b>
-              <span>This costs</span><b>−{fmt(confirm.cost)}</b>
-              <span>After</span><b className="lime">{fmt(confirm.balance - confirm.cost)}</b>
-            </div>
-            <p className="mu" style={{ fontSize: 12.5 }}>Paid from your studio credit, not straight from your wallet. You top it up with USDC from Add funds{me?.ledger.some((l) => l.why === "welcome" || l.why === "holder") ? `, and it includes ${fmt(me.ledger.filter((l) => l.why === "welcome" || l.why === "holder").reduce((a, l) => a + l.usd, 0))} of free credit` : ""}. Each shot takes about 2–4 minutes. If a shot fails, its cost goes straight back to your balance.</p>
-            <div className="st-modal-r">
-              <button className="st-ghost" onClick={() => setConfirm(null)}>Cancel</button>
-              <button className="st-gen" style={{ height: 48 }} onClick={() => placeOrders(confirm.list)}>Confirm & generate · {fmt(confirm.cost)}</button>
-            </div>
-          </div>
-        </div>
-      )}
-      {tray && (
-        <div className="ed-tray" role="status" aria-live="polite">
-          <div className="ed-tray-h">
-            <b>{tray.ids.every((id) => shots[id]?.state === "done" || shots[id]?.state === "failed") ? "Generation finished" : "Generating"}</b>
-            <button aria-label="Hide" onClick={() => setTray(null)}>×</button>
-          </div>
-          <p className="ed-tray-paid num">✓ Payment confirmed · {fmt(tray.charged)} taken · balance {fmt(tray.balance)}</p>
-          {tray.ids.map((id) => {
-            const x = shots[id]; const c = clips.find((k) => k.shotId === id);
-            const st = x?.state ?? "frame";
-                        return (
-              <button key={id} className={`ed-tray-row ${st}`} onClick={() => c && setSelKey(c.key)}>
-                <span className="ed-tray-n">{c ? `Shot ${clips.indexOf(c) + 1}` : "Shot"}</span>
-                <span className="ed-tray-s">{st === "frame" ? `Drawing storyboard… ${x ? progressOf(x, nowMs) : 0}%` : st === "video" ? `Animating… ${x ? progressOf(x, nowMs) : 0}%` : st === "done" ? "Ready ✓" : "Failed · refunded"}</span>
-                <span className="ed-tray-bar"><i style={{ width: st === "failed" || st === "done" ? "100%" : `${x ? progressOf(x, nowMs) : 2}%` }} /></span>
-                {st === "failed" && x?.reason && <span className="ed-tray-why"><b>{x.reason.title}.</b> {x.reason.tip}</span>}
-              </button>
-            );
-          })}
-        </div>
-      )}
-      {funds && me && <Funds cfg={cfg} me={me} onClose={() => setFunds(false)} onDone={(usd) => setMe({ ...me, usd })} />}
-      <WalletModal />
+      {dialogs}
       {tour !== null && <Tour step={tour} setStep={setTour} onStarter={(st) => { loadStarter(st); }} setPanel={setPanel} />}
     </div>
     </>

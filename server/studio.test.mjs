@@ -10,7 +10,7 @@ import bs58 from "bs58";
 import { Keypair, Transaction } from "@solana/web3.js";
 import { buildDeposit, createStudio, createStudioStore, depositAmount, exportScene, framePrompt, normaliseShot, setRender, pricing, quote, shotPrompt, USDC_MINT, verifySignature } from "./studio.mjs";
 
-const env = { HF_API_KEY_ID: "id", HF_API_KEY_SECRET: "secret", TREASURY_WALLET: "FxtU3BwFyRC6qGtTd1nvfdBbUjJ94rDkT2iP25A3R6es" };
+const env = { STUDIO_POLL_MS: "0", HF_API_KEY_ID: "id", HF_API_KEY_SECRET: "secret", TREASURY_WALLET: "FxtU3BwFyRC6qGtTd1nvfdBbUjJ94rDkT2iP25A3R6es" };
 const oni = { id: "oni", name: "Oni", look: "a brawler with red horns", keyArtUrl: "https://example.test/cast/oni.jpg" };
 const kura = { id: "kurayami", name: "Kurayami", look: "a demon noblewoman", keyArtUrl: "https://cdn.test/kura.png" };
 const castLookup = (id) => ({ oni, kurayami: kura })[id];
@@ -21,7 +21,7 @@ function fakeHf() {
   const fetcher = async (url, init = {}) => {
     calls.push({ url, init });
     const json = (b) => ({ ok: true, status: 200, json: async () => b });
-    if (init.method === "POST") { const id = `job${jobs.size + 1}`; jobs.set(id, { status: "queued", video: url.includes("happy-wan") }); return json({ request_id: id }); }
+    if (init.method === "POST") { const id = `job${jobs.size + 1}`; jobs.set(id, { status: "queued", video: /happy-wan|kling-video/.test(url) }); return json({ request_id: id }); }
     const job = jobs.get(url.split("/").at(-2));
     if (job.status !== "completed") return json({ status: job.status });
     return json(job.video ? { status: "completed", video: { url: "https://cdn.test/v.mp4" } } : { status: "completed", images: [{ url: "https://cdn.test/frame.png" }] });
@@ -218,4 +218,110 @@ test("failReason gives a readable reason", async () => {
   assert.equal(failReason("timed out").code, "timeout");
   assert.equal(failReason("weird").code, "service");
   assert.equal(failReason("frame failed: Your credit balance is too low to complete this request. Please top up your balance and try again.").code, "paused");
+});
+
+// ── Money and queue safety ──
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+test("the same deposit or holder claim sent many times at once is credited once", async () => {
+  const db = await createStudioStore({}), mint = Keypair.generate().publicKey.toBase58();
+  let w;
+  const bal = (a, b) => ({ mint: USDC_MINT, owner: a, uiTokenAmount: { amount: String(b) } });
+  const acc = (o) => ({ account: { data: { parsed: { info: { owner: o, tokenAmount: { uiAmount: 5e6 } } } } } });
+  const chain = {
+    getTransaction: async () => { await sleep(10); return { meta: { err: null, preTokenBalances: [bal(w, 50e6), bal(env.TREASURY_WALLET, 0)], postTokenBalances: [bal(w, 40e6), bal(env.TREASURY_WALLET, 10e6)] } }; },
+    getParsedProgramAccounts: async () => [acc(w)],
+    getParsedTokenAccountsByOwner: async () => { await sleep(10); return { value: [acc(w)] }; },
+  };
+  const studio = createStudio({ env: { ...env, STUDIO_HOLDER_MINTS: mint }, db, castLookup, chain, fetcher: fakeHf().fetcher });
+  w = (await signedIn(studio)).me;
+  const sig = bs58.encode(Buffer.alloc(64, 7));
+  const out = await Promise.all(Array.from({ length: 8 }, () => studio.confirmDeposit(w, sig)));
+  assert.equal(studio.me(w).usd, 10);
+  assert.equal(out.filter((x) => x.credited === 10).length, 1);
+  const claims = await Promise.allSettled(Array.from({ length: 8 }, () => studio.claimHolder(w)));
+  assert.equal(claims.filter((x) => x.status === "fulfilled").length, 1);
+  assert.equal(studio.me(w).usd, 15);
+});
+
+test("a top-up that was sent but never confirmed is found and credited", async () => {
+  const db = await createStudioStore({}), sig = bs58.encode(Buffer.alloc(64, 9));
+  let w, landed = false;
+  const bal = (a, b) => ({ mint: USDC_MINT, owner: a, uiTokenAmount: { amount: String(b) } });
+  const chain = {
+    getLatestBlockhash: async () => ({ blockhash: Keypair.generate().publicKey.toBase58(), lastValidBlockHeight: 1 }),
+    getParsedTokenAccountsByOwner: async () => ({ value: [{ account: { data: { parsed: { info: { tokenAmount: { uiAmount: 30 } } } } } }] }),
+    getSignaturesForAddress: async () => (landed ? [{ signature: sig, err: null, blockTime: Date.now() / 1000 }] : []),
+    getTransaction: async () => ({ meta: { err: null, preTokenBalances: [bal(w, 30e6), bal(env.TREASURY_WALLET, 0)], postTokenBalances: [bal(w, 5e6), bal(env.TREASURY_WALLET, 25e6)] } }),
+  };
+  const studio = createStudio({ env, db, castLookup, chain, fetcher: fakeHf().fetcher });
+  w = (await signedIn(studio)).me;
+  await assert.rejects(studio.prepareDeposit(w, 50), /has \$30\.00 in USDC/);
+  await studio.prepareDeposit(w, 25);
+  landed = true; // the page was closed here
+  await studio.advanceAll();
+  assert.equal(studio.me(w).usd, 25);
+  assert.equal((await studio.confirmDeposit(w, sig)).already, true);
+  assert.equal(studio.me(w).usd, 25);
+});
+
+test("shots beyond the limit wait in line, start in order and can be cancelled", async () => {
+  const hf = fakeHf(), db = await createStudioStore({});
+  const studio = createStudio({ env: { ...env, STUDIO_MAX_ACTIVE: "2" }, db, castLookup, fetcher: hf.fetcher });
+  const { me } = await signedIn(studio);
+  await studio.grant(me, 20);
+  const shots = [];
+  for (let i = 0; i < 4; i++) shots.push(await studio.order(me, base));
+  assert.deepEqual(shots.map((s) => Boolean(s.queued)), [false, false, true, true]);
+  assert.equal(studio.me(me).usd, 10.6);
+  const c = await studio.cancel(me, shots[3].id);
+  assert.equal(c.reason.code, "canceled"); assert.equal(studio.me(me).usd, 12.95);
+  await assert.rejects(studio.cancel(me, shots[0].id), /already started/);
+  // Asking from many places at once orders each video once.
+  hf.finishAll();
+  await Promise.all([studio.advanceAll(), ...Array.from({ length: 6 }, () => studio.getShot(me, shots[0].id))]);
+  assert.equal(hf.calls.filter((x) => x.init.method === "POST" && x.url.includes("happy-wan")).length, 2);
+  hf.finishAll(); await sleep(2); await studio.advanceAll();
+  assert.equal(studio.me(me).shots.find((s) => s.id === shots[2].id).queued, undefined); // its turn came
+});
+
+test("a busy service is tried again; an empty account stops orders before anyone is charged", async () => {
+  const hf = fakeHf(), db = await createStudioStore({});
+  let mode = "busy", t = Date.now();
+  const fetcher = async (u, i = {}) => (i.method === "POST" && mode !== "ok" ? { ok: false, status: mode === "busy" ? 429 : 400, json: async () => ({ error: mode === "busy" ? "slow down" : "Your credit balance is too low. Please top up your balance." }) } : hf.fetcher(u, i));
+  const studio = createStudio({ env, db, castLookup, fetcher, now: () => new Date(t) });
+  const { me } = await signedIn(studio);
+  await studio.grant(me, 20);
+  const s = await studio.order(me, base);
+  assert.equal(s.queued, true); assert.equal(studio.me(me).usd, 17.65);
+  mode = "ok"; t += 20_000; await studio.advanceAll();
+  assert.equal(studio.me(me).shots[0].queued, undefined);
+  mode = "empty";
+  const f = await studio.order(me, base);
+  assert.equal(f.state, "failed"); assert.equal(f.reason.code, "paused"); assert.equal(studio.me(me).usd, 17.65);
+  await assert.rejects(studio.order(me, base), /Nothing was charged/);
+  assert.equal(studio.config([]).live, false);
+  t += 11 * 60_000; mode = "ok";
+  assert.equal((await studio.order(me, base)).state, "frame");
+});
+
+test("1080p shots use the long-form engine and may run 30 seconds", async () => {
+  const hf = fakeHf(), db = await createStudioStore({});
+  const studio = createStudio({ env, db, castLookup, fetcher: hf.fetcher });
+  const { me } = await signedIn(studio);
+  await studio.grant(me, 50);
+  assert.equal(normaliseShot({ ...base, duration: 30 }).duration, 15); // long takes are 1080p only
+  const s = await studio.order(me, { ...base, resolution: "1080p", duration: 30 });
+  assert.equal(s.usd, 24.35);
+  hf.finishAll(); await studio.getShot(me, s.id);
+  const v = JSON.parse(hf.calls.filter((c) => c.init.method === "POST").at(-1).init.body);
+  assert.equal(v.duration, 30); assert.equal(v.image_url, "https://cdn.test/frame.png"); assert.match(v.prompt, /Animate this image/); assert.doesNotMatch(v.prompt, /@Image/);
+});
+
+test("a copy of the service that was replaced saves nothing", async () => {
+  const rows = new Map(); let newest = true;
+  const pool = { query: async (q, a = []) => { if (/^INSERT INTO yumori_state/.test(q)) rows.set(a[0], a[1]); return { rows: /^SELECT value/.test(q) && rows.has(a[0]) ? [{ value: JSON.parse(rows.get(a[0])) }] : [] }; } };
+  const db = await createStudioStore({}, pool, async () => newest);
+  db.data.accounts.x = { micro: 1 }; await db.save();
+  newest = false; db.data.accounts.x.micro = 2; await db.save();
+  assert.equal(JSON.parse(rows.get("studio")).accounts.x.micro, 1);
 });

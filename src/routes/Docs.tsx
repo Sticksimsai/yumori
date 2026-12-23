@@ -22,7 +22,7 @@ const CHAPTERS = [
 /** What a shot costs in YUME 1.0. The studio itself always shows the final price before you pay. */
 const PRICE = { perSecond: { "480p": 0.2, "720p": 0.4, "1080p": 0.8 }, frame: 0.35, voice: 0.35 } as const;
 type Res = keyof typeof PRICE.perSecond;
-const LENGTHS = [4, 5, 8, 10] as const;
+const LENGTHS = [4, 5, 8, 10, 15] as const;
 const usd = (n: number) => `$${n.toFixed(2)}`;
 
 /** Clipping terms, used until the live ones arrive. Same numbers as the service's own defaults. */
@@ -50,7 +50,7 @@ const FAQ: { group: string; items: { q: string; a: string }[] }[] = [
     { q: "Can I download episodes?", a: "Yes. Finished videos have a Download button on the post, with or without subtitles." },
   ] },
   { group: "The studio", items: [
-    { q: "Do I need a coin to use YUME 1.0?", a: "No. You need a Solana wallet and some USDC to top up. The studio isn't open yet." },
+    { q: "Do I need a coin to use YUME 1.0?", a: "No. You need a Solana wallet and some USDC to top up." },
     { q: "What if a shot fails?", a: "You get that shot's price back as studio credit, with the reason it failed." },
   ] },
   { group: "Clipping", items: [
@@ -170,6 +170,7 @@ export default function Docs() {
   const [live, setLive] = useState<Program | null>(null);
   useEffect(() => { let on = true; get<Program>("/v1/clips").then((x) => on && setLive(x), () => {}); return () => { on = false; }; }, []);
   const p = { ...TERMS, ...(live ?? {}) } as typeof TERMS;
+  const yume = config?.studio === "open" ? "Open" : config?.studio ? "Paused" : "Soon";
   const clipping = p.open ? "Open" : "Opening soon";
   const art = media("arashi");
   const bar = useRef<HTMLElement>(null);
@@ -189,7 +190,7 @@ export default function Docs() {
           <li><span>Character launches</span>{config ? <i className={`dx-pill${config.launch.live ? " live" : ""}`}>{config.launch.live ? "Open" : "Closed"}</i> : <i className="dx-pill">Checking</i>}</li>
           <li><span>Clip editor</span><i className="dx-pill live">Open</i></li>
           <li><span>Clip payouts</span><i className={`dx-pill${p.open ? " live" : ""}`}>{clipping}</i></li>
-          <li><span>YUME 1.0 studio</span><i className="dx-pill">Soon</i></li>
+          <li><span>YUME 1.0 studio</span><i className={`dx-pill${config?.studio === "open" ? " live" : ""}`}>{yume}</i></li>
         </ul>
       </RailCard>
     </div>
@@ -208,7 +209,7 @@ export default function Docs() {
           </div>
           <div className="dx-ways">
             <a href="#watch"><LoopVideo id="run" /><span><i className="dx-pill live">Airing</i><b>Watch</b><small>Follow the characters as their seasons unfold</small></span></a>
-            <a href="#yume"><Shot src="powerup" /><span><i className="dx-pill">Soon</i><b>Direct</b><small>Build your own scene, shot by shot</small></span></a>
+            <a href="#yume"><Shot src="powerup" /><span><i className={`dx-pill${config?.studio === "open" ? " live" : ""}`}>{yume}</i><b>Direct</b><small>Build your own scene, shot by shot</small></span></a>
             <a href="#clip"><LoopVideo id="strike" /><span><i className={`dx-pill${p.open ? " live" : ""}`}>{clipping}</i><b>Clip</b><small>Cut the best moments and earn from views</small></span></a>
             <a href="#launch"><LoopVideo id="bloom" /><span>{config && <i className={`dx-pill${config.launch.live ? " live" : ""}`}>{config.launch.live ? "Open" : "Closed"}</i>}<b>Launch</b><small>Describe a character and give them a coin</small></span></a>
           </div>
@@ -242,7 +243,7 @@ export default function Docs() {
           <Crossovers />
         </Chapter>
 
-        <Chapter id="yume" status="Coming soon" title="YUME 1.0, the studio"
+        <Chapter id="yume" status={config?.studio === "open" ? "Open" : config?.studio ? "Paused" : "Coming soon"} title="YUME 1.0, the studio"
           lead="Our own way of directing, opened up. You don't need a coin, and you don't need to write long prompts. You make choices a director would make, one shot at a time.">
           <div className="dx-feats">
             <figure><Shot src="showdown" /><figcaption><b>Start from a directed shot</b><span>Showdowns, power-ups, rooftop chases, quiet confessions in the rain. Pick one and make it yours.</span></figcaption></figure>
@@ -256,8 +257,9 @@ export default function Docs() {
             <li><b>Cut</b><span>Line shots up and choose the cuts between them.</span></li>
             <li><b>Download</b><span>Your scene as one film.</span></li>
           </ol>
-          <h3 id="pricing">What it will cost</h3>
-          <p>Top up in USDC on Solana and pay per shot. There's no subscription, and the price is shown before you generate.</p>
+          {config?.studio && <Link to="/studio" className="btn dx-go">Open the studio</Link>}
+          <h3 id="pricing">What it costs</h3>
+          <p>Top up in USDC on Solana and pay per shot. There's no subscription, and the price is shown before you generate. If a shot fails you get its price back. Takes of up to 30 seconds are available in 1080p.</p>
           <ShotPrice />
           <div className="tbl-wrap">
             <table className="tbl">

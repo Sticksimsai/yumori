@@ -24,9 +24,9 @@ function* strings(node, seen = new Set()) {
   }
 }
 
-export function createMirror({ store, media, fetcher = fetch, env = process.env, busy = () => false, log = console }) {
+export function createMirror({ store, media, fetcher = fetch, env = process.env, busy = () => false, log = console, extra = null }) {
   const enabled = Boolean(media) && env.MIRROR_MEDIA !== "0";
-  const roots = () => [store.characters, store.launches, store.posts, store.scenes, store.previews];
+  const roots = () => [store.characters, store.launches, store.posts, store.scenes, store.previews, ...(extra?.roots() ?? [])];
   const all = () => roots().flatMap((r) => [...strings(r)]);
   const tries = new Map();
   let working = false, copied = 0, lastError = null;
@@ -72,6 +72,7 @@ export function createMirror({ store, media, fetcher = fetch, env = process.env,
       if (r.gone) { gone()[url] = r.gone; log.warn(JSON.stringify({ event: "mirror_gone", url, status: r.gone })); }
       else { for (const [v, set] of all()) if (v === url) set(r.url); copied++; }
       await store.save();
+      await extra?.save();
       const left = pending().length;
       if (!left || copied % 25 === 0) log.log(JSON.stringify({ event: left ? "mirror_progress" : "mirror_complete", copied, left, gone: Object.keys(gone()).length }));
       return r;
