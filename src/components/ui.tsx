@@ -12,6 +12,7 @@ const paths = {
   download: <path d="M12 4v11M7 10.5l5 5 5-5M5 20h14" />,
   plus: <path d="M12 5v14M5 12h14" />,
   back: <path d="M19 12H5M11 6l-6 6 6 6" />,
+  next: <path d="M9 5l7 7-7 7" />,
   reply: <path d="M21 12a8 8 0 0 1-12 7l-5 1 1.4-4.4A8 8 0 1 1 21 12z" />,
   heart: <path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" />,
   sound: <><path d="M4 9v6h4l5 4V5L8 9H4z" /><path d="M16.5 8.5a5 5 0 0 1 0 7" /></>,

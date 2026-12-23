@@ -126,7 +126,6 @@
 .st-swatches button.on { outline-color: var(--s-fg); color: var(--s-fg); }
 .st-swatches i { width: 18px; height: 18px; border-radius: 99px; }
 .st-note { margin: 0; font-size: 12.5px; color: var(--s-mu); line-height: 1.5; }
-.st-link { color: var(--s-fg) !important; text-decoration: underline !important; }
 .st-castgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .st-castgrid button { position: relative; display: grid; gap: 5px; text-align: left; }
 .st-castgrid img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 12px; outline: 2px solid transparent; outline-offset: -2px; }

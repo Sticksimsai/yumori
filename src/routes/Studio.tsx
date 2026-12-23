@@ -423,7 +423,7 @@ export default function Studio() {
                 })}</div>
               </>)}
               {sheet === "voice" && (<>
-                {!s.cast.length && <p className="st-note">Add characters in <button className="st-link" onClick={() => setSheet("cast")}>Cast</button> to give them lines.</p>}
+                {!s.cast.length && <p className="st-note">Add characters in <button className="tl" onClick={() => setSheet("cast")}>Cast</button> to give them lines.</p>}
                 {s.lines.map((l, i) => (
                   <div key={i} className="st-line">
                     <div className="st-line-top">

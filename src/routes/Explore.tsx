@@ -61,7 +61,7 @@ export default function Explore() {
       </div>
       {f === "all" && !needle && scenes.length > 0 && (
         <section className="ex-scenes" aria-label="Latest scenes">
-          <div className="ex-head"><span>Latest scenes <span className="kj mu">映像</span></span><Link to="/" className="mu" style={{ fontSize: 13 }}>All on Home</Link></div>
+          <div className="ex-head"><span>Latest scenes <span className="kj mu">映像</span></span><Link to="/" className="more">All on Home<Icon name="next" size={15} /></Link></div>
           <div className="ex-reel">
             {scenes.map(({ p, c }) => {
               const b = beatOf(p.beat);
