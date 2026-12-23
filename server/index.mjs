@@ -92,7 +92,7 @@ async function onSceneChange(scene) {
   if (scene.state === "done" && scene.meta?.remake && !scene.meta.placed && scene.videoUrl) {
     const p = store.posts.find((x) => x.id === scene.meta.remake);
     scene.meta.placed = true;
-    if (p) { scene.meta.was = { video: p.video, poster: p.poster }; Object.assign(p, { video: scene.videoUrl, manga: scene.mangaUrl, poster: store.characters.get(p.charId)?.story?.forms?.at(-1) ?? p.poster, lines: scene.meta.lines, shots: scene.meta.shots }); if (p.finish) { p.finish = { title: p.finish.title, foe: p.finish.foe }; finisher.mark([p]); } }
+    if (p) { scene.meta.was = { video: p.video, poster: p.poster }; Object.assign(p, { video: scene.videoUrl, manga: scene.mangaUrl, poster: store.characters.get(p.charId)?.story?.forms?.at(-1) ?? p.poster, lines: scene.meta.lines, shots: scene.meta.shots }); if (p.finish) { p.finish = { title: p.finish.title, foe: p.finish.foe, ...seasonCard(p) }; finisher.mark([p]); scene.meta.titled = true; } }
     console.log(JSON.stringify({ event: "clip_remade", post: scene.meta.remake, found: Boolean(p) }));
   }
   if (scene.state === "failed" && scene.meta?.remake) console.log(JSON.stringify({ event: "clip_remake_failed", post: scene.meta.remake, error: scene.error }));
@@ -125,6 +125,18 @@ const finisher = createFinisher({
   nameOf: (id) => store.characters.get(id)?.name ?? CAST[id]?.name ?? id,
   tickerOf: (id) => store.characters.get(id)?.ticker,
 });
+/** A finale's title and rival, from the season it closed. */
+function seasonCard(p) {
+  const plan = p.beat === "showdown" && !p.grand ? store.characters.get(p.charId)?.story?.plans?.[Math.floor((p.ep - 1) / 8)] : null;
+  return plan ? { ...(plan.title ? { title: plan.title } : {}), ...(plan.antagonist?.name ? { foe: plan.antagonist.name } : {}) } : {};
+}
+// A finale remade before its title was kept: put the season's title back on its card.
+for (const s of store.scenes.values()) {
+  const p = s.meta?.remake && s.meta.placed && !s.meta.titled ? store.posts.find((x) => x.id === s.meta.remake) : null;
+  if (!p?.finish) continue;
+  s.meta.titled = true;
+  p.finish = { ...p.finish, ...seasonCard(p), state: p.finish.state === "pending" ? "pending" : "redo", tries: 0 };
+}
 finisher.start();
 // The art service deletes its files after a week: keep our own copy of everything and point the data at it.
 const mirror = createMirror({ store, media: apiOrigin && mediaStore && store.durable ? mediaStore : null, env, busy: () => finisher.busy(),
