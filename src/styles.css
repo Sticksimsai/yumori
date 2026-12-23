@@ -1333,7 +1333,7 @@ a.arc-chip:hover { border-color: var(--t); }
 /* Subtitles follow the size of the video, not the window, and keep clear of its buttons */
 .scene.cut { container-type: inline-size; } .reel-stage { container-type: inline-size; }
 .scene.cut .subs { bottom: 10px; max-width: calc(100% - 128px); padding: 3px 9px; font-size: clamp(11px, 3.4cqw, 19px); line-height: 1.3; text-wrap: balance; }
-.scene.cut .br, .scene.cut .scene-feat { transition: opacity .15s; } .scene.cut.talking .br, .scene.cut.talking .scene-feat { opacity: 0; }
+.scene.cut .br, .scene.cut .scene-feat { transition: opacity .15s; } .scene.cut.talking .br, .scene.cut.talking .scene-feat { opacity: 0; transition: none; }
 @container (max-width: 360px) { .scene.cut .scene-sound { left: 6px; bottom: 6px; } .scene.cut .subs { bottom: 8px; max-width: calc(100% - 112px); } .scene.cut .scene-flip { right: 8px; top: 8px; min-height: 28px; padding: 0 9px; font-size: 11px; } .scene.cut .tl { left: 8px; top: 8px; font-size: 10px; } .scene.cut .br { font-size: 10px; } }
 
 /* Post actions fit on one line at any width */
