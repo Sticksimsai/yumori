@@ -1128,8 +1128,8 @@ test("clips: a small complete story, everyone shown is sent with their picture, 
   assert.doesNotMatch(bodies.at(-1).system, /macro detail/);
   const sent = JSON.parse(hf.calls.filter((c) => c.init.method === "POST").at(-1).init.body);
   assert.equal(sent.image_urls.length, 2); // Mika, Oni: no manga page on this route
-  assert.match(sent.prompt, /MIKA \(<<<image_1>>>\)/);
-  assert.match(sent.prompt, /ONI \(<<<image_2>>>\)/);
+  assert.match(sent.prompt, /MIKA \(@image_1\)/);
+  assert.match(sent.prompt, /ONI \(@image_2\)/);
   assert.match(sent.prompt, /1 \(0-1\.2s\) Mika walks to the gate\. MIKA: \u300c通して\u300d/);
   assert.match(sent.prompt, /-10s\) A fifth shot\./);
   hf.finishAll(); await pipeline.advanceAll();

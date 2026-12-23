@@ -149,14 +149,14 @@ export function mangaPrompt(cast, shots, name = "action", foe) {
 const brief = (look) => { const cut = look.slice(0, 150); return look.length <= 150 ? look : cut.slice(0, Math.max(cut.lastIndexOf(","), cut.lastIndexOf("."), 60)); };
 
 /**
- * A short clip for Kling 4.5 reference-to-video, laid out the way it follows best: sound, who is who (picture N is
- * <<<image_N>>>), one light, then every shot with its own time, camera and action. Kling cuts at the written times.
+ * A short clip for Kling reference-to-video, laid out the way it follows best: sound, who is who (picture N is
+ * @image_N), one light, then every shot with its own time, camera and action. Kling cuts at the written times.
  */
 export function clipPrompt(cast, shots, { cuts, seconds = 10, sound, lines = [], format: name = "action", light, foe, refs = [] } = {}) {
   const b = checkShots(shots, name);
   const even = seconds / b.length;
   const len = cuts?.length === b.length ? cuts : b.map(() => even);
-  const who = (p) => { const n = refs.findIndex((r) => r.for === p.name); return `${p.name.toUpperCase()}${n >= 0 ? ` (<<<image_${n + 1}>>>)` : ""}: ${brief(p.look)}`; };
+  const who = (p) => { const n = refs.findIndex((r) => r.for === p.name); return `${p.name.toUpperCase()}${n >= 0 ? ` (@image_${n + 1})` : ""}: ${brief(p.look)}`; };
   const upper = (id) => (cast.find((p) => p.id === id)?.name ?? id).toUpperCase();
   let at = 0;
   const timed = b.map((shot, i) => {

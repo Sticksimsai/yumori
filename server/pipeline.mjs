@@ -36,7 +36,7 @@ export function createPipeline({ env = process.env, fetcher = fetch, now = () =>
   // Short clips: "kling" (one picture per character, timed cuts) or "wan" (the older route, by way of a manga page).
   const clipEngine = env.CLIP_ENGINE === "wan" ? "wan" : "kling";
   const clipModel = /^[a-z0-9][a-z0-9./-]*$/.test(env.HF_CLIP_MODEL ?? "") ? env.HF_CLIP_MODEL : CLIP_MODEL;
-  const clipResolution = env.CLIP_RESOLUTION === "480p" ? "480p" : "1080p";
+  const clipResolution = env.CLIP_RESOLUTION === "720p" ? "720p" : "1080p";
   const dailyCap = Math.max(0, Number(env.DAILY_SCENE_CAP ?? 20));
   const configured = Boolean(env.HF_API_KEY_ID && env.HF_API_KEY_SECRET);
   const opts = { fetcher, env };
@@ -92,7 +92,7 @@ export function createPipeline({ env = process.env, fetcher = fetch, now = () =>
       clipModel,
       { prompt: clipPrompt(s.people, s.shots, { ...s, refs }), image_urls: urls(refs), aspect_ratio: "16:9", duration: s.seconds, resolution: clipResolution },
       `${s.id}-clip`,
-      { model: "kling", resolution: clipResolution, seconds: s.seconds },
+      { model: "kling4", resolution: clipResolution, seconds: s.seconds },
     );
   }
   /** The first paid step once everyone has key art. */
