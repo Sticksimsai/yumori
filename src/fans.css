@@ -59,3 +59,4 @@
 .ch-watch { white-space: nowrap; } .ch-short { display: none; }
 @media (max-width: 480px) { .ch-long { display: none; } .ch-short { display: inline; } }
 @media (max-width: 767px) { .wt-now .grow { flex-basis: calc(100% - 58px); } .wt-end { gap: 8px; padding: 10px 10px 62px; } .wt-end .btn { min-height: 38px; padding: 0 14px; font-size: 13px; } }
+.wt-stage:not(:fullscreen) .wt-cap { display: none; }
