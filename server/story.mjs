@@ -15,7 +15,7 @@ import { sentences } from "./bios.mjs";
 import { MASTERMIND, canonFor, facesMastermind, mastermindIn, partnersFor, visitorFor } from "./canon.mjs";
 import { HiggsfieldError } from "./higgsfield.mjs";
 import { CAST } from "./pipeline.mjs";
-import { FORMATS, clipShots } from "./prompts.mjs";
+import { FORMATS } from "./prompts.mjs";
 
 export const ARC = [
   { kind: "origin", type: "scene", format: "action" },
@@ -85,28 +85,6 @@ export const MOMENTS = [
 /** Camera and light rotate too, so no two side posts are framed the same way. */
 const CAMERAS = ["extreme low angle looking up", "high overhead bird's-eye view", "tilted dutch angle", "extreme close-up on the eyes with the action reflected in them", "very wide shot, the character small against a huge environment", "over-the-shoulder shot from the opponent's side", "motion-blurred tracking shot running alongside", "silhouette against a blinding sky", "fisheye wide angle up close", "worm's-eye view through debris in the foreground"];
 const LIGHTS = ["golden hour", "storm light and driving rain", "neon night", "harsh midday sun", "falling snow", "blue-hour twilight", "firelight and embers", "moonlight through fog", "sunrise backlight"];
-
-/**
- * How a clip opens. These rotate, so clips stop sharing one skeleton (object close-up, eyes, leap, freeze).
- */
-const OPENINGS = [
-  "Something is already going wrong: a fall, a break, a blow in mid-swing.",
-  "Someone is already running at, or away from, something close behind them.",
-  "Someone grabs, blocks or drags the main character before they can react.",
-  "The main character strikes first and it does not work.",
-  "Two people both already have hold of the same thing.",
-];
-/** Training is the easiest beat to repeat (fail, fail, fail, succeed), so each one is built on a different situation. */
-const TRAININGS = [
-  "A teacher or rival tests them and refuses to explain the test.",
-  "They have to teach someone weaker, and that is how they understand it themselves.",
-  "The new skill is needed for something small and real, right now, before they are ready.",
-  "They are made to do it without their power at all.",
-  "It works at once, too well, and they have to deal with what it broke.",
-  "They train with someone they do not trust, and must rely on them for one moment.",
-];
-/** The beats a season turns on. Clips go to these; the rest are pages and stills. */
-const KEY_BEATS = ["encounter", "setback", "showdown"];
 
 const TRAITS = [
   "a thin scar through one eyebrow",
@@ -291,8 +269,6 @@ const WRITE_TOOL = {
   input_schema: {
     type: "object",
     properties: {
-      story: { type: "object", properties: { want: { type: "string" }, turn: { type: "string" }, outcome: { type: "string" } } },
-      cuts: { type: "array", items: { type: "number" } }, light: { type: "string" },
       setting: { type: "string" }, shots: { type: "array", items: { type: "string" } },
       dialogue: { type: "array", items: { type: "object", properties: { shot: { type: "integer" }, speaker: { type: "string" }, jp: { type: "string" }, en: { type: "string" } }, required: ["shot", "speaker", "jp", "en"] } },
       title: { type: "object", properties: { jp: { type: "string" }, en: { type: "string" } } },
@@ -313,15 +289,11 @@ const text = (v, max) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().
  * character from their sheet and their history, so two characters never get
  * the same episode. Anything that does not validate falls back to the template.
  */
-export async function writeBeat({ env = process.env, fetcher = fetch, character: c, partner: p, beat, trait, log = [], recent = [], replies = [], continuity, plan, avoid = [], canon, guest, used = [], opening, ledger }) {
+export async function writeBeat({ env = process.env, fetcher = fetch, character: c, partner: p, beat, trait, log = [], recent = [], replies = [], continuity, plan, avoid = [], canon, guest, used = [], ledger }) {
   if (!env.ANTHROPIC_API_KEY) return null;
   const long = beat.kind === "episode" || Boolean(beat.grand);
-  // A clip is 10 to 15 seconds: few shots, few words, one complete small story.
-  const clip = beat.type === "scene" && !long;
-  const length = beat.seconds ?? 10;
-  const f = FORMATS[beat.type === "still" ? "keyart" : beat.format];
-  const [min, max] = clip ? clipShots(length) : f.panels ?? f.shots;
-  const maxLines = long ? 6 : clip ? 2 : 3;
+  const [min, max] = FORMATS[beat.type === "still" ? "keyart" : beat.format].shots;
+  const maxLines = long ? 6 : 3;
   const shotMax = 290;
   const brief = {
     character: { id: c.id, name: c.name, world: c.world, look: c.look, voice: c.bio, changes_so_far: c.traits ?? [], bible: c.bible },
@@ -332,7 +304,6 @@ export async function writeBeat({ env = process.env, fetcher = fetch, character:
     side_characters: c.side?.length ? c.side : undefined,
     // How this kind of beat has gone before, across the cast: the new one must be a different situation.
     already_done_for_this_beat: used.length ? used : undefined,
-    opening: clip ? opening : undefined,
     // Replies the cast has posted lately: never echo their wording or their joke.
     recent_replies: replies.slice(-12),
     history: log.slice(-8).map((l) => `ep ${l.ep} (${l.kind}): ${l.summary}${l.setting ? ` [${l.setting}]` : ""}`),
@@ -341,7 +312,7 @@ export async function writeBeat({ env = process.env, fetcher = fetch, character:
     beat: beat.kind,
     direction: beat.direction,
     camera: beat.camera,
-    format: clip ? undefined : beat.type === "page" ? FORMATS[beat.format].page : FORMATS[beat.format].cut || FORMATS[beat.format].still,
+    format: FORMATS[beat.format].cut || FORMATS[beat.format].still,
     new_trait: trait,
     // Later seasons look back: what happened in earlier seasons, the opponents they have faced, and what this beat should call back to.
     continuity,
@@ -369,26 +340,17 @@ export async function writeBeat({ env = process.env, fetcher = fetch, character:
           "If world_story is given, it is the canon every series shares and its rules win over anything else here, including the usual shape of a beat, an ally in the finale and who wins. " +
           "Never use anything in do_not_use: not those objects, places, actions or ideas, not even as a callback; find something new. " +
           "Every episode must feel new: a specific place and time of day not in recently_used_across_the_cast or the history, a concrete situation with a small problem or want, and a different emotional tone from the last episode. " +
-          "If already_done_for_this_beat is given, do not reuse those situations or their structure (above all not failing over and over and then succeeding once, and no counting of attempts). " +
+          "If already_done_for_this_beat is given, do not reuse those situations. " +
           "If also_in_scene is given, that character is on screen in this scene and does what world_story.this_beat says. Name at most three characters in the shots, and only ones this scene really shows; always call them by their exact name, never by a description. Someone without an entry in dialogue's speaker list has no lines: show what they feel instead, and never give their words to another character. " +
-          (clip
-            ? `This is a ${length}-second clip, and most people who see it have seen nothing else. It has to hit: a small complete story with a jolt in it. Decide three things first and put them in story: "want" (what somebody is trying to do, with something real to lose), "turn" (the thing the viewer does not expect: a reversal, a betrayal, a save, a reveal of who was behind it) and "outcome" (what is different at the end, and what it cost), each under 14 words. It must land with the sound off and without knowing any earlier episode; season_plan and history decide what it is about, but everything the viewer needs has to happen on screen. ` +
-              "Make it physical. The want, the turn and the outcome are all things bodies DO: a hand that catches, a grip that opens, a door held shut, a blade stopped, someone shoved clear. Never two people standing and talking, never a feeling explained in a line, never an outcome that is only a look or an agreement. If the plan's beat is a conversation, find the action that says the same thing. " +
-              `Direct it shot by shot: ${min} to ${max} shots (fights and chases at the top of that range), and give "cuts", the seconds each shot lasts, adding up to ${length}, none under 1.2 (action 1.2 to 2, a face or a reveal 1.8 to 2.5). ` +
-              "Write every shot as: SHOT SIZE AND ANGLE, CAMERA MOVE: what happens. For example \"STEEP HIGH ANGLE down his arm, HANDHELD: the steel fingers spring open and she drops away from the camera, hand still stretched up to him.\" Sizes and angles: EXTREME CLOSE-UP, CLOSE, MEDIUM, LOW ANGLE, STEEP HIGH ANGLE, OVER-THE-SHOULDER past a name, POV of a name, DUTCH ANGLE, WIDE. Moves: FAST PUSH-IN, PULL-BACK REVEAL, WHIP PAN, TRACKING, HANDHELD, QUARTER ORBIT. No two neighbouring shots share a size and angle; WIDE once at most. " +
-              "Each shot is one or two fast, exact moves with strong verbs (snaps, slams, wrenches, bursts), staged in depth with one person near the camera and one far, and a readable face wherever a face matters. The next shot picks up the last movement. The big move gets the animation; a face gets a short held beat with only hair, cloth and light moving, the way hand-drawn TV anime does it. Keep props few, large and simple to draw. " +
-              "Shot 1 is already in the action, following opening, with the person and the danger both in frame; never a landscape, never a detail on its own. The turn gets the boldest angle or the closest shot. The last shot is the strongest picture of what changed. One place and one stretch of time, unless a memory or a reveal needs one hard cut to the present at the end. " +
-              "Dialogue is at most two short lines, together under 24 Japanese characters, thrown out in the middle of the action by someone whose face is in that shot: a name, an order, a refusal. No riddles, no lore. " +
-              "\"light\" is the time of day and three colours for the whole clip, under 20 words. "
-            : "Write shots like a film storyboard: open on atmosphere or a macro detail, use close-ups on eyes and hands, give fights real choreography and visible elemental effects. ") +
+          "Write shots like a film storyboard: open on atmosphere or a macro detail, use close-ups on eyes and hands, give fights real choreography and visible elemental effects. " +
           "If continuity is given, this is a later season of a running series: follow continuity.instruction, and keep returning opponents' names and looks exactly as in continuity.rivals. Callbacks to earlier seasons are brief desaturated memory cuts, and every one must be motivated and bridged: first show what triggers it in the present (a sound, an object, a wound, the rival's face), cut into the memory on a matching shape or motion (cracked stone to the cracked lakebed, a ringing bell to the remembered bell), keep the same object or pose in the memory, and return to the present on that same object, with the colour coming back. Never drop a memory in cold between two unrelated shots. " +
-          (clip && (beat.kind === "showdown" || beat.kind === "setback") ? "This is a fight: show the opponent's one advantage in the first two shots, let the hero's attack fail against it, then one decision settles it, and end on what it cost. The partner, if given, does the thing that matters. " : beat.kind === "showdown" || beat.kind === "setback" ? "This is a fight. Direct it like the best anime fight scenes: one simple goal the viewer gets in two seconds; the opponent has a clear rule (something they can do that the hero cannot beat head-on), the hero's first attack fails against that rule, then the hero notices something and the counter exploits it; scale escalates shot to shot and never steps back down; every shot leaves in motion and the next shot picks up that motion (match on action, a blast becomes a dash becomes a leap); contrast huge wides with extreme macro inserts (an eye narrowing, a hand tightening, a crack spreading); show faces acting, big readable expressions and reactions, not blank poses; keep one dominant colour pair for the whole fight (glowing effects on near-black), with effects carrying each shot into the next, the camera always moving and no static talking pauses, Ballista style; the partner, if given, is in the fight and does something that matters; end on the cost and a callback to something planted in the first shot. " : "") +
+          (beat.kind === "showdown" || beat.kind === "setback" ? "This is a fight. Direct it like the best anime fight scenes: one simple goal the viewer gets in two seconds; the opponent has a clear rule (something they can do that the hero cannot beat head-on), the hero's first attack fails against that rule, then the hero notices something and the counter exploits it; scale escalates shot to shot and never steps back down; every shot leaves in motion and the next shot picks up that motion (match on action, a blast becomes a dash becomes a leap); contrast huge wides with extreme macro inserts (an eye narrowing, a hand tightening, a crack spreading); show faces acting, big readable expressions and reactions, not blank poses; keep one dominant colour pair for the whole fight (glowing effects on near-black), with effects carrying each shot into the next, the camera always moving and no static talking pauses, Ballista style; the partner, if given, is in the fight and does something that matters; end on the cost and a callback to something planted in the first shot. " : "") +
           "Vary what the body is doing: do not repeat the sitting, resting, eating, sipping tea or gazing-into-the-distance poses that fill the recent history. Characters fight, train, argue, run, work and change. If a direction is given, follow it; if a camera is given, frame the shot that way. " +
           (beat.grand ? "This is a GRAND SHOWDOWN, the arc's final battle and the biggest fight in the series so far, a long film-length sequence in acts: standoff, opening clash, the opponent overwhelms the hero, low point, the ally steps in, the hero's power surges with a brief motivated memory, the decisive final exchange, the costly aftermath. Every shot is a set piece. Give it a title. " : "") +
           (long && !beat.grand ? "This is the weekly long episode: one complete day in the character's life, shot by shot in time order from first light to deep night, each shot naming its time of day. Give the day a real storyline: a want in the morning, a complication by afternoon, a turn at dusk and a quiet resolution at night, building on the history. If a partner is given, they share part of the day. " : "") +
-          (beat.type === "still" || clip ? "" : "Make it a talking scene: the characters speak to each other (or the character speaks to someone or something present), with reactions and shot-reverse-shot, like real anime dialogue. ") +
-          `Answer by calling write_beat (or, if no tool is available, with one JSON object only) with these fields: {${clip ? '"story": {"want", "turn", "outcome"}, "cuts": [seconds per shot], "light": "...", ' : ""}"setting": "where and when, under 12 words", "shots": [${min === max ? min : `${min} to ${max}`} strings, each one camera shot in ${clip ? "20 to 35 words (280 characters at most), complete" : "under 40 words"}: framing, action, expression, no quoted speech], ` +
-          (beat.type === "still" ? "" : `"dialogue": [${long ? "3 to 6" : clip ? "1 or 2" : "1 to 3"} objects {"shot": the shot number it is spoken in, "speaker": "${c.id}"${p ? ` or "${p.id}"` : ""}${guest ? ` or "${guest.id}"` : ""}, "jp": "the line in natural spoken Japanese, under ${clip ? 16 : 30} characters", "en": "English subtitle, under 70 characters"}], `) +
+          (beat.type === "still" ? "" : "Make it a talking scene: the characters speak to each other (or the character speaks to someone or something present), with reactions and shot-reverse-shot, like real anime dialogue. ") +
+          `Answer by calling write_beat (or, if no tool is available, with one JSON object only) with these fields: {"setting": "where and when, under 12 words", "shots": [${min === max ? min : `${min} to ${max}`} strings, each one camera shot in under 40 words: framing, action, expression, no quoted speech], ` +
+          (beat.type === "still" ? "" : `"dialogue": [${long ? "3 to 6" : "1 to 3"} objects {"shot": the shot number it is spoken in, "speaker": "${c.id}"${p ? ` or "${p.id}"` : ""}${guest ? ` or "${guest.id}"` : ""}, "jp": "the line in natural spoken Japanese, under 30 characters", "en": "English subtitle, under 70 characters"}], `) +
           (long ? '"title": {"jp": "episode title in Japanese, under 12 characters", "en": "English title, under 40 characters"}, ' : "") +
           '"sound": "sound effects and music in under 25 words", "caption": "what the character posts with it, under 200 characters: first person, in their own anime-character voice, about this exact moment and what it changes in them (resolve, a wound, a bond, a grudge, pride). Mix Japanese and English naturally, the way anime fans and characters talk: a short Japanese line or words (like まだだ, 次は負けない, いくぞ, 仲間) with the feeling carried in English. Dramatic, earnest or cocky to fit them, never flat or generic, no hashtags or emoji. Someone who has never seen this character must be able to tell what just happened", ' +
           '"summary": "what happened, past tense, under 15 words", ' + (beat.evolves ? '"new_look": "the visible, permanent change to their design that this episode causes, under 15 words, specific to what happened (never a generic scar, torn sleeve or cord)", ' : "") + '"bible": "only if character.bible is missing: {\"want\", \"wound\", \"flaw\", \"theme\", \"fighting_style\", \"speech\"}, each under 20 words", "foe": "optional, only if an opponent appears: {\"name\": an original name, \"look\": their design in under 30 words}", "others": "only if the shots show an invented person who is not a cast member or the foe, at most two: [{\"name\", \"look\": age, hair, clothes and colours in under 20 words}]; reuse side_characters exactly when they fit", "reply": "only if a with character is given: what they post back under this caption, under 160 characters. It answers this caption and this exact scene: name a concrete detail they saw, did, lost or noticed in it, and show where the two of them stand right now (a debt, a grudge, worry, pride, teasing that hides care), in their own voice from with.voice and with.bible.speech, using with.shared_history when it fits. It may disagree with the caption, correct it or reveal what it left out. Never generic banter that could sit under any post (no owing dinner, no calling it a draw, no I heard that), never an echo of recent_replies, no @mentions, no hashtags or emoji. Mix Japanese and English the way they talk"}. ' +
@@ -420,7 +382,7 @@ export async function writeBeat({ env = process.env, fetcher = fetch, character:
     const shots = (Array.isArray(out.shots) ? out.shots.map((s) => sentences(text(s, 2000), shotMax).replace(/…$/, "")).filter(Boolean) : []).slice(0, max);
     // Only the scene partner may be mentioned: any other @handle loses its @.
     const caption = text(out.caption, 240).replace(/https?:\S+/g, "").replace(/@([a-z0-9-]+)/gi, (m, id) => (id.toLowerCase() === p?.id ? m : id));
-    if (shots.length < (clip ? 2 : min) || caption.length < 4 || !text(out.summary, 140)) {
+    if (shots.length < min || caption.length < 4 || !text(out.summary, 140)) {
       console.warn("writer_rejected", c.id, beat.kind, { shots: shots.length, min, caption: caption.length, summary: !!text(out.summary, 140) });
       return null;
     }
@@ -437,12 +399,7 @@ export async function writeBeat({ env = process.env, fetcher = fetch, character:
     const look = beat.evolves ? text(out.new_look, 120) : "";
     const known = new Map((c.side ?? []).map((o) => [o.name.toLowerCase(), o]));
     const others = (Array.isArray(out.others) ? out.others : []).map((o) => ({ name: text(o?.name, 40), look: text(o?.look, 160) })).filter((o) => o.name.length >= 2 && o.look.length >= 8 && !names.has(o.name.toLowerCase()) && o.name.toLowerCase() !== foe?.name.toLowerCase()).map((o) => known.get(o.name.toLowerCase()) ?? o).slice(0, 2);
-    // Seconds per shot, scaled to the clip's length; anything unusable falls back to equal shots.
-    const raws = clip && Array.isArray(out.cuts) && out.cuts.length === shots.length && out.cuts.every((n) => Number(n) > 0) ? out.cuts.map((n) => Math.max(1.2, Math.min(4, Number(n)))) : undefined;
-    const total = raws?.reduce((a, n) => a + n, 0);
-    const cuts = raws?.map((n) => Math.round((n * length * 10) / total) / 10);
-    const tale = clip && out.story ? Object.fromEntries(["want", "turn", "outcome"].map((k) => [k, text(out.story[k], 120)])) : undefined;
-    return { others: others.length ? others : undefined, shots, cuts, light: clip ? text(out.light, 160) || undefined : undefined, lines, title, foe, story: tale, newLook: look.length >= 8 ? look : undefined, bible: b && Object.keys(b).length >= 4 ? b : undefined, setting: text(out.setting, 80), sound: text(out.sound, 180), caption, summary: text(out.summary, 140), reply: p ? text(out.reply, 200).replace(/https?:\S+/g, "").replace(/@([a-z0-9-]+)/gi, "$1") || undefined : undefined };
+    return { others: others.length ? others : undefined, shots, lines, title, foe, newLook: look.length >= 8 ? look : undefined, bible: b && Object.keys(b).length >= 4 ? b : undefined, setting: text(out.setting, 80), sound: text(out.sound, 180), caption, summary: text(out.summary, 140), reply: p ? text(out.reply, 200).replace(/https?:\S+/g, "").replace(/@([a-z0-9-]+)/gi, "$1") || undefined : undefined };
   } catch (e) {
     console.warn("writer_failed", c.id, beat.kind, e instanceof Error ? e.message : e);
     return null;
@@ -584,9 +541,6 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
   }
   /** What the same beat has been about lately, for this character first and then the rest of the cast. */
   const usedFor = (c, kind, all) => [...(c.story.past ?? []).filter((e) => e.kind === kind).slice(-5), ...all.filter((o) => o.id !== c.id).flatMap((o) => (o.story.past ?? []).filter((e) => e.kind === kind).slice(-2))].map((e) => e.summary).slice(0, 10);
-  /** A stock script written for more shots than a clip holds: keep the first and last and spread the rest. */
-  const fit = (shots, max) => (shots.length <= max ? shots : Array.from({ length: max }, (_, i) => shots[Math.round((i * (shots.length - 1)) / (max - 1))]));
-
   /** Who shares the scene: someone they have not met for a first encounter, their closest ally for the showdown. */
   function partnerFor(c, mode, all) {
     const others = partnersFor(c, all.filter((o) => o.id !== c.id && o.keyArtUrl));
@@ -722,22 +676,21 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
   }
 
   /**
-   * A trial clip, written and (if asked) rendered exactly like a real one, but never posted, never remembered and
-   * allowed while posting is paused. It lets a change to the writing be judged before the schedule starts again.
+   * Write one beat again and order it as a clip without posting it or moving the story: a trial, or (with `told`, what
+   * already happened in it) a new take on a clip that has aired. Allowed while posting is paused.
    */
-  async function audition(id, kind, { season: at, render = false } = {}) {
+  async function retake(id, kind, { season: at, told, partner: withId, guest: guestId, foe, order = {} } = {}) {
     const all = roster(), c = all.find((x) => x.id === id), beat = ARC.find((b) => b.kind === kind);
     if (!c || !beat) return null;
-    const season = at ?? Math.floor(c.story.beat / ARC.length);
-    const partner = beat.partner ? partnerFor(c, beat.partner, all) : null, guest = visitorFor(c, all, season, kind);
-    const shape = { ...beat, type: "scene", seconds: beat.seconds ?? 10, direction: kind === "training" ? TRAININGS[(season + hash(c.id)) % TRAININGS.length] : undefined };
-    const recent = all.flatMap((o) => o.story.log.slice(-4).map((l) => `${o.name}: ${l.summary}`));
-    const plan = season === Math.floor(c.story.beat / ARC.length) ? await planFor(c, season, all) : undefined;
-    const written = await writeOrRetry({ env, fetcher, ledger, character: { ...c, traits: c.story.traits, bible: c.story.bible, side: c.story.side }, partner, beat: shape, log: c.story.log, recent, plan, avoid: avoidFor(c), canon: canonFor(c, all, { season, kind }), guest, used: usedFor(c, kind, all), opening: OPENINGS[(season + hash(c.id)) % OPENINGS.length] });
+    const season = at ?? Math.floor(c.story.beat / ARC.length), find = (x) => all.find((o) => o.id === x) ?? null;
+    const partner = told ? find(withId) : beat.partner ? partnerFor(c, beat.partner, all) : null, guest = told ? find(guestId) : visitorFor(c, all, season, kind);
+    // A defeat that has aired is told again as a scene between people, not as a new fight.
+    const shape = { ...beat, kind: told && kind === "setback" ? "encounter" : kind, type: "scene", seconds: beat.seconds ?? 10, direction: told ? `This episode has already happened. Tell exactly this story, with the same people, place and ending: ${told}` : undefined };
+    const written = await writeOrRetry({ env, fetcher, ledger, character: { ...c, traits: c.story.traits, bible: c.story.bible, side: c.story.side }, partner, beat: shape, log: c.story.log.slice(0, told ? -1 : undefined), recent: [], plan: told ? undefined : await planFor(c, season, all), avoid: told ? [] : avoidFor(c), canon: told ? undefined : canonFor(c, all, { season, kind }), guest });
     if (!written) return null;
     const cast = named(written.shots, [c, partner, guest].filter(Boolean), all);
-    const piece = render ? await pipeline.create({ kind: "scene", format: shape.format, viaPage: shape.viaPage !== false, seconds: shape.seconds, cast: cast.map(entry), shots: written.shots, cuts: written.cuts, light: written.light, sound: written.sound, lines: written.lines, test: true, meta: { test: `${id}:${kind}`, foe: written.foe, others: written.others } }) : null;
-    return { id: piece?.id, cast: cast.map((p) => p.id), ...written, bible: undefined };
+    const piece = await pipeline.create({ kind: "scene", format: shape.format, viaPage: shape.viaPage !== false, seconds: shape.seconds, cast: cast.map(entry), shots: written.shots, sound: written.sound, lines: written.lines, test: true, meta: { ...order, lines: written.lines, shots: written.shots.length, foe: foe ?? written.foe, others: written.others } });
+    return { ...piece, script: written.shots };
   }
 
   /** Whether this season's finale is a grand showdown (every GRAND_EVERY_SEASONS seasons, or overdue). */
@@ -776,19 +729,8 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
     // Video is rationed: only launched (tradeable) characters get anime scenes, at most one every
     // VIDEO_EVERY_MIN (360) minutes each. Every other scene beat is drawn as a manga page instead.
     const videoGap = Math.max(0, Number(env.VIDEO_EVERY_MIN ?? 360)) * 60_000;
-    // The clip goes where the season turns: a debut, a meeting, a defeat, the finale. The finale comes first, so an
-    // earlier beat only takes the clip if the wait will be over again by the time the finale is due.
-    const left = ARC.length - 1 - (c.story.beat % ARC.length);
-    const untilFinale = left * Math.max(0, Number(env.LAUNCHED_SCENE_MIN ?? 60)) * 60_000 * pace(c.id);
-    const keyBeat = beat.kind === "showdown" || (season === 0 && beat.kind === "origin") || ((KEY_BEATS.includes(beat.kind) || visitorFor(c, all, season, beat.kind)) && untilFinale >= videoGap);
-    const videoOk = !c.sample && keyBeat && budget().state !== "no_video" && now().getTime() - (c.story.videoAt ? Date.parse(c.story.videoAt) : 0) >= videoGap;
-    const shaped = (b) => {
-      if (grand) return b;
-      const direction = beat.kind === "training" ? TRAININGS[(season + hash(c.id)) % TRAININGS.length] : b.direction;
-      // Any turning point can be a clip; a defeat is only drawn as a page when there is no clip for it.
-      if (videoOk) return { ...b, direction, type: "scene", seconds: b.seconds ?? 10 };
-      return b.type === "scene" ? { ...b, direction, type: "page", viaPage: true, seconds: undefined } : { ...b, direction };
-    };
+    const videoOk = !c.sample && budget().state !== "no_video" && now().getTime() - (c.story.videoAt ? Date.parse(c.story.videoAt) : 0) >= videoGap;
+    const shaped = (b) => (b.type === "scene" && !videoOk && !grand ? { ...b, type: "page", viaPage: true, seconds: undefined } : b);
     let shape = shaped(solo);
     const plan = await planFor(c, season, all);
     const avoid = avoidFor(c);
@@ -803,7 +745,7 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
     const continuity = plan && fullContinuity ? { ...fullContinuity, instruction: beat.kind === "origin" && fullContinuity.instruction ? fullContinuity.instruction : undefined } : fullContinuity;
     const replies = all.flatMap((o) => o.story.replies ?? []);
     const guest = grand ? null : visitorFor(c, all, season, beat.kind);
-    const written = await writeOrRetry({ env, fetcher, ledger, character: subject, partner, beat: shape, trait, log: c.story.log, recent, replies, continuity, plan, avoid, canon: canonFor(c, all, { grand, season, kind: beat.kind }), guest, used: usedFor(c, beat.kind, all), opening: OPENINGS[(c.story.beat + hash(c.id)) % OPENINGS.length] });
+    const written = await writeOrRetry({ env, fetcher, ledger, character: subject, partner, beat: shape, trait, log: c.story.log, recent, replies, continuity, plan, avoid, canon: canonFor(c, all, { grand, season, kind: beat.kind }), guest, used: usedFor(c, beat.kind, all) });
     if (beat.evolves && written?.newLook) trait = written.newLook;
     if (written?.bible && !c.story.bible) c.story.bible = written.bible;
     // A grand showdown needs a written battle of six or more shots; without one it airs as a normal finale.
@@ -818,7 +760,7 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
     const brief = usable ?? (recall
       ? { shots: [`a desaturated memory from an earlier season, ${recall.replace(/^season \d+, ep \d+ \(\w+\): /, "")}, intercut with ${c.name} now in ${c.world}, remembering`], sound: "a music box, rain, a single held string note", caption: "still thinking about that one", summary: `remembered: ${recall.replace(/^season \d+, ep \d+ \(\w+\): /, "")}` }
       : pick(templates, hash(c.id) + season)(subject, partner, trait));
-    const shots = shape.type === "scene" && !grand ? fit(brief.shots, clipShots(shape.seconds ?? 10)[1]) : brief.shots;
+    const shots = brief.shots;
     // A grand battle involving the mastermind draws one more face from its own key art: him, or a second hero against him.
     const third = grand ? (c.id === MASTERMIND ? partnersFor(c, all.filter((o) => o.id !== c.id && o.keyArtUrl && o.id !== partner?.id)).sort((a, b) => (c.story.bonds[b.id] ?? 0) - (c.story.bonds[a.id] ?? 0))[0] : facesMastermind(c, all, grand)) : null;
     const piece = await pipeline.create({
@@ -828,11 +770,9 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
       seconds: grand ? Math.min(45, Math.max(20, Number(env.GRAND_SECONDS) || 45)) : shape.seconds,
       cast: named(shots, [c, partner, third ?? guest].filter(Boolean), all).map(entry),
       shots,
-      cuts: shots === brief.shots ? brief.cuts : undefined,
-      light: brief.light,
       sound: brief.sound,
       lines: brief.lines ?? [],
-      meta: { subject: c.id, beat: beat.kind, ep: c.story.beat + 1, season, foe: brief.foe, others: brief.others, story: brief.story, guest: guest?.id, shots: shots.length, caption: brief.caption || `${c.name}, episode ${c.story.beat + 1}`, summary: brief.summary, setting: brief.setting, lines: brief.lines?.length ? brief.lines : undefined, reply: brief.reply, partner: partner?.id, trait, grand: grand || undefined, voted: Boolean(pickedByVote) || undefined, title: grand ? brief.title : undefined },
+      meta: { subject: c.id, beat: beat.kind, ep: c.story.beat + 1, season, foe: brief.foe, others: brief.others, guest: guest?.id, shots: shots.length, caption: brief.caption || `${c.name}, episode ${c.story.beat + 1}`, summary: brief.summary, setting: brief.setting, lines: brief.lines?.length ? brief.lines : undefined, reply: brief.reply, partner: partner?.id, trait, grand: grand || undefined, voted: Boolean(pickedByVote) || undefined, title: grand ? brief.title : undefined },
     });
     c.story.at = now().toISOString();
     if (grand) c.story.videoAt = c.story.at;
@@ -1039,7 +979,7 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
     const posts = [];
     if (m.grand) s.grands = (s.grands ?? 0) + 1;
     const foe = m.foe?.name ? String(m.foe.name).slice(0, 40) : undefined;
-    if (piece.kind === "scene" || piece.kind === "episode") posts.push({ ...base, id: piece.id, text: m.caption, ...(m.grand ? { grand: true, highlight: true, title: m.title, kicker: "大決戦 GRAND SHOWDOWN", versus: foe } : {}), ...(m.beat === "showdown" && !m.grand ? { finish: { title: s.plans?.[season]?.title, foe } } : {}), lines: m.lines?.map(({ shot, speaker, jp, en }) => ({ shot, speaker, jp, en })), shots: m.shots, length: seconds(piece.seconds), video: piece.videoUrl, manga: piece.mangaUrl, poster: (m.grand || piece.kind === "scene" ? piece.imageUrl : undefined) ?? s.forms.at(-1) ?? piece.keyArtUrl ?? c.keyArtUrl ?? piece.mangaUrl });
+    if (piece.kind === "scene" || piece.kind === "episode") posts.push({ ...base, id: piece.id, text: m.caption, ...(m.grand ? { grand: true, highlight: true, title: m.title, kicker: "大決戦 GRAND SHOWDOWN", versus: foe } : {}), ...(m.beat === "showdown" && !m.grand ? { finish: { title: s.plans?.[season]?.title, foe } } : {}), lines: m.lines?.map(({ shot, speaker, jp, en }) => ({ shot, speaker, jp, en })), shots: m.shots, length: seconds(piece.seconds), video: piece.videoUrl, manga: piece.mangaUrl, poster: (m.grand ? piece.imageUrl : undefined) ?? s.forms.at(-1) ?? piece.keyArtUrl ?? c.keyArtUrl ?? piece.mangaUrl });
     else posts.push({ ...base, id: piece.id, text: m.caption, image: piece.imageUrl ?? piece.mangaUrl, page: piece.kind === "page" || undefined });
     if (partner && m.reply) posts.push(replyTo(piece, partner, m.reply, at));
     return posts;
@@ -1110,5 +1050,5 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
   /** A newly launched character starts their arc with the origin beat. */
   const begin = (id) => tick(id);
 
-  return { grands, budget, tick, begin, settle, arcs, roster, schedule, setPace, moment, episode, replan, audition };
+  return { grands, budget, tick, begin, settle, arcs, roster, schedule, setPace, moment, episode, replan, retake };
 }

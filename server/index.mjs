@@ -92,7 +92,7 @@ async function onSceneChange(scene) {
   if (scene.state === "done" && scene.meta?.remake && !scene.meta.placed && scene.videoUrl) {
     const p = store.posts.find((x) => x.id === scene.meta.remake);
     scene.meta.placed = true;
-    if (p) { scene.meta.was = { video: p.video, poster: p.poster }; Object.assign(p, { video: scene.videoUrl, poster: scene.imageUrl ?? p.poster, manga: undefined }); }
+    if (p) { scene.meta.was = { video: p.video, poster: p.poster }; Object.assign(p, { video: scene.videoUrl, manga: scene.mangaUrl, poster: store.characters.get(p.charId)?.story?.forms?.at(-1) ?? p.poster, lines: scene.meta.lines, shots: scene.meta.shots }); if (p.finish) { p.finish = { title: p.finish.title, foe: p.finish.foe }; finisher.mark([p]); } }
     console.log(JSON.stringify({ event: "clip_remade", post: scene.meta.remake, found: Boolean(p) }));
   }
   if (scene.state === "failed" && scene.meta?.remake) console.log(JSON.stringify({ event: "clip_remake_failed", post: scene.meta.remake, error: scene.error }));
@@ -619,14 +619,14 @@ if (pipeline.configured) {
     await store.save();
     await studio.trial(process.env.TRIAL_CAST||"baekryu").catch((e) => console.error("studio_trial_failed", e instanceof Error ? e.message : e));
   }, Number(process.env.TRIAL_WAIT || 100_000)).unref();
-  /** TEST_CLIPS="name=baekryu:setback:3, name=...:render": trial scripts, each run once, printed to the log and never posted. */
+  /** TEST_CLIPS="name=baekryu:setback:3, ...": trial clips, each made once, printed to the log and never posted. */
   async function trials() {
     for (const t of (env.TEST_CLIPS ?? "").split(",").map((x) => x.trim()).filter(Boolean)) {
-      const [name, spec = ""] = t.split("="), [id, kind, season, mode] = spec.split(":");
+      const [name, spec = ""] = t.split("="), [id, kind, season] = spec.split(":");
       if ((store.meta.trials ??= {})[name]) continue;
       store.meta.trials[name] = true;
       await store.save();
-      const out = await story.audition(id, kind, { season: season ? Number(season) - 1 : undefined, render: mode === "render" }).catch((e) => ({ error: e?.message ?? String(e) }));
+      const out = await story.retake(id, kind, { season: season ? Number(season) - 1 : undefined, order: { test: `${id}:${kind}` } }).catch((e) => ({ error: e?.message ?? String(e) }));
       console.log(JSON.stringify({ event: "trial_clip", name, spec, ...out }));
     }
   }
@@ -637,9 +637,10 @@ if (pipeline.configured) {
       if ((store.meta.trials ??= {})[`remake-${name}`]) continue;
       store.meta.trials[`remake-${name}`] = true;
       await store.save();
-      if (!s || s.kind !== "scene") { console.log(JSON.stringify({ event: "clip_remake_failed", post: id, error: "no such clip" })); continue; }
-      const out = await pipeline.create({ kind: "scene", format: s.format, cast: s.people, shots: s.shots, cuts: s.cuts, light: s.light, sound: s.sound, lines: s.lines, seconds: s.seconds, test: true, meta: { remake: id, foe: s.meta?.foe, others: s.meta?.others } }).catch((e) => ({ error: e?.message ?? String(e) }));
-      console.log(JSON.stringify({ event: out.error ? "clip_remake_failed" : "clip_remake_started", post: id, scene: out.id, error: out.error }));
+      const m = s?.meta, c = m?.subject && store.characters.get(m.subject);
+      if (!c || s.kind !== "scene") { console.log(JSON.stringify({ event: "clip_remake_failed", post: id, error: "no such clip" })); continue; }
+      const out = await story.retake(m.subject, m.beat, { season: m.season, told: [m.summary, m.setting && `Place: ${m.setting}.`, m.caption && `In their words: ${m.caption}`].filter(Boolean).join(" "), partner: s.people.some((p) => p.id === m.partner) ? m.partner : undefined, guest: m.guest, foe: m.foe, order: { remake: id } }).then((r) => r ?? { error: "the writer had no answer" }).catch((e) => ({ error: e?.message ?? String(e) }));
+      console.log(JSON.stringify({ event: out.error ? "clip_remake_failed" : "clip_remake_started", post: id, scene: out.id, script: out.script, error: out.error }));
     }
   }
   // Every STORY_HOURS one character's story moves on by one beat.

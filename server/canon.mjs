@@ -61,7 +61,7 @@ export const SHADOWS = {
   absent: { season: "He is away this season: no threads, no hints, no mention of him." },
   memory: {
     season: "He has infected one of this character's memories. They spend the season acting on something that never happened (a betrayal, a promise, a death that was not their fault), and it turns them against someone who does not deserve it. Before the finale they find the detail that is wrong and learn what really happened.",
-    flashback: "Show him rewriting the memory. First the moment as it really happened: somebody close to them saves them, keeps hold of them or takes a blow for them. Then a thin glowing green thread snaps to this character's temple, their eyes flash green and the light turns acid green. The very same moment happens again, wrong: the hand lets go, the friend turns away or strikes. Pull back to reveal him right behind it, winding the thread round his fingers, smiling. End on a hard cut to the present: they wake and lash out at the friend, who does not know why.",
+    flashback: "The memory plays slowly and gently, and it is wrong: the hand that really held on lets go. A single thin glowing green thread at this character's temple is the only sign that someone changed it.",
     change: "They find the detail that proves the memory false, and the green thread snaps.",
   },
   visit: {

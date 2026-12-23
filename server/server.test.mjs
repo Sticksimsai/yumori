@@ -117,8 +117,8 @@ test("a character's arc is eight different kinds of piece, and what happens is r
   const made = [];
   for (let i = 0; i < ARC.length; i++) made.push(await play("mika"));
   assert.deepEqual(made.map((p) => `${p.meta.beat}:${p.kind}:${p.format}`), [
-    "origin:scene:action", "quiet:still:quiet", "encounter:scene:duet", "flashback:page:flashback",
-    "setback:scene:setback", "training:page:montage", "change:still:keyart", "showdown:scene:oneshot",
+    "origin:scene:action", "quiet:still:quiet", "encounter:scene:duet", "flashback:scene:flashback",
+    "setback:page:setback", "training:scene:montage", "change:still:keyart", "showdown:scene:oneshot",
   ]);
   assert.ok(made.every((p) => p.state === "done"));
   const s = store.characters.get("mika").story;
@@ -126,8 +126,9 @@ test("a character's arc is eight different kinds of piece, and what happens is r
   assert.equal(s.log.length, 8);
   assert.equal(s.traits.length, 1);
   assert.equal(s.forms[0], made[6].imageUrl);
-  // Clips go to the beats the season turns on, the defeat included; the flashback and training are pages.
-  assert.ok(made[4].videoUrl && made[3].mangaUrl && !made[3].videoUrl && !made[5].videoUrl);
+  // The flashback skips the manga page; the setback is a page with no video.
+  assert.equal(made[3].mangaUrl, undefined);
+  assert.ok(made[4].mangaUrl && !made[4].videoUrl);
   // The showdown is with the ally from the encounter, runs longer, and is drawn with the changed look.
   assert.equal(made[7].cast[1], made[2].cast[1]);
   assert.equal(made[7].seconds, 15);
@@ -135,11 +136,11 @@ test("a character's arc is eight different kinds of piece, and what happens is r
   const last = JSON.parse(hf.calls.filter((c) => c.init.method === "POST").at(-1).init.body);
   assert.ok(last.image_urls.includes(s.forms[0]));
   assert.match(last.prompt, new RegExp(s.traits[0]));
-  assert.match(last.prompt, /One short complete scene in 4 clear shots/);
+  assert.match(last.prompt, /One unbroken long take/);
   // Posts: one per beat. Templates carry no canned replies: only a written beat can make the partner reply.
   assert.equal(store.posts.filter((p) => p.charId === "mika").length, 8);
   assert.equal(store.posts.filter((p) => p.charId === made[2].cast[1]).length, 0);
-  assert.ok(store.posts.find((p) => p.beat === "training").page);
+  assert.ok(store.posts.find((p) => p.beat === "setback").page);
   assert.ok(store.posts.find((p) => p.beat === "quiet").image);
   assert.equal(story.arcs().mika.next, "origin");
   assert.equal(story.arcs()[made[2].cast[1]].bonds.mika, 2);
@@ -546,20 +547,9 @@ test("video is rationed: launched characters get a scene at most every 6 hours, 
   k = kinds(await story.schedule());
   assert.equal(k.mika, "page");
   await finish();
-  // Six hours after her last scene, a beat the season does not turn on still leaves the clip alone.
-  store.characters.get("mika").story.beat = 3; // flashback
+  // Six hours after her last scene, she gets another one.
+  store.characters.get("mika").story.beat = 3; // flashback (a scene beat)
   t += 5 * 60 * 60_000;
-  k = kinds(await story.schedule());
-  assert.equal(k.mika, "page");
-  await finish();
-  // A defeat four hours before the finale would use up the finale's clip, so it stays a page; the finale gets it.
-  store.characters.get("mika").story.beat = 4;
-  t += 60 * 60_000;
-  k = kinds(await story.schedule());
-  assert.equal(k.mika, "page");
-  await finish();
-  store.characters.get("mika").story.beat = 7;
-  t += 60 * 60_000;
   k = kinds(await story.schedule());
   assert.equal(k.mika, "scene");
 });
@@ -1112,64 +1102,26 @@ test("a pause starts nothing new and spends nothing, then lifts by itself", asyn
   assert.equal(pausedUntil({ PAUSE_UNTIL: "nonsense" }), null);
 });
 
-test("clips: a small complete story, everyone shown is sent with their picture, endings are never cut off", async () => {
-  const bodies = [];
-  const long = "Oni steps between Mika and the gate and holds it shut with one hand. ".repeat(6);
+test("a posted clip can be told again in the house style: page first, then the scene model, without moving the story", async () => {
+  const briefs = [];
   const writer = async (_url, init) => {
-    const body = JSON.parse(init.body);
-    bodies.push(body);
-    const out = { story: { want: "to leave", turn: "the gate is held", outcome: "she stays" }, cuts: [1, 2, 3, 2, 2], light: "Night throughout", setting: "a gate", shots: ["Mika walks to the gate.", long, "Mika lowers her bow and stays.", "A fourth shot.", "A fifth shot."], dialogue: [{ shot: 1, speaker: "mika", jp: "通して", en: "Let me through." }, { shot: 2, speaker: "mika", jp: "お願い", en: "Please." }, { shot: 3, speaker: "mika", jp: "わかった", en: "Fine." }], sound: "wind", caption: "she stayed", summary: "Mika stayed" };
-    return { ok: true, status: 200, json: async () => ({ content: [{ type: "tool_use", input: out }] }) };
+    const body = JSON.parse(init.body); briefs.push({ ...JSON.parse(body.messages[0].content), system: body.system });
+    return { ok: true, status: 200, json: async () => ({ content: [{ type: "tool_use", input: { setting: "a gate", shots: ["Macro: dew on the latch.", "Mika waits.", "Oni opens the gate."], dialogue: [{ shot: 2, speaker: "mika", jp: "通して", en: "Let me through." }], caption: "opened at last", summary: "the gate opened" } }] }) };
   };
-  const { hf, store, pipeline, story } = studio({ ANTHROPIC_API_KEY: "k", CLIP_ENGINE: "kling", PAUSE_UNTIL: "2999-01-01T00:00:00Z" }, writer);
-  await assert.rejects(story.tick("mika"), /paused/);
-  const out = await story.audition("mika", "setback", { render: true });
-  assert.equal(out.shots.length, 5);
-  assert.equal(Math.round(out.cuts.reduce((a, n) => a + n, 0)), 10);
-  assert.ok(out.shots.every((s) => s.length <= 290 && /[.]$/.test(s)));
-  assert.equal(out.lines.length, 2);
-  assert.deepEqual(out.cast, ["mika", "oni"]); // Oni was only named in the text
-  assert.match(bodies.at(-1).system, /10-second clip/);
-  assert.doesNotMatch(bodies.at(-1).system, /macro detail/);
-  const sent = JSON.parse(hf.calls.filter((c) => c.init.method === "POST").at(-1).init.body);
-  assert.equal(sent.image_urls.length, 2); // Mika, Oni: no manga page on this route
-  assert.match(sent.prompt, /MIKA \(@image_1\)/);
-  assert.match(sent.prompt, /ONI \(@image_2\)/);
-  assert.match(sent.prompt, /1 \(0-1\.2s\) Mika walks to the gate\. MIKA: \u300c通して\u300d/);
-  assert.match(sent.prompt, /-10s\) A fifth shot\./);
+  const { hf, store, pipeline, story } = studio({ ANTHROPIC_API_KEY: "k" }, writer);
+  const r = await story.retake("mika", "setback", { season: 0, told: "Oni opened the gate.", partner: "oni", order: { remake: "p1" } });
+  assert.equal(r.meta.remake, "p1");
+  assert.match(briefs.at(-1).direction, /Tell exactly this story.*Oni opened the gate/);
+  assert.match(briefs.at(-1).system, /open on atmosphere or a macro detail/);
+  assert.doesNotMatch(briefs.at(-1).system, /already in the action|seconds each shot lasts|This is a fight/);
+  assert.equal(r.state, "manga");
   hf.finishAll(); await pipeline.advanceAll();
-  assert.ok(pipeline.list()[0].videoUrl);
-  // A trial is never posted and never moves the story.
+  const sent = hf.calls.filter((c) => c.init.method === "POST").at(-1);
+  assert.match(sent.url, /happy-wan/);
+  assert.match(JSON.parse(sent.init.body).prompt, /AAA game cutscene.*rack focus/);
+  hf.finishAll(); await pipeline.advanceAll();
   assert.equal(store.posts.length, 0);
   assert.equal(store.characters.get("mika").story?.beat ?? 0, 0);
-});
-
-test("clips: if the clip model refuses the order, the older route makes it", async () => {
-  const hf = fakeHiggsfield();
-  const fetcher = async (u, init) => (init?.method === "POST" && String(u).includes("reference-to-video") && String(u).includes("kling") ? { ok: false, status: 422, json: async () => ({ detail: "unknown field" }), text: async () => "{}" } : hf.fetcher(u, init));
-  const pipeline = createPipeline({ env: { ...env, CLIP_ENGINE: "kling" }, fetcher });
-  const s = await pipeline.create({ cast: ["arashi"], shots: ["one", "two", "three", "four"] });
-  assert.equal(s.state, "manga");
-});
-
-test("clips are made like the long episodes: a drawn opening frame with everyone the scene shows, then the episode model", async () => {
-  const hf = fakeHiggsfield();
-  const p = createPipeline({ env: { ...env, CLIP_ENGINE: undefined }, fetcher: hf.fetcher });
-  const s = await p.create({ format: "duet", cast: ["oni", "tsuki", "kitsune"], shots: ["CLOSE: Oni slams the gate shut.", "Tsuki lifts her lantern at him.", "Oni lets go."], cuts: [3, 4, 3], light: "Night, blue and gold.", lines: [{ shot: 2, speaker: "tsuki", jp: "待って", en: "Wait." }], meta: { foe: { name: "Orrin Vale", look: "a tall woman in a gray coat" } } });
-  assert.equal(s.state, "frame");
-  const frame = JSON.parse(hf.calls[0].init.body);
-  assert.deepEqual(frame.image_urls, ["https://example.test/cast/oni.jpg", "https://example.test/cast/tsuki.jpg"], "Kitsune is never named in a shot, so isn't drawn");
-  assert.match(frame.prompt, /Oni slams the gate shut/);
-  assert.match(frame.prompt, /further back but with the face clear: Tsuki and Orrin Vale/);
-  hf.finish("job1");
-  assert.equal((await p.advance(s.id)).state, "video");
-  const call = hf.calls.filter((c) => c.init.method === "POST").at(-1), body = JSON.parse(call.init.body);
-  assert.ok(call.url.endsWith("/kling-video/v4.5-preview/image-to-video"));
-  assert.equal(body.duration, 10);
-  assert.match(body.prompt, /Shot 2 \(3s-7s\): Tsuki lifts/);
-  assert.match(body.prompt, /Tsuki speaks in Japanese.*待って/);
-  hf.finish("job2");
-  assert.equal((await p.advance(s.id)).videoUrl, "https://cdn.test/job2.mp4");
 });
 
 test("side characters keep the look they were first given, and it reaches the artist", async () => {
