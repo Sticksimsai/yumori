@@ -16,6 +16,7 @@ export function rates(env = process.env) {
     image: n("COST_IMAGE_USD", 0.08),
     wan: { "480p": n("COST_WAN_480_USD", 0.05), "720p": n("COST_WAN_720_USD", 0.1), "1080p": n("COST_WAN_1080_USD", 0.2) },
     kling: { "480p": n("COST_KLING_480_USD", 0.049), "1080p": n("COST_KLING_1080_USD", 0.197) },
+    kling4: { "720p": n("COST_KLING4_720_USD", 0.1257), "1080p": n("COST_KLING4_1080_USD", 0.1879) },
     llmIn: n("STORY_USD_PER_MTOK_IN", 3),
     llmOut: n("STORY_USD_PER_MTOK_OUT", 15),
     adjust: n("SPEND_ADJUST_USD", 0),
