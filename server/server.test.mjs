@@ -1152,6 +1152,26 @@ test("clips: if the clip model refuses the order, the older route makes it", asy
   assert.equal(s.state, "manga");
 });
 
+test("clips are made like the long episodes: a drawn opening frame with everyone the scene shows, then the episode model", async () => {
+  const hf = fakeHiggsfield();
+  const p = createPipeline({ env: { ...env, CLIP_ENGINE: undefined }, fetcher: hf.fetcher });
+  const s = await p.create({ format: "duet", cast: ["oni", "tsuki", "kitsune"], shots: ["CLOSE: Oni slams the gate shut.", "Tsuki lifts her lantern at him.", "Oni lets go."], cuts: [3, 4, 3], light: "Night, blue and gold.", lines: [{ shot: 2, speaker: "tsuki", jp: "待って", en: "Wait." }], meta: { foe: { name: "Orrin Vale", look: "a tall woman in a gray coat" } } });
+  assert.equal(s.state, "frame");
+  const frame = JSON.parse(hf.calls[0].init.body);
+  assert.deepEqual(frame.image_urls, ["https://example.test/cast/oni.jpg", "https://example.test/cast/tsuki.jpg"], "Kitsune is never named in a shot, so isn't drawn");
+  assert.match(frame.prompt, /Oni slams the gate shut/);
+  assert.match(frame.prompt, /further back but with the face clear: Tsuki and Orrin Vale/);
+  hf.finish("job1");
+  assert.equal((await p.advance(s.id)).state, "video");
+  const call = hf.calls.filter((c) => c.init.method === "POST").at(-1), body = JSON.parse(call.init.body);
+  assert.ok(call.url.endsWith("/kling-video/v4.5-preview/image-to-video"));
+  assert.equal(body.duration, 10);
+  assert.match(body.prompt, /Shot 2 \(3s-7s\): Tsuki lifts/);
+  assert.match(body.prompt, /Tsuki speaks in Japanese.*待って/);
+  hf.finish("job2");
+  assert.equal((await p.advance(s.id)).videoUrl, "https://cdn.test/job2.mp4");
+});
+
 test("side characters keep the look they were first given, and it reaches the artist", async () => {
   const briefs = [], looks = ["short red hair, green clerk coat", "tall, blue robe"];
   let n = 0;
