@@ -10,13 +10,13 @@ import { day, money } from "./Clip";
 
 type Box = { shots: number; done: number; failed: number; takenUsd: number; costUsd: number; depositsUsd: number };
 type Room = {
-  parts: { id: "studio" | "clips" | "posting"; on: boolean; checks: { label: string; ok: boolean; fix: string; must: boolean }[] }[];
+  parts: { id: "studio" | "clips" | "posting"; on: boolean; early?: boolean; checks: { label: string; ok: boolean; fix: string; must: boolean }[] }[];
   studio: { day: Box; total: Box; people: number; owedUsd: number; making: number; waiting: number; paused: boolean; failures: { at: string; wallet: string; title: string; error: string }[] };
-  clips: { toReview: number; counting: number; toPayUsd: number };
+  clips: { early: number; earlyLinks: { id: string; url: string; at: number; wallet: string }[]; toReview: number; counting: number; toPayUsd: number };
 };
 const TEXT = {
   studio: { name: "Studio", on: "Open. People can order shots.", off: "Closed. Nobody can order shots.", ask: "Close the studio to new orders? Shots already ordered will finish, and people keep their credit." },
-  clips: { name: "Clipping", on: "Open. People can submit clips.", off: "Closed. The editor works, submitting doesn't.", ask: "Stop taking new clips? Clips already in will still be counted." },
+  clips: { name: "Clipping", on: "Open. People can submit clips.", off: "Closed and out of the menu.", ask: "Stop taking new clips? Clips already in will still be counted." },
   posting: { name: "Posting", on: "On. New story posts go out on schedule.", off: "Paused. Nothing new is made or posted.", ask: "Pause all new story posts?" },
 } as const;
 const KEY = "yumori.owner";
@@ -69,7 +69,7 @@ export default function Control() {
               return (
                 <section key={p.id} className={`ctl-part${p.on ? " on" : ""}`}>
                   <header><h3>{t.name}</h3><button role="switch" aria-checked={p.on} aria-label={t.name} disabled={busy === p.id || (!p.on && stop)} onClick={() => { if (!p.on || window.confirm(t.ask)) act(p.id, "/switch", { name: p.id, on: !p.on }); }}><i /></button></header>
-                  <p>{p.on ? t.on : t.off}</p>
+                  <p>{p.early ? "Open early. People can clip, post and save their links. Views aren't counted yet." : p.on ? t.on : t.off}</p>
                   {missing.length ? <ul>{missing.map((c) => <li key={c.label}><b>{c.label}</b> {c.fix}.</li>)}</ul> : !p.on && <p className="lime">Everything is set. You can turn it on.</p>}
                 </section>
               );
@@ -98,7 +98,7 @@ export default function Control() {
               {note && <p className="lime" role="status">{note}</p>}
             </section>
           </div>
-          <section><h3>Clipping</h3><p className="clip-note">{r.clips.toReview} to review, {r.clips.counting} counting views, {money(r.clips.toPayUsd)} to pay. <Link className="tl" to="/clip/team">Open the clip team page</Link></p></section>
+          <section><h3>Clipping</h3><p className="clip-note">{r.clips.toReview} to review, {r.clips.counting} counting views, {money(r.clips.toPayUsd)} to pay. <Link className="tl" to="/clip/team">Open the clip team page</Link></p>{r.clips.early > 0 && <><p className="clip-note" style={{ marginTop: 12 }}>{r.clips.early} {r.clips.early === 1 ? "clip" : "clips"} posted before view counting. Newest first.</p><ul className="clip-pays">{r.clips.earlyLinks.map((x) => <li key={x.id}><a className="tl" style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }} href={x.url} target="_blank" rel="noopener noreferrer">{x.url.replace("https://", "")}</a><span className="num mu">{short(x.wallet)}</span><span className="mu">{day(x.at)}</span></li>)}</ul></>}</section>
         </>)}
       </div>
     </Shell>

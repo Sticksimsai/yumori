@@ -278,10 +278,10 @@ export default function Editor({ p, first, moment, onRules, onSubmit }: { p: Pro
             <h3 id="cx-done-t">Your clip is ready</h3>
             <a className="btn block" href={done.url} download={done.name}><Icon name="download" size={16} />Download</a>
             <p className="clip-note num">{done.name}</p>
-            <p>Upload it to X from the account you signed in with, and keep these words in the post:</p>
+            <p>Upload it to X from {p.early ? "your own account" : "the account you signed in with"}, and keep these words in the post:</p>
             <pre>{done.text.trim()}</pre>
             <div className="row wrap"><button className="btn ghost" onClick={() => navigator.clipboard.writeText(done.text.trim()).then(() => setCopied(true), () => {})}>{copied ? "Copied" : "Copy words"}</button><a className="btn ghost" href={`https://x.com/intent/post?text=${encodeURIComponent(done.text)}`} target="_blank" rel="noopener noreferrer">Open X</a></div>
-            <div className="cx-done-end"><button className="tl" onClick={() => { dialog.current?.close(); onSubmit(); }}>Submit the link</button><button className="tl" onClick={() => { dialog.current?.close(); onRules(); }}>Read the rules</button><button className="tl" onClick={() => dialog.current?.close()}>Keep editing</button></div>
+            <div className="cx-done-end"><button className="tl" onClick={() => { dialog.current?.close(); onSubmit(); }}>{p.early ? "Save the link" : "Submit the link"}</button><button className="tl" onClick={() => { dialog.current?.close(); onRules(); }}>Read the rules</button><button className="tl" onClick={() => dialog.current?.close()}>Keep editing</button></div>
           </div></>}
       </dialog>
     </div>

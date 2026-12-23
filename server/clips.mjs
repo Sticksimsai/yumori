@@ -9,6 +9,9 @@
 //   pay         the owner signs each USDC transfer in their own wallet; the server only checks it landed.
 //
 // Keys: PRIVY_APP_ID, PRIVY_APP_SECRET, X_BEARER_TOKEN. Nothing opens to the public until CLIPS_OPEN=1.
+//
+// Opened without those keys it runs early: people make and post clips and save the links with their wallet. Nothing is
+// read, scored or owed yet. Once the keys are in they sign in with X and submit the same links, which are not too old by then.
 import { createHash, createPublicKey, randomBytes, randomUUID, verify as verifySig } from "node:crypto";
 import bs58 from "bs58";
 import { buildDeposit, depositAmount } from "./studio.mjs";
@@ -45,6 +48,8 @@ export const rulesText = (s = settings({})) => [
   ["Real views only", "No bought views, engagement groups, bots or giveaways for likes. One account and one wallet per person."],
   [`Submit within 48 hours and leave it up for ${s.holdDays} days`, "Don't delete or edit it, and don't make your account private. If you do, it pays nothing."],
 ].map(([title, text]) => ({ title, text }));
+/** The two rules that read differently before X sign-in and view counting are on. */
+export const earlyRules = (s = settings({})) => rulesText(s).map((r, i) => (i === 1 ? { title: "Post from your own X account", text: "Upload the video straight to X as a new post. Replies, quotes, reposts and reused videos don't count. You'll sign in with that account when view counting starts, so use one you'll keep." } : i === 7 ? { title: "Save the link within 48 hours and leave the post up", text: "Don't delete or edit it, and don't make your account private. It has to still be up when counting starts, and for the 7 days after." } : r));
 
 // ── Reading a post ─────────────────────────────────────────────────────────
 
@@ -52,7 +57,7 @@ export const postId = (url) => String(url ?? "").trim().match(/^(?:https?:\/\/)?
 const MONEY = /(^|\s)\$[a-z][a-z0-9]{1,9}\b|\bpump\.fun\b|\b(buy|ape|moon(ing)?|presale|airdrop|market ?cap|mcap|profit|guaranteed|\d+x)\b|[1-9A-HJ-NP-Za-km-z]{32,44}/i;
 
 /** Each rule against a post, as { id, ok, text }. `text` says what is wrong in words the clipper can act on. */
-export function judge({ post, media = [], user, clipper, series, now, s, first = true }) {
+export function judge({ post, media = [], user, clipper, series, now, s, first = true, savedAt }) {
   const text = post.note_tweet?.text ?? post.text ?? "";
   // X's own shortened links can look like anything, so they are left out of the wording checks.
   const words = text.replace(/https:\/\/t\.co\/\w+/g, " ");
@@ -74,8 +79,8 @@ export function judge({ post, media = [], user, clipper, series, now, s, first =
     ["money", !MONEY.test(lower) && !MONEY.test(words), "Take out tickers, contract addresses, price talk and \"buy\"."],
   ];
   if (first) out.push(
-    ["fresh", now - age <= 48 * HOUR && now >= age, "Submit within 48 hours of posting."],
-    ["joined", age >= clipper.joinedAt - 10 * 60_000, "Only posts made after you signed up count."],
+    ["fresh", (savedAt ?? now) - age <= 48 * HOUR && now >= age, "Submit within 48 hours of posting."],
+    ["joined", savedAt !== undefined || age >= clipper.joinedAt - 10 * 60_000, "Only posts made after you signed up count."],
   );
   if (first && user) out.push(
     ["public", !user.protected, "Your X account is private. Make it public."],
@@ -168,7 +173,7 @@ export function splitPot(potCents, shares, clips) {
 // ── Storage ────────────────────────────────────────────────────────────────
 
 export async function createClipStore(env = process.env, pool = null, current = async () => true) {
-  const data = { clippers: {}, sessions: {}, clips: {}, payouts: {}, weeks: {}, admins: {}, spend: {}, log: [] };
+  const data = { clippers: {}, sessions: {}, clips: {}, payouts: {}, weeks: {}, admins: {}, spend: {}, early: {}, log: [] };
   let write = async () => {};
   if (env.DATABASE_URL || pool) {
     const db = pool ?? new (await import("pg")).default.Pool({ connectionString: env.DATABASE_URL, max: 2, ssl: /\.render\.com/.test(env.DATABASE_URL) ? { rejectUnauthorized: false } : undefined });
@@ -191,6 +196,8 @@ export function createClips({ env = process.env, db, fetcher = fetch, now = () =
   const ready = { signIn: Boolean(appId && secret), x: Boolean(bearer), saved: db.durable, payouts: Boolean(chain) };
   // Read each time: the control page can open and close clipping while the service runs.
   const canOpen = ready.signIn && ready.x && (ready.saved || env.CLIPS_ALLOW_MEMORY === "1"), isOpen = () => env.CLIPS_OPEN === "1" && canOpen;
+  const isEarly = () => env.CLIPS_OPEN === "1" && !canOpen && (ready.saved || env.CLIPS_ALLOW_MEMORY === "1");
+  const early = (d.early ??= {});
   const adminNames = (env.CLIP_ADMINS || s.handle).split(",").map((x) => x.trim().replace(/^@/, "").toLowerCase()).filter(Boolean);
   const note = (event, extra) => { d.log.unshift({ at: now(), event, ...extra }); d.log.length = Math.min(d.log.length, 300); };
   const tagged = () => series().map((c) => ({ id: c.id, name: c.name, tag: tagFor(c.name) }));
@@ -266,6 +273,29 @@ export function createClips({ env = process.env, db, fetcher = fetch, now = () =
   }
   const userFacts = (u) => u && { followers: u.public_metrics?.followers_count ?? 0, following: u.public_metrics?.following_count ?? 0, createdAt: Date.parse(u.created_at) };
 
+  // ---- early links, kept with a wallet until X sign-in is on ----
+  const earlyOf = (wallet) => ({ links: (early[wallet] ?? []).map(({ id, url, at }) => ({ id, url, at })), left: Math.max(0, s.perWeek - (early[wallet] ?? []).filter((x) => weekOf(x.at) === weekOf(now())).length) });
+  async function saveEarly(wallet, { url, remove } = {}) {
+    if (remove !== undefined) {
+      early[wallet] = (early[wallet] ?? []).filter((x) => x.id !== String(remove));
+      if (!early[wallet].length) delete early[wallet];
+    } else {
+      if (!isEarly()) throw new ClipError("not_open", 503, isOpen() ? "View counting is on now. Sign in with X to submit this post." : "Clipping isn't open yet.");
+      const id = postId(url), handle = String(url ?? "").match(/\.com\/([A-Za-z0-9_]{1,15})\/status\//i)?.[1];
+      if (!id || !handle) throw new ClipError("bad_link", 400, "Paste the link to your X post, like https://x.com/you/status/123.");
+      if ((early[wallet] ?? []).some((x) => x.id === id)) throw new ClipError("already_in", 409, "You've already saved this post.");
+      if (!earlyOf(wallet).left) throw new ClipError("weekly_limit", 429, `You can save ${s.perWeek} clips a week. The next week starts Monday.`);
+      if (!early[wallet] && Object.keys(early).length >= 20_000) throw new ClipError("full", 503, "We can't take new links right now. Try again later.");
+      early[wallet] = [{ id, url: `https://x.com/${handle}/status/${id}`, at: now() }, ...(early[wallet] ?? [])].slice(0, 60);
+    }
+    await db.save();
+    return earlyOf(wallet);
+  }
+  /** When a post was first saved early, by anyone: its age is judged from then. */
+  const savedEarly = (id) => { const at = Object.values(early).flat().filter((x) => x.id === id).map((x) => x.at); return at.length ? Math.min(...at) : undefined; };
+  /** Every early post once, newest first, for the owner. */
+  const earlyLinks = () => [...new Map(Object.entries(early).flatMap(([wallet, list]) => list.map((x) => [x.id, { ...x, wallet }]))).values()].sort((a, b) => b.at - a.at);
+
   // ---- clippers ----
   const submitting = new Set();
   async function submit(me, url) {
@@ -276,7 +306,8 @@ export function createClips({ env = process.env, db, fetcher = fetch, now = () =
     if (!id) throw new ClipError("bad_link", 400, "Paste the link to your X post, like https://x.com/you/status/123.");
     if (d.clips[id]) throw new ClipError("already_in", 409, d.clips[id].by === me.id ? "You've already submitted this post." : "That post was already submitted.");
     const week = weekOf(now()), mine = Object.values(d.clips).filter((c) => c.by === me.id && c.week === week && c.state !== "void");
-    if (mine.length >= s.perWeek) throw new ClipError("weekly_limit", 429, `You can submit ${s.perWeek} clips a week. The next week starts Monday.`);
+    const savedAt = savedEarly(id);
+    if (savedAt === undefined && mine.length >= s.perWeek) throw new ClipError("weekly_limit", 429, `You can submit ${s.perWeek} clips a week. The next week starts Monday.`);
     me.tries = (me.tries ?? []).filter((t) => now() - t < DAY);
     if (me.tries.length >= 15) throw new ClipError("slow_down", 429, "Too many tries today. Come back tomorrow.");
     if (spent() >= s.xDaily) throw new ClipError("busy_today", 503, "We've hit today's limit for checking posts. Try again tomorrow.");
@@ -286,12 +317,12 @@ export function createClips({ env = process.env, db, fetcher = fetch, now = () =
       me.tries.push(now());
       const got = (await readPosts([id], true)).get(id);
       if (!got) throw new ClipError("not_found", 404, "We can't see that post. Check it's public and hasn't been deleted.");
-      const r = judge({ ...got, clipper: me, series: tagged(), now: now(), s });
+      const r = judge({ ...got, clipper: me, series: tagged(), now: now(), s, savedAt });
       const broken = r.rules.filter((x) => !x.ok);
       if (broken.length) { await db.save(); throw new ClipError("rules", 422, broken[0].text, { rules: r.rules }); }
       if (d.clips[id]) throw new ClipError("already_in", 409, "That post was already submitted.");
       // Counted again: several posts can be sent in at once.
-      if (Object.values(d.clips).filter((c) => c.by === me.id && c.week === week && c.state !== "void").length >= s.perWeek) throw new ClipError("weekly_limit", 429, `You can submit ${s.perWeek} clips a week. The next week starts Monday.`);
+      if (savedAt === undefined && Object.values(d.clips).filter((c) => c.by === me.id && c.week === week && c.state !== "void").length >= s.perWeek) throw new ClipError("weekly_limit", 429, `You can submit ${s.perWeek} clips a week. The next week starts Monday.`);
       const c = (d.clips[id] = { id, by: me.id, url: `https://x.com/${me.x.username}/status/${id}`, text: r.text.slice(0, 400), series: r.series, seconds: r.seconds, at: now(), postedAt: Date.parse(got.post.created_at), week, state: "watching", check: 0, snaps: [snapshot(got.post, got.media, now())], user: userFacts(got.user), rulesVersion: RULES_VERSION });
       // Two people posting the very same file is a copied clip: the later one is flagged.
       c.ms = got.media.find((m) => m.type === "video")?.duration_ms;
@@ -509,8 +540,8 @@ export function createClips({ env = process.env, db, fetcher = fetch, now = () =
     const w = weekOf(now()), sh = weekRow(w).shares, score = traction();
     const list = Object.values(d.clips).filter((c) => payable(c) && verdictOf(c.score) !== "likely_bots");
     return {
-      open: isOpen(), privyAppId: ready.signIn ? appId : null, handle: s.handle, rate: s.rate, cap: s.cap, minViews: s.minViews, holdDays: s.holdDays, perWeek: s.perWeek, minSeconds: s.minSeconds, maxSeconds: s.maxSeconds, minAgeDays: s.minAgeDays, minFollowers: s.minFollowers, feeShare: s.weeklyUsd == null ? s.share : null,
-      rules: rulesText(s), week: { start: w, ends: weekEnd(w), pot: potOf(w) },
+      open: isOpen(), early: isEarly() || undefined, earlyClips: isEarly() ? earlyLinks().length : undefined, privyAppId: ready.signIn ? appId : null, handle: s.handle, rate: s.rate, cap: s.cap, minViews: s.minViews, holdDays: s.holdDays, perWeek: s.perWeek, minSeconds: s.minSeconds, maxSeconds: s.maxSeconds, minAgeDays: s.minAgeDays, minFollowers: s.minFollowers, feeShare: s.weeklyUsd == null ? s.share : null,
+      rules: isEarly() ? earlyRules(s) : rulesText(s), week: { start: w, ends: weekEnd(w), pot: potOf(w) },
       series: tagged().map((c) => ({ ...c, share: sh[c.id] ?? 0, score: score[c.id] ?? 0, clips: list.filter((x) => x.series === c.id).length, views: list.filter((x) => x.series === c.id).reduce((t, x) => t + x.verified, 0) })),
       paidUsd: Object.values(d.payouts).filter((p) => p.state === "paid").reduce((t, p) => t + p.cents, 0) / 100,
       sources: sources(),
@@ -522,5 +553,5 @@ export function createClips({ env = process.env, db, fetcher = fetch, now = () =
     const f = () => trackFees().then(() => db.save()).catch((e) => log.error("clips_fees", e instanceof Error ? e.message : e));
     setTimeout(f, 60_000).unref(); setInterval(f, HOUR).unref();
   }
-  return { program, session, signOut, auth, mine, submit, setWallet, admin, review, ban, closeWeek, preparePay, confirmPay, tick, trackFees, traction, pace, potOf, start, get open() { return isOpen(); }, canOpen, ready };
+  return { program, session, signOut, auth, mine, submit, setWallet, admin, review, ban, closeWeek, preparePay, confirmPay, tick, trackFees, traction, pace, potOf, start, earlyOf, saveEarly, earlyLinks, get open() { return isOpen(); }, get early() { return isEarly(); }, canOpen, ready };
 }
