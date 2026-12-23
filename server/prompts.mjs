@@ -88,6 +88,12 @@ export const FORMATS = {
     page: "",
     still: "opening frame of an anime arc's final battle, two fighters facing off across a vast dramatic setting, storm light, debris in the air, wide cinematic composition, characters clearly on model",
   },
+  clip: {
+    shots: [1, 1],
+    cut: "",
+    page: "",
+    still: "opening frame of a scene in a hand-drawn TV anime, caught mid-action, wide cinematic composition with the characters clearly on model, heavy painterly ink, one strong light source with bright rim light and deep shadow",
+  },
   keyart: {
     shots: [1, 1],
     cut: "",
@@ -100,7 +106,7 @@ export const FORMATS = {
  * Short clips (10 to 15 seconds). A clip is one small complete story, so it gets few shots, each long enough to
  * read, and says who is where and what changes. The mood line is all that differs between beats.
  */
-export const clipShots = (seconds) => (seconds > 10 ? [5, 8] : [4, 6]);
+export const clipShots = (seconds) => (seconds > 10 ? [5, 8] : [4, 5]);
 const CLIP_MOOD = {
   action: "Bright, confident adventure energy. Real physical action with weight.",
   fight: "A real fight with weight behind every hit, staged so it is always clear who is winning.",
@@ -213,10 +219,38 @@ export function episodePrompt(cast, shots, sound, lines = [], seconds = 30, name
   );
 }
 
+/**
+ * A short clip made exactly like the long episodes: Kling 4.5 animates it from one drawn opening frame, so a
+ * ten-second scene and a grand showdown look like the same series.
+ */
+export function filmPrompt(cast, shots, { cuts, seconds = 10, sound, lines = [], format: name = "action", light, foe } = {}) {
+  const b = checkShots(shots, name), len = cuts?.length === b.length ? cuts : b.map(() => seconds / b.length);
+  let at = 0;
+  const timed = b.map((shot, i) => { const from = at, to = i === b.length - 1 ? seconds : Math.round((at + len[i]) * 10) / 10; at = to; return `Shot ${i + 1} (${from}s-${to}s): ${shot}`; });
+  const fights = ["fight", "oneshot", "action", "setback"].includes(name);
+  return (
+    "A scene from a full-colour hand-drawn TV anime, starting exactly from the opening frame and keeping its drawing style, line weight and palette in every shot. Keep every character on model in every shot, exactly as in the opening frame. " +
+    `${everyone(cast)} ${headcount(cast)} ${opponent(foe)}${CLIP_MOOD[name] ?? CLIP_MOOD.action} One small complete scene in one place, cut like an anime film. ` +
+    "Anime film cinematography: shallow depth of field, volumetric light, drifting particles, hand-drawn effects animation. One dominant colour pair for the whole piece, glowing accents on near-black. Heavy painterly ink with hard shadows. " +
+    (fights ? "Every shot is born from the motion or effect of the one before; speed lines, smears and debris on the big moves, a stark black-and-white impact frame at the peak. " : "Limited animation on faces, the way real TV anime does it: held expressions with only hair, cloth and light moving, then one fluid key movement. ") +
+    (light ? `${light.replace(/\.$/, "")}. ` : "") + timed.join(" ") +
+    (lines.length ? ` ${voiceLines(cast, lines)} All dialogue is spoken aloud in Japanese by Japanese anime voice actors, emotional and natural, lips in sync.` : "") +
+    ` ${LINE} Never glossy, airbrushed, photoreal or 3D-looking skin, hair or metal. Sound: ${(sound || "scene-appropriate effects and score").slice(0, 200)}${lines.length ? ", every spoken line clear and in Japanese" : ""}. ${lines.length ? NO_TEXT_SPOKEN : NO_TEXT}`
+  );
+}
+
+/** The opening frame of a short clip. Everyone who matters is already in it, because the video can only copy who it sees. */
+export function framePrompt(cast, shots, { light, foe, format: name = "action" } = {}) {
+  const b = checkShots(shots, name), first = b[0].toLowerCase(), called = (n) => n.toLowerCase().split(/\s+/).some((w) => w.length > 2 && first.includes(w));
+  const later = [...cast, ...[foe?.look && foe, ...(foe?.others ?? [])].filter(Boolean)].filter((p) => !called(p.name)).map((p) => p.name);
+  const memory = name === "flashback" ? ", a memory: desaturated warm sepia, soft bloom, heavy vignette" : "";
+  return stillPrompt(cast, b[0], "clip", "", foe, [memory.slice(2), light?.replace(/\.$/, ""), later.length ? `Also in the frame, further back but with the face clear: ${later.join(" and ")}` : ""].filter(Boolean).join(". "));
+}
+
 /** One finished frame: a still post, or a character's new look after their story changes them. */
-export function stillPrompt(cast, shot, name = "quiet", look = "", foe) {
+export function stillPrompt(cast, shot, name = "quiet", look = "", foe, more = "") {
   const [b] = checkShots([shot], "keyart");
-  return `A single frame from a theatrical anime film, ${format(name).still}${look ? `, ${look.slice(0, 160)}` : ""}, shallow depth of field, volumetric light and atmospheric particles, richly detailed painted environment. Characters exactly on model from the reference images: ${everyone(cast)} ${headcount(cast)} ${opponent(foe)}${b} ${LINE} No text, no logos, no watermark.`;
+  return `A single frame from a theatrical anime film, ${format(name).still}${look ? `, ${look.slice(0, 160)}` : ""}, shallow depth of field, volumetric light and atmospheric particles, richly detailed painted environment. Characters exactly on model from the reference images: ${everyone(cast)} ${headcount(cast)} ${opponent(foe)}${b} ${more ? `${more}. ` : ""}${LINE} No text, no logos, no watermark.`;
 }
 
 const DIRECTION = {

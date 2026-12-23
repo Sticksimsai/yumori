@@ -88,6 +88,14 @@ async function onSceneChange(scene) {
   const c = scene.keyArtUrl ? store.characters.get(scene.people[0].id) : null;
   if (c && !c.keyArtUrl) { c.keyArtUrl = scene.keyArtUrl; debut(c); }
   publish(finisher.mark(story.settle(scene)));
+  // A clip made again from its own script takes the old one's place in the same post.
+  if (scene.state === "done" && scene.meta?.remake && !scene.meta.placed && scene.videoUrl) {
+    const p = store.posts.find((x) => x.id === scene.meta.remake);
+    scene.meta.placed = true;
+    if (p) { scene.meta.was = { video: p.video, poster: p.poster }; Object.assign(p, { video: scene.videoUrl, poster: scene.imageUrl ?? p.poster, manga: undefined }); }
+    console.log(JSON.stringify({ event: "clip_remade", post: scene.meta.remake, found: Boolean(p) }));
+  }
+  if (scene.state === "failed" && scene.meta?.remake) console.log(JSON.stringify({ event: "clip_remake_failed", post: scene.meta.remake, error: scene.error }));
   // Pieces ordered by hand (the admin endpoint) carry a caption but no story.
   if (scene.state === "done" && scene.meta?.caption && !scene.meta.subject && !scene.meta.posted) {
     scene.meta.posted = true;
@@ -603,7 +611,7 @@ if (pipeline.configured) {
   (async () => {
     const old = [...store.characters].filter(([, c]) => { const p = c.story?.plans?.[Math.floor((c.story.beat ?? 0) / 8)]; return p?.logline && p.v !== PLAN_VERSION; }).map(([id]) => id).sort((a, b) => Number(a === MASTERMIND) - Number(b === MASTERMIND));
     for (const id of old) await story.replan(id, { fresh: true }).catch((e) => console.error("replan_failed", id, e?.message));
-  })().then(trials);
+  })().then(trials).then(remakes);
   // TEST_STUDIO=<name>: one real run of the studio at start-up (about a dollar), once per name, printed to the log.
   if (env.TEST_STUDIO && !(store.meta.trials ??= {})[`studio-${env.TEST_STUDIO}`]) setTimeout(async () => {
     if (!(await store.current())) return;
@@ -620,6 +628,18 @@ if (pipeline.configured) {
       await store.save();
       const out = await story.audition(id, kind, { season: season ? Number(season) - 1 : undefined, render: mode === "render" }).catch((e) => ({ error: e?.message ?? String(e) }));
       console.log(JSON.stringify({ event: "trial_clip", name, spec, ...out }));
+    }
+  }
+  /** REMAKE_CLIPS="name=post id, ...": make a posted clip again from its own script, each once; it replaces the old video when it is done. */
+  async function remakes() {
+    for (const t of (env.REMAKE_CLIPS ?? "").split(",").map((x) => x.trim()).filter(Boolean)) {
+      const [name, id = ""] = t.split("="), s = store.scenes.get(id);
+      if ((store.meta.trials ??= {})[`remake-${name}`]) continue;
+      store.meta.trials[`remake-${name}`] = true;
+      await store.save();
+      if (!s || s.kind !== "scene") { console.log(JSON.stringify({ event: "clip_remake_failed", post: id, error: "no such clip" })); continue; }
+      const out = await pipeline.create({ kind: "scene", format: s.format, cast: s.people, shots: s.shots, cuts: s.cuts, light: s.light, sound: s.sound, lines: s.lines, seconds: s.seconds, test: true, meta: { remake: id, foe: s.meta?.foe, others: s.meta?.others } }).catch((e) => ({ error: e?.message ?? String(e) }));
+      console.log(JSON.stringify({ event: out.error ? "clip_remake_failed" : "clip_remake_started", post: id, scene: out.id, error: out.error }));
     }
   }
   // Every STORY_HOURS one character's story moves on by one beat.
