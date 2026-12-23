@@ -57,7 +57,7 @@ export default function ClipTeam() {
           <h3>Payouts</h3>
           {!t.payouts.length ? <p className="clip-empty">Payouts appear here when you close a week.</p> : <div className="clip-scroll"><table className="clip-table"><thead><tr><th>Clipper</th><th>Wallet</th><th>Amount</th><th>Status</th><th /></tr></thead><tbody>
             {t.payouts.map((p) => <tr key={p.id}><td>@{p.clipper?.username}<small>{p.clips.length} {p.clips.length === 1 ? "clip" : "clips"}, week of {day(Date.parse(p.week))}</small></td><td className="num">{p.wallet ? short(p.wallet) : "None yet"}</td><td className="num">{money(p.usd)}</td>
-              <td>{p.state === "paid" ? <a href={`https://solscan.io/tx/${p.sig}`} target="_blank" rel="noopener noreferrer">Paid</a> : p.state === "sending" ? "Opened, not confirmed" : "To pay"}</td>
+              <td>{p.state === "paid" ? <a className="tl" href={`https://solscan.io/tx/${p.sig}`} target="_blank" rel="noopener noreferrer">Paid</a> : p.state === "sending" ? "Opened, not confirmed" : "To pay"}</td>
               <td>{p.state !== "paid" && (p.sig ? <button className="btn pill" disabled={busy === p.id} onClick={() => act(p.id, () => clipsApi.paid(p.id))}>Check again</button>
                 : again === p.id ? <button className="btn pill" disabled={busy === p.id} onClick={() => pay(p.id, true)}>I checked, it wasn't sent. Pay again</button>
                 : <button className="btn pill" disabled={busy === p.id || !p.wallet} onClick={() => pay(p.id)}>{busy === p.id ? "Check your wallet…" : `Pay ${money(p.usd)} USDC`}</button>)}</td></tr>)}
@@ -74,17 +74,17 @@ function Card({ c, name, busy, onReview, onBan }: { c: TeamClip; name: string; b
   const open = ["watching", "review", "approved"].includes(c.state);
   return (
     <article className={`clip-card v-${c.verdict}`}>
-      <header><a href={c.url} target="_blank" rel="noopener noreferrer">@{c.clipper.x?.username}, {name}, {c.seconds}s</a><span className="clip-verdict">{VERDICT[c.verdict]} <b className="num">{c.score}</b></span></header>
+      <header><a className="tl" href={c.url} target="_blank" rel="noopener noreferrer">@{c.clipper.x?.username}, {name}, {c.seconds}s</a><span className="clip-verdict">{VERDICT[c.verdict]} <b className="num">{c.score}</b></span></header>
       <p className="clip-text">{c.text}</p>
       <div className="clip-nums"><span><b className="num">{count(c.views)}</b> views</span><span><b className="num">{count(c.verified)}</b> counted</span><span><b className="num">{count(c.likes)}</b> likes</span><span><b className="num">{count(c.reposts)}</b> reposts</span><span><b className="num">{count(c.replies)}</b> replies</span><Spark v={c.trend} /></div>
-      {c.flags.length > 0 && <ul className="clip-flags">{c.flags.map((f) => <li key={f.id}>{f.text}{f.id === "same_file" && c.twin && <> (<a href={c.twin} target="_blank" rel="noopener noreferrer">the first one</a>)</>}</li>)}</ul>}
+      {c.flags.length > 0 && <ul className="clip-flags">{c.flags.map((f) => <li key={f.id}>{f.text}{f.id === "same_file" && c.twin && <> (<a className="tl" href={c.twin} target="_blank" rel="noopener noreferrer">the first one</a>)</>}</li>)}</ul>}
       <p className="clip-note">{STATES[c.state]}{c.reason ? `: ${c.reason}` : ""}. Worth {money(c.estimateUsd)} before the pot is shared.{c.user ? ` ${count(c.user.followers)} followers.` : ""}{c.clipper.strikes ? ` ${c.clipper.strikes} rejected before.` : ""}</p>
       {open && <div className="clip-act">
         <input className="input" placeholder="Reason, shown to the clipper" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} aria-label="Reason for rejecting" />
         <button className="btn ghost" disabled={busy || !note.trim()} onClick={() => onReview("reject", note)}>Reject</button>
         {c.state === "review" && <button className="btn" disabled={busy} onClick={() => onReview("approve")}>Approve</button>}
       </div>}
-      <button className="clip-link" disabled={busy} onClick={() => onBan(!c.clipper.banned)}>{c.clipper.banned ? "Unban this clipper" : "Ban this clipper"}</button>
+      <button className="tl" disabled={busy} onClick={() => onBan(!c.clipper.banned)}>{c.clipper.banned ? "Unban this clipper" : "Ban this clipper"}</button>
     </article>
   );
 }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Head, Icon, Shell } from "../components/ui";
+import { Avatar, Head, Icon, Shell } from "../components/ui";
+import { api } from "../lib/data";
 import { ApiError } from "../lib/remote";
 import { clipsApi, returningFromX, RulesError, signedIn, signInWithX, type Clip as TClip, type Me, type Program, type Source } from "../lib/clips";
 import { fileName, saveAs } from "../lib/download";
@@ -28,7 +29,7 @@ let landing = returningFromX(); // the page remounts when live data arrives; the
 export default function Clip() {
   const [p, setP] = useState<Program | null>(null), [offline, setOffline] = useState(false);
   const [me, setMe] = useState<Me | null>(null), [busy, setBusy] = useState(landing), [err, setErr] = useState("");
-  const [tab, setTab] = useState<Tab>("home"), [open, setOpen] = useState<{ id?: string; moment?: Moment; n: number }>({ n: 0 });
+  const [tab, setTab] = useState<Tab>("home"), [only, setOnly] = useState(""), [open, setOpen] = useState<{ id?: string; moment?: Moment; n: number }>({ n: 0 });
   const loadMe = useCallback(async () => { if (!signedIn()) { setMe(null); return; } try { setMe(await clipsApi.me()); } catch (e) { if (!signedIn()) setMe(null); else setErr(said(e)); } }, []);
   const login = useCallback(async (appId: string, begin: boolean) => {
     setBusy(true); setErr("");
@@ -43,14 +44,14 @@ export default function Clip() {
     return () => { on = false; clearInterval(t); };
   }, [loadMe, login]);
 
-  const canSignIn = Boolean(p?.privyAppId), go = (t: Tab) => { setTab(t); window.scrollTo({ top: 0 }); };
+  const canSignIn = Boolean(p?.privyAppId), go = (t: Tab, who = "") => { setTab(t); setOnly(who); window.scrollTo({ top: 0 }); };
   const edit = (id?: string, moment?: Moment) => { setOpen((o) => ({ id, moment, n: o.n + 1 })); go("make"); };
   return (
     <Shell wide>
       <Head title="Clip" jp="切り抜き">
         <span className="clip-acct">
           {me?.admin && <Link className="btn ghost pill" to="/clip/team">Team</Link>}
-          {me ? <>{me.x.avatar && <img src={me.x.avatar} alt="" width={30} height={30} />}<b>@{me.x.username}</b><button className="clip-link" onClick={async () => { await clipsApi.signOut(); setMe(null); }}>Sign out</button></>
+          {me ? <>{me.x.avatar && <img src={me.x.avatar} alt="" width={30} height={30} />}<b>@{me.x.username}</b><button className="tl" onClick={async () => { await clipsApi.signOut(); setMe(null); }}>Sign out</button></>
             : canSignIn && <button className="btn pill" disabled={busy} onClick={() => login(p!.privyAppId!, true)}>{busy ? "Opening X…" : "Sign in with X"}</button>}
         </span>
       </Head>
@@ -59,7 +60,7 @@ export default function Clip() {
         {err && <p className="clip-err" role="alert">{err}</p>}
         {!p && <p className="clip-empty">{offline ? "We can't load clipping right now. Try again in a minute." : "Loading…"}</p>}
         {p && tab === "home" && <Home p={p} me={me} go={go} edit={edit} />}
-        {p && tab === "footage" && <Footage p={p} edit={edit} />}
+        {p && tab === "footage" && <Footage key={only} p={p} edit={edit} first={only} />}
         {p && tab === "make" && <Editor key={open.n} p={p} first={open.id} moment={open.moment} onRules={() => go("rules")} onSubmit={() => go("earn")} />}
         {p && tab === "earn" && (me ? <Earn p={p} me={me} reload={loadMe} onRules={() => go("rules")} /> : <p className="clip-empty">{canSignIn ? "Sign in with X to submit clips and see what you've earned." : "Submitting opens soon. You can make clips now."}</p>)}
         {p && tab === "rules" && <Rules p={p} />}
@@ -68,7 +69,7 @@ export default function Clip() {
   );
 }
 
-function Home({ p, me, go, edit }: { p: Program; me: Me | null; go: (t: Tab) => void; edit: (id?: string, moment?: Moment) => void }) {
+function Home({ p, me, go, edit }: { p: Program; me: Me | null; go: (t: Tab, who?: string) => void; edit: (id?: string, moment?: Moment) => void }) {
   const pics = p.sources.filter((s) => s.poster).slice(0, 3);
   return (
     <>
@@ -92,20 +93,19 @@ function Home({ p, me, go, edit }: { p: Program; me: Me | null; go: (t: Tab) => 
           <b>My clips</b><span>{me ? `${me.clips.length} ${me.clips.length === 1 ? "clip" : "clips"} submitted. See views and earnings.` : "Submit your post, then follow its views and what it earns."}</span>
         </button>
       </div>
-      <div className="clip-split">
-        <section>
-          <div className="clip-h"><h3>Latest footage</h3><button className="clip-link" onClick={() => go("footage")}>See all</button></div>
-          <div className="clip-foot three">{p.sources.slice(0, 3).map((s) => <FootCard key={s.id} s={s} p={p} edit={edit} />)}</div>
-          {!p.sources.length && <p className="clip-empty">No full episodes yet. They'll show up here as they air.</p>}
-        </section>
-        <Pot p={p} />
-      </div>
+      <section>
+        <div className="clip-h"><h3>Latest footage</h3>{p.sources.length > 1 && <button className="more" onClick={() => go("footage")}>See all {p.sources.length}<Icon name="next" size={15} /></button>}</div>
+        {p.sources.length
+          ? <div className={`lf n${Math.min(5, p.sources.length)}`}>{p.sources.slice(0, 5).map((x, k) => <LatestCard key={x.id} s={x} p={p} edit={edit} big={k === 0} />)}</div>
+          : <p className="clip-empty">No full episodes yet. They'll show up here as they air.</p>}
+      </section>
+      <Pot p={p} onPick={(id) => go("footage", id)} />
     </>
   );
 }
 
-function Footage({ p, edit }: { p: Program; edit: (id?: string) => void }) {
-  const [who, setWho] = useState(""), chars = [...new Set(p.sources.map((s) => s.charId))], list = p.sources.filter((s) => !who || s.charId === who);
+function Footage({ p, edit, first = "" }: { p: Program; edit: (id?: string) => void; first?: string }) {
+  const chars = [...new Set(p.sources.map((s) => s.charId))], [who, setWho] = useState(chars.includes(first) ? first : ""), list = p.sources.filter((s) => !who || s.charId === who);
   return (
     <>
       <div className="clip-h">
@@ -134,19 +134,50 @@ function FootCard({ s, p, edit }: { s: Source; p: Program; edit: (id: string) =>
   );
 }
 
-function Pot({ p }: { p: Program }) {
+/** One of the newest episodes on the clip home: the newest large, the rest as tiles. The whole picture opens the editor. */
+function LatestCard({ s, p, edit, big }: { s: Source; p: Program; edit: (id: string) => void; big: boolean }) {
+  const [over, setOver] = useState(false), video = useRef<HTMLVideoElement>(null), name = p.series.find((q) => q.id === s.charId)?.name ?? s.charId;
+  useEffect(() => { const v = video.current; if (over && v) { v.muted = true; v.play().catch(() => {}); } }, [over]);
   return (
-    <div className="clip-pot">
-      <div className="clip-pot-top"><span>This week's pot</span><b className="num">{p.week.pot > 0 ? money(p.week.pot) : "Building"}</b></div>
-      <p>{p.feeShare != null ? `${Math.round(p.feeShare * 100)}% of the creator fees earned this week. ` : ""}Closes {day(p.week.ends - 1)}.</p>
-      {p.series.map((s) => (
-        <div key={s.id} className="clip-race">
-          <span>{s.name}</span><span className="num">{Math.round(s.share * 100)}% of the pot</span>
-          <i><b style={{ width: `${s.share * 100}%` }} /></i>
-          <small>{s.clips} {s.clips === 1 ? "clip" : "clips"}, {count(s.views)} counted views</small>
+    <article className={`lf-card${big ? " big" : ""}`}>
+      <button className="lf-pic" onPointerEnter={(e) => { if (e.pointerType === "mouse" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) setOver(true); }} onPointerLeave={() => setOver(false)} onClick={() => edit(s.id)} aria-label={`Clip ${titleOf(s)} by ${name}`}>
+        {s.poster && <img src={s.poster} alt="" loading="lazy" />}
+        {over && <video ref={video} src={`${s.video}#t=${(s.start ?? 0) + 2}`} muted loop playsInline preload="auto" onPlaying={(e) => { e.currentTarget.style.opacity = "1"; }} />}
+        <span className="lf-len num">{s.length}</span>
+        <span className="lf-cap"><small>{big ? `Newest · ${name}` : name}</small><b>{titleOf(s)}</b></span>
+        <em><Icon name="cut" size={16} />Clip this</em>
+      </button>
+      {big && <a className="lf-get" {...saveAs(s.id, s.video, fileName(s.charId, titleOf(s), s.clean ? "clean" : undefined), Boolean(s.clean))}><Icon name="download" size={16} />{s.clean ? "Clean copy" : "Download"}</a>}
+    </article>
+  );
+}
+
+function Pot({ p, onPick }: { p: Program; onPick: (id: string) => void }) {
+  const left = Math.max(0, p.week.ends - Date.now()), days = Math.floor(left / 864e5), hours = Math.floor((left % 864e5) / 36e5);
+  const fee = p.feeShare == null ? null : Math.round(p.feeShare * 100);
+  const tint = (id: string) => api.character(id)?.tint ?? "var(--p)";
+  return (
+    <section className="pot" aria-label="This week's pot">
+      <div className="pot-sum">
+        <h3>This week's pot</h3>
+        <b className="num">{p.week.pot > 0 || fee == null ? money(p.week.pot) : `${fee}%`}</b>
+        <p>{fee == null ? "Shared between this week's clips." : p.week.pot > 0 ? `${fee}% of this week's creator fees, so it grows as the coins are traded.` : "of this week's creator fees go to clippers. The total shows here as it builds."}</p>
+        <span className="pot-left num">{days > 0 ? `${days}d ${hours}h` : `${hours}h`} left</span>
+      </div>
+      <div className="pot-split">
+        <h3>How it's split</h3>
+        <div className="pot-bar" role="img" aria-label={p.series.map((s) => `${s.name} ${Math.round(s.share * 100)}%`).join(", ")}>{p.series.map((s) => <i key={s.id} style={{ flexGrow: Math.max(s.share, 0.02), background: tint(s.id) }} />)}</div>
+        <div className="pot-who">
+          {p.series.map((s) => (
+            <button key={s.id} onClick={() => onPick(s.id)} aria-label={`${s.name}: ${Math.round(s.share * 100)}% of the pot. See footage`}>
+              <Avatar c={api.character(s.id) ?? { id: s.id, kanji: s.name[0], tint: "var(--p)" }} size={38} />
+              <span><b>{s.name}</b><strong className="num" style={{ color: tint(s.id) }}>{Math.round(s.share * 100)}%</strong><small>{s.clips ? `${count(s.views)} views` : "No clips yet"}</small></span>
+            </button>
+          ))}
         </div>
-      ))}
-    </div>
+        <p>Half the pot is shared evenly. The other half follows last week's real views, so the most clipped series gets a bigger share.</p>
+      </div>
+    </section>
   );
 }
 
@@ -205,7 +236,7 @@ function Earn({ p, me, reload, onRules }: { p: Program; me: Me; reload: () => Pr
         <section className="clip-form">
           <h3>Submit a post</h3>
           <div className="field"><label htmlFor="clip-url">Link to your X post</label><input id="clip-url" className="input" inputMode="url" placeholder={`https://x.com/${me.x.username}/status/…`} value={url} onChange={(e) => setUrl(e.target.value)} /></div>
-          <label className="clip-check"><input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} /><span>I made this clip myself, I'm 18 or over, and it follows <button type="button" className="clip-link" onClick={onRules}>the rules</button>.</span></label>
+          <label className="clip-check"><input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} /><span>I made this clip myself, I'm 18 or over, and it follows <button type="button" className="tl" onClick={onRules}>the rules</button>.</span></label>
           <button className="btn" disabled={!p.open || !me.wallet || !agree || !url.trim() || busy === "submit" || me.banned} onClick={submit}>{busy === "submit" ? "Checking the post…" : "Submit clip"}</button>
           <p className="clip-note">{me.banned ? "This account can't submit clips any more." : !p.open ? "Submitting opens soon." : !me.wallet ? "Add your wallet first." : `${me.leftThisWeek} of ${p.perWeek} left this week.`}</p>
           {msg && <div className={`clip-msg${msg.ok ? " ok" : ""}`} role="status"><p>{msg.text}</p>{msg.rules && <ul>{msg.rules.map((r) => <li key={r.id}>{r.text}</li>)}</ul>}</div>}
@@ -226,7 +257,7 @@ function Earn({ p, me, reload, onRules }: { p: Program; me: Me; reload: () => Pr
           <div className="clip-scroll"><table className="clip-table"><thead><tr><th>Clip</th><th>Status</th><th>Views</th><th>Counted</th><th>Trend</th><th>Earns</th></tr></thead><tbody>
             {me.clips.map((c) => (
               <tr key={c.id}>
-                <td><a href={c.url} target="_blank" rel="noopener noreferrer">{p.series.find((s) => s.id === c.series)?.name ?? c.series}, {c.seconds}s</a><small>{day(c.at)}</small></td>
+                <td><a className="tl" href={c.url} target="_blank" rel="noopener noreferrer">{p.series.find((s) => s.id === c.series)?.name ?? c.series}, {c.seconds}s</a><small>{day(c.at)}</small></td>
                 <td><span className={`clip-state s-${c.state}`}>{STATES[c.state]}</span><small>{c.reason ?? (c.state === "watching" ? `Final count ${day(c.finalAt)}` : "")}</small></td>
                 <td className="num">{count(c.views)}{c.gained > 0 && <small>+{count(c.gained)}</small>}</td>
                 <td className="num">{count(c.verified)}</td><td><Spark v={c.trend} /></td>
@@ -234,7 +265,7 @@ function Earn({ p, me, reload, onRules }: { p: Program; me: Me; reload: () => Pr
               </tr>))}
           </tbody></table></div>)}
       </section>
-      {me.payouts.length > 0 && <section><h3>Payouts</h3><ul className="clip-pays">{me.payouts.map((x) => <li key={x.id}><span>Week of {day(Date.parse(x.week))}</span><b className="num">{money(x.usd)}</b>{x.state === "paid" && x.sig ? <a href={`https://solscan.io/tx/${x.sig}`} target="_blank" rel="noopener noreferrer">Paid, see it on Solscan</a> : <span className="mu">On its way</span>}</li>)}</ul></section>}
+      {me.payouts.length > 0 && <section><h3>Payouts</h3><ul className="clip-pays">{me.payouts.map((x) => <li key={x.id}><span>Week of {day(Date.parse(x.week))}</span><b className="num">{money(x.usd)}</b>{x.state === "paid" && x.sig ? <a className="tl" href={`https://solscan.io/tx/${x.sig}`} target="_blank" rel="noopener noreferrer">Paid, see it on Solscan</a> : <span className="mu">On its way</span>}</li>)}</ul></section>}
     </div>
   );
 }

@@ -231,7 +231,7 @@ export default function Editor({ p, first, moment, onRules, onSubmit }: { p: Pro
         <div className="cx-export">
           <p><b className="num">{len.toFixed(1)}s</b> <span className={why ? "bad" : ""}>{why || `of ${p.maxSeconds}s`}</span></p>
           {prog == null ? <button className="btn block" disabled={Boolean(why)} onClick={make}><Icon name="download" size={16} />Make clip</button>
-            : <div className="clip-prog"><i><b style={{ width: `${prog * 100}%` }} /></i><span className="num">{Math.round(prog * 100)}%</span><button className="clip-link" onClick={() => { stop.current = true; }}>Stop</button></div>}
+            : <div className="clip-prog"><i><b style={{ width: `${prog * 100}%` }} /></i><span className="num">{Math.round(prog * 100)}%</span><button className="tl" onClick={() => { stop.current = true; }}>Stop</button></div>}
           {err && <p className="clip-err" role="alert">{err}</p>}
         </div>
       </aside>
@@ -281,7 +281,7 @@ export default function Editor({ p, first, moment, onRules, onSubmit }: { p: Pro
             <p>Upload it to X from the account you signed in with, and keep these words in the post:</p>
             <pre>{done.text.trim()}</pre>
             <div className="row wrap"><button className="btn ghost" onClick={() => navigator.clipboard.writeText(done.text.trim()).then(() => setCopied(true), () => {})}>{copied ? "Copied" : "Copy words"}</button><a className="btn ghost" href={`https://x.com/intent/post?text=${encodeURIComponent(done.text)}`} target="_blank" rel="noopener noreferrer">Open X</a></div>
-            <div className="cx-done-end"><button className="clip-link" onClick={() => { dialog.current?.close(); onSubmit(); }}>Submit the link</button><button className="clip-link" onClick={() => { dialog.current?.close(); onRules(); }}>Read the rules</button><button className="clip-link" onClick={() => dialog.current?.close()}>Keep editing</button></div>
+            <div className="cx-done-end"><button className="tl" onClick={() => { dialog.current?.close(); onSubmit(); }}>Submit the link</button><button className="tl" onClick={() => { dialog.current?.close(); onRules(); }}>Read the rules</button><button className="tl" onClick={() => dialog.current?.close()}>Keep editing</button></div>
           </div></>}
       </dialog>
     </div>
