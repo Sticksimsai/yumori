@@ -27,7 +27,7 @@ import { createAutoClaim } from "./claim.mjs";
 import { chainReader, confirmLaunch, LaunchError, loadLaunchConfig, prepareLaunch, PRESET, reclaimVanity, tokenMetadata } from "./launch.mjs";
 import { createVanity } from "./vanity.mjs";
 import { createLedger } from "./spend.mjs";
-import { createStory } from "./story.mjs";
+import { createStory, PLAN_VERSION } from "./story.mjs";
 import { createPreviews } from "./preview.mjs";
 import { createTeam } from "./team.mjs";
 import { connect, rpcStatus } from "./rpc.mjs";
@@ -437,9 +437,10 @@ if (pipeline.configured) setInterval(() => studio.advanceAll(), 15_000).unref();
 if (pipeline.configured) {
   setInterval(() => pipeline.advanceAll(), 20_000).unref();
   // The world story changed: plan every season under way again, the mastermind last so he can work through the others.
-  if (canonSet) (async () => {
-    for (const id of [...[...store.characters.keys()].filter((k) => k !== MASTERMIND), MASTERMIND]) await story.replan(id, { fresh: true }).catch((e) => console.error("replan_failed", id, e?.message));
-  })().then(trials); else trials();
+  (async () => {
+    const old = [...store.characters].filter(([, c]) => { const p = c.story?.plans?.[Math.floor((c.story.beat ?? 0) / 8)]; return p?.logline && p.v !== PLAN_VERSION; }).map(([id]) => id).sort((a, b) => Number(a === MASTERMIND) - Number(b === MASTERMIND));
+    for (const id of old) await story.replan(id, { fresh: true }).catch((e) => console.error("replan_failed", id, e?.message));
+  })().then(trials);
   /** TEST_CLIPS="name=baekryu:setback:3, name=...:render": trial scripts, each run once, printed to the log and never posted. */
   async function trials() {
     for (const t of (env.TEST_CLIPS ?? "").split(",").map((x) => x.trim()).filter(Boolean)) {
