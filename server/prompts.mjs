@@ -9,7 +9,6 @@ const LINE = "Sharp clean line art, detailed cel shading with hard-edged shadows
  */
 /** How the long cuts flow, learned from the best anime clips: one continuous move rather than separate shots. */
 const FLOW = "Ballista style: one continuous, escalating move rather than separate shots. The camera never stops; every shot is born from the motion or effect of the one before (a blast becomes the next shot's light, a dash becomes a leap, a beam becomes the sky). The scale only climbs, from close and grounded to vast. One dominant colour pair for the whole piece, glowing effects on near-black. Heavy painterly ink with hard shadows, stark black-and-white impact frames at the peaks, speed lines and debris. Huge wides cut against extreme macro inserts of eyes and hands; no static talking pauses; the last shot echoes the first.";
-const CINEMA = "Theatrical anime film quality, like a feature film or a AAA game cutscene: deliberate cinematography with a motivated camera, shallow depth of field and rack focus, volumetric light and atmosphere (rain, mist, dust, drifting particles, embers), richly detailed painted environments, macro inserts of small details (water drops, hands, eyes, fabric in the wind), and dense hand-drawn effects animation (crackling lightning, fire, flowing energy, shockwaves, debris) with smear frames on fast motion.";
 const NO_TEXT = "No dialogue, no subtitles, no text, no logos, no watermark.";
 const NO_TEXT_SPOKEN = "No subtitles, no on-screen text, no logos, no watermark.";
 
@@ -19,10 +18,11 @@ function voiceLines(cast, lines = []) {
   return lines.map((l) => `In shot ${l.shot}, ${name(l.speaker)} speaks in Japanese, mouth moving in sync, natural anime voice acting: \u300c${l.jp}\u300d`).join(" ");
 }
 
-/** Film grammar per format: how a scene is cut and graded, how its manga page and stills are drawn. */
+/** Film grammar per format: `cut` directs the long pieces (short clips use CLIP_*), then how pages and stills are drawn. */
 export const FORMATS = {
   action: {
-    shots: [4, 4],
+    shots: [2, 4],
+    panels: [4, 4],
     cut: "Four shots with hard cuts: open on an atmospheric environment or macro insert, then the character, an extreme close-up on the eyes as they commit, then full-body action with big effects animation. Fluid sakuga animation, dynamic camera moves, volumetric light. End on an impact frame.",
     page: "Japanese action manga page, sharp diagonal panel borders, heavy inks, screentone shading, speed lines, dramatic cinematic angles",
     still: "dramatic low angle, strong rim light, cinematic colour grade",
@@ -46,13 +46,15 @@ export const FORMATS = {
     still: "a memory: desaturated warm sepia palette, soft bloom, heavy vignette, light film scratches, quiet wide composition",
   },
   montage: {
-    shots: [4, 6],
+    shots: [2, 6],
+    panels: [4, 6],
     cut: "A training montage: quick rhythmic cuts showing time passing, each shot at a different time of day, bright daylight colour, effort and repeated failure, ending on one small success.",
     page: "training montage manga page, many small uneven panels showing the same action repeated at different times of day, sweat and motion lines",
     still: "bright daytime training moment, saturated daylight colour, effort and sweat, light comedy",
   },
   duet: {
-    shots: [3, 4],
+    shots: [2, 4],
+    panels: [3, 4],
     cut: "A two-character scene cut as shot and reverse shot, the camera favouring faces and reactions, almost no action. End with both characters together in one frame.",
     page: "two-character manga page alternating close-ups of each face, with one wide panel of both together, expressive eyes",
     still: "two characters sharing the frame, medium shot, expressive faces, clear staging",
@@ -64,7 +66,8 @@ export const FORMATS = {
     still: "huge dynamic splash-page composition, extreme foreshortening, effects animation, saturated colour",
   },
   setback: {
-    shots: [3, 5],
+    shots: [2, 5],
+    panels: [3, 5],
     cut: "Heavy and slow: a defeat. Rain or dusk, long shadows, the camera holding at a distance. End on the character alone, small in the frame.",
     page: "manga page about a failure, uneven panels with sharp diagonal borders, lots of solid black, rain streaks, ending on one large silent panel",
     still: "aftermath of a defeat, rain or dusk, the character small and alone in a wide frame, muted colour",
@@ -90,6 +93,26 @@ export const FORMATS = {
   },
 };
 
+/**
+ * Short clips (10 to 15 seconds). A clip is one small complete story, so it gets few shots, each long enough to
+ * read, and says who is where and what changes. The mood line is all that differs between beats.
+ */
+export const clipShots = (seconds) => (seconds > 10 ? [2, 4] : [2, 3]);
+const CLIP_MOOD = {
+  action: "Bright, confident adventure energy. Real physical action with weight.",
+  fight: "A real fight with weight behind every hit, staged so it is always clear who is winning.",
+  duet: "Two people in one place, played on their faces and what they do to each other.",
+  flashback: "A memory: desaturated warm sepia, soft bloom, heavy vignette, slightly slowed motion.",
+  montage: "Hard effort in daylight, played for real.",
+  setback: "A defeat. Cold light, long shadows, no music sting to soften it.",
+  oneshot: "The biggest fight of the season: large scale, big hand-drawn effects, the camera moving with the fighters.",
+  quiet: "Slow, warm and close. Small gestures.",
+};
+const CLIP_CUT = (n) => `One short complete scene in ${n} clear shot${n > 1 ? "s" : ""}, in one place, in continuous time. Every shot is held long enough to read. Keep characters recognisable: faces and whole or half bodies in frame, not isolated hands, feet or objects. It is always clear who is where and what they are doing. The last shot holds still on the outcome for the final second.`;
+const CLIP_LOOK = "Theatrical anime film quality: motivated camera, shallow depth of field, volumetric light, richly painted environment, fluid sakuga animation on the key movement.";
+/** An opponent who is not in the cast has no picture to copy, so their written look goes into every prompt. */
+const opponent = (foe) => (foe?.look ? `The opponent, ${foe.name}: ${foe.look} ` : "");
+
 const format = (name) => FORMATS[name] ?? FORMATS.action;
 
 /** Shots are short descriptions, one per panel or camera set-up. How many depends on the format. */
@@ -110,11 +133,11 @@ export const headcount = (cast) =>
     ? `${cast[0].name} appears once only: exactly one of them in any frame, never a second copy, twin, reflection-double or past self.`
     : `Exactly ${cast.length} named characters (${cast.map((c) => c.name).join(", ")}), each appearing once in any frame, never duplicated.`;
 
-export function mangaPrompt(cast, shots, name = "action") {
+export function mangaPrompt(cast, shots, name = "action", foe) {
   const b = checkShots(shots, name);
   return (
     `Black and white ${format(name).page}, laid out landscape, no speech bubbles, no text, no sound effect lettering. ` +
-    `Original character${cast.length > 1 ? "s, taken from the reference images" : ""}: ${everyone(cast)} ${headcount(cast)} ` +
+    `Original character${cast.length > 1 ? "s, taken from the reference images" : ""}: ${everyone(cast)} ${headcount(cast)} ${opponent(foe)}` +
     b.map((shot, i) => `Panel ${i + 1}: ${shot}`).join(" ")
   );
 }
@@ -123,7 +146,7 @@ export function mangaPrompt(cast, shots, name = "action") {
  * `refs` is the list of reference images in the order they are sent, each
  * { url, for }: "page" for the manga page, or a character's name.
  */
-export function scenePrompt(cast, shots, sound, name = "action", refs = [], lines = []) {
+export function scenePrompt(cast, shots, sound, name = "action", refs = [], lines = [], foe) {
   const b = checkShots(shots, name);
   const page = refs.findIndex((r) => r.for === "page");
   const designs = refs.map((r, i) => (r.for === "page" ? null : `@Image${i + 1} for ${r.for}'s exact design and palette`)).filter(Boolean).join("; ");
@@ -131,8 +154,8 @@ export function scenePrompt(cast, shots, sound, name = "action", refs = [], line
     (page >= 0
       ? `Adapt the black and white manga page in @Image${page + 1} into a full-colour TV anime sequence. Full-screen anime footage only, never show manga panels or page borders. `
       : "A full-colour TV anime sequence. ") +
-    `Use ${designs}. Keep every character on model in every shot. ${everyone(cast)} ${headcount(cast)} ` +
-    `${format(name).cut} ${CINEMA} ` +
+    `Use ${designs}. Keep every character on model in every shot. ${everyone(cast)} ${headcount(cast)} ${opponent(foe)}` +
+    `${CLIP_CUT(b.length)} ${CLIP_MOOD[name] ?? CLIP_MOOD.action} ${CLIP_LOOK} ` +
     b.map((shot, i) => `${b.length > 1 ? `Shot ${i + 1}, ` : ""}${shot}`).join(" ") +
     (lines.length ? ` ${voiceLines(cast, lines)}` : "") +
     ` ${LINE} Sound: ${(sound || "scene-appropriate effects and score").slice(0, 200)}${lines.length ? ", every spoken line clear and in Japanese" : ""}. ${lines.length ? NO_TEXT_SPOKEN : NO_TEXT}`
@@ -143,14 +166,14 @@ export function scenePrompt(cast, shots, sound, name = "action", refs = [], line
  * A long Kling episode, animated from its opening frame. Shots get time codes so the day keeps its pace,
  * and every line is spoken aloud in Japanese.
  */
-export function episodePrompt(cast, shots, sound, lines = [], seconds = 30, name = "episode") {
+export function episodePrompt(cast, shots, sound, lines = [], seconds = 30, name = "episode", foe) {
   const kind = name === "grand" ? "grand" : "episode";
   const b = checkShots(shots, kind);
   const step = seconds / b.length;
   const t = (x) => `${Math.round(x)}s`;
   return (
     `${FORMATS[kind].intro ?? "A full-colour TV anime episode, starting exactly from the opening frame."} Keep every character on model in every shot, exactly as in the opening frame. ` +
-    `${everyone(cast)} ${headcount(cast)} ${FORMATS[kind].cut} Anime film cinematography: atmospheric inserts, shallow depth of field, volumetric light, drifting particles, hand-drawn effects animation. ${FLOW} ` +
+    `${everyone(cast)} ${headcount(cast)} ${opponent(foe)}${FORMATS[kind].cut} Anime film cinematography: atmospheric inserts, shallow depth of field, volumetric light, drifting particles, hand-drawn effects animation. ${FLOW} ` +
     b.map((shot, i) => `Shot ${i + 1} (${t(i * step)}-${t((i + 1) * step)}): ${shot}`).join(" ") +
     (lines.length ? ` ${voiceLines(cast, lines)} All dialogue is spoken aloud in Japanese by Japanese anime voice actors, emotional and natural, lips in sync.` : "") +
     ` ${LINE} Sound: ${(sound || (kind === "grand" ? "impacts, roaring elements and a rising orchestral battle score" : "ambient sound that changes with the time of day and a gentle anime score")).slice(0, 200)}${lines.length ? ", every spoken line clear and in Japanese" : ""}. ${lines.length ? NO_TEXT_SPOKEN : NO_TEXT}`
@@ -158,9 +181,9 @@ export function episodePrompt(cast, shots, sound, lines = [], seconds = 30, name
 }
 
 /** One finished frame: a still post, or a character's new look after their story changes them. */
-export function stillPrompt(cast, shot, name = "quiet", look = "") {
+export function stillPrompt(cast, shot, name = "quiet", look = "", foe) {
   const [b] = checkShots([shot], "keyart");
-  return `A single frame from a theatrical anime film, ${format(name).still}${look ? `, ${look.slice(0, 160)}` : ""}, shallow depth of field, volumetric light and atmospheric particles, richly detailed painted environment. Characters exactly on model from the reference images: ${everyone(cast)} ${headcount(cast)} ${b} ${LINE} No text, no logos, no watermark.`;
+  return `A single frame from a theatrical anime film, ${format(name).still}${look ? `, ${look.slice(0, 160)}` : ""}, shallow depth of field, volumetric light and atmospheric particles, richly detailed painted environment. Characters exactly on model from the reference images: ${everyone(cast)} ${headcount(cast)} ${opponent(foe)}${b} ${LINE} No text, no logos, no watermark.`;
 }
 
 const DIRECTION = {

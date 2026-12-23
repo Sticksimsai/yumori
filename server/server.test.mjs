@@ -117,8 +117,8 @@ test("a character's arc is eight different kinds of piece, and what happens is r
   const made = [];
   for (let i = 0; i < ARC.length; i++) made.push(await play("mika"));
   assert.deepEqual(made.map((p) => `${p.meta.beat}:${p.kind}:${p.format}`), [
-    "origin:scene:action", "quiet:still:quiet", "encounter:scene:duet", "flashback:scene:flashback",
-    "setback:page:setback", "training:scene:montage", "change:still:keyart", "showdown:scene:oneshot",
+    "origin:scene:action", "quiet:still:quiet", "encounter:scene:duet", "flashback:page:flashback",
+    "setback:scene:setback", "training:page:montage", "change:still:keyart", "showdown:scene:oneshot",
   ]);
   assert.ok(made.every((p) => p.state === "done"));
   const s = store.characters.get("mika").story;
@@ -126,9 +126,8 @@ test("a character's arc is eight different kinds of piece, and what happens is r
   assert.equal(s.log.length, 8);
   assert.equal(s.traits.length, 1);
   assert.equal(s.forms[0], made[6].imageUrl);
-  // The flashback skips the manga page; the setback is a page with no video.
-  assert.equal(made[3].mangaUrl, undefined);
-  assert.ok(made[4].mangaUrl && !made[4].videoUrl);
+  // Clips go to the beats the season turns on, the defeat included; the flashback and training are pages.
+  assert.ok(made[4].videoUrl && made[3].mangaUrl && !made[3].videoUrl && !made[5].videoUrl);
   // The showdown is with the ally from the encounter, runs longer, and is drawn with the changed look.
   assert.equal(made[7].cast[1], made[2].cast[1]);
   assert.equal(made[7].seconds, 15);
@@ -136,11 +135,11 @@ test("a character's arc is eight different kinds of piece, and what happens is r
   const last = JSON.parse(hf.calls.filter((c) => c.init.method === "POST").at(-1).init.body);
   assert.ok(last.image_urls.includes(s.forms[0]));
   assert.match(last.prompt, new RegExp(s.traits[0]));
-  assert.match(last.prompt, /One unbroken long take/);
+  assert.match(last.prompt, /One short complete scene in 4 clear shots/);
   // Posts: one per beat. Templates carry no canned replies: only a written beat can make the partner reply.
   assert.equal(store.posts.filter((p) => p.charId === "mika").length, 8);
   assert.equal(store.posts.filter((p) => p.charId === made[2].cast[1]).length, 0);
-  assert.ok(store.posts.find((p) => p.beat === "setback").page);
+  assert.ok(store.posts.find((p) => p.beat === "training").page);
   assert.ok(store.posts.find((p) => p.beat === "quiet").image);
   assert.equal(story.arcs().mika.next, "origin");
   assert.equal(story.arcs()[made[2].cast[1]].bonds.mika, 2);
@@ -547,9 +546,20 @@ test("video is rationed: launched characters get a scene at most every 6 hours, 
   k = kinds(await story.schedule());
   assert.equal(k.mika, "page");
   await finish();
-  // Six hours after her last scene, she gets another one.
-  store.characters.get("mika").story.beat = 3; // flashback (a scene beat)
+  // Six hours after her last scene, a beat the season does not turn on still leaves the clip alone.
+  store.characters.get("mika").story.beat = 3; // flashback
   t += 5 * 60 * 60_000;
+  k = kinds(await story.schedule());
+  assert.equal(k.mika, "page");
+  await finish();
+  // A defeat four hours before the finale would use up the finale's clip, so it stays a page; the finale gets it.
+  store.characters.get("mika").story.beat = 4;
+  t += 60 * 60_000;
+  k = kinds(await story.schedule());
+  assert.equal(k.mika, "page");
+  await finish();
+  store.characters.get("mika").story.beat = 7;
+  t += 60 * 60_000;
   k = kinds(await story.schedule());
   assert.equal(k.mika, "scene");
 });
@@ -966,7 +976,17 @@ test("the mastermind: set up once, grows each season, and the cast closes in on 
   assert.deepEqual(partnersFor(him, [baek, kura]).map((c) => c.id), ["baekryu"]); // season one is about the brothers
   assert.deepEqual(partnersFor(kura, [him, baek]).map((c) => c.id), ["baekryu"]); // never anyone's ally
   assert.equal(canonFor(kura, [baek, kura]), undefined);
-  assert.match(canonFor(kura, all).rules[0], /Do not name/);
+  // He comes and goes: over four seasons each hero gets a steered villain, an infected memory, a visit and a season off.
+  const { shadowFor, visitorFor, SHADOWS } = await import("./canon.mjs");
+  const modes = [0, 1, 2, 3].map((n) => shadowFor(kura, n));
+  assert.equal(new Set(modes).size, 4);
+  const at = (mode) => modes.indexOf(mode);
+  assert.equal(canonFor(kura, all, { season: at("memory"), kind: "flashback" }).this_beat, SHADOWS.memory.flashback);
+  assert.equal(visitorFor(kura, all, at("memory"), "flashback"), him);
+  assert.equal(visitorFor(kura, all, at("visit"), "setback"), him);
+  assert.equal(visitorFor(kura, all, at("absent"), "setback"), null);
+  assert.equal(visitorFor(him, all, 0, "setback"), null);
+  assert.ok(canonFor(him, all).hands_in.every((h) => h.hero !== him.name));
   assert.equal(facesMastermind(baek, all, true), null);
   him.story.beat = 16;
   assert.equal(facesMastermind(baek, all, true), him);
@@ -1085,4 +1105,32 @@ test("a pause starts nothing new and spends nothing, then lifts by itself", asyn
   assert.ok((await p.create({ look, visitor: "a" })).id);
   assert.equal(pausedUntil({}), null);
   assert.equal(pausedUntil({ PAUSE_UNTIL: "nonsense" }), null);
+});
+
+test("clips: a small complete story, everyone shown is sent with their picture, endings are never cut off", async () => {
+  const bodies = [];
+  const long = "Oni steps between Mika and the gate and holds it shut with one hand. ".repeat(6);
+  const writer = async (_url, init) => {
+    const body = JSON.parse(init.body);
+    bodies.push(body);
+    const out = { story: { want: "to leave", problem: "the gate is held", outcome: "she stays" }, setting: "a gate", shots: ["Mika walks to the gate.", long, "Mika lowers her bow and stays.", "A fourth shot.", "A fifth shot."], dialogue: [{ shot: 1, speaker: "mika", jp: "通して", en: "Let me through." }, { shot: 2, speaker: "mika", jp: "お願い", en: "Please." }, { shot: 3, speaker: "mika", jp: "わかった", en: "Fine." }], sound: "wind", caption: "she stayed", summary: "Mika stayed" };
+    return { ok: true, status: 200, json: async () => ({ content: [{ type: "tool_use", input: out }] }) };
+  };
+  const { hf, store, pipeline, story } = studio({ ANTHROPIC_API_KEY: "k", PAUSE_UNTIL: "2999-01-01T00:00:00Z" }, writer);
+  await assert.rejects(story.tick("mika"), /paused/);
+  const out = await story.audition("mika", "setback", { render: true });
+  assert.equal(out.shots.length, 3);
+  assert.ok(out.shots.every((s) => s.length <= 230 && /[.]$/.test(s)));
+  assert.equal(out.lines.length, 2);
+  assert.deepEqual(out.cast, ["mika", "oni"]); // Oni was only named in the text
+  assert.match(bodies.at(-1).system, /10-second clip/);
+  assert.doesNotMatch(bodies.at(-1).system, /macro detail/);
+  hf.finishAll(); await pipeline.advanceAll();
+  const sent = JSON.parse(hf.calls.filter((c) => c.init.method === "POST").at(-1).init.body);
+  assert.equal(sent.image_urls.length, 3); // the page, Mika, Oni
+  assert.match(sent.prompt, /last shot holds still on the outcome/);
+  hf.finishAll(); await pipeline.advanceAll();
+  // A trial is never posted and never moves the story.
+  assert.equal(store.posts.length, 0);
+  assert.equal(store.characters.get("mika").story?.beat ?? 0, 0);
 });
