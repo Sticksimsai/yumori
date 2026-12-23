@@ -1,4 +1,5 @@
 // Production pipeline. Four kinds of piece:
+// Short clips stay on this route (page, then Happy Wan): other models tried in its place looked glossier and cut faster.
 //   scene:   (key art ->) (manga page ->) anime video
 //   page:    a manga page, posted as it is
 //   still:   one finished frame
@@ -7,8 +8,8 @@
 
 import { pausedUntil } from "./pause.mjs";
 import { randomUUID } from "node:crypto";
-import { CLIP_MODEL, EPISODE_MODEL, HiggsfieldError, SCENE_MODEL, status, submit } from "./higgsfield.mjs";
-import { checkShots, clipPrompt, episodePrompt, filmPrompt, framePrompt, keyArtPrompt, mangaPrompt, scenePrompt, stillPrompt } from "./prompts.mjs";
+import { EPISODE_MODEL, HiggsfieldError, SCENE_MODEL, status, submit } from "./higgsfield.mjs";
+import { checkShots, episodePrompt, keyArtPrompt, mangaPrompt, scenePrompt, stillPrompt } from "./prompts.mjs";
 
 /** The example cast. Their key art ships with the site. */
 export const CAST = {
@@ -33,11 +34,6 @@ export function createPipeline({ env = process.env, fetcher = fetch, now = () =>
   const episodeModel = /^[a-z0-9][a-z0-9./-]*$/.test(env.HF_EPISODE_MODEL ?? "") ? env.HF_EPISODE_MODEL : EPISODE_MODEL;
   const episodeResolution = env.EPISODE_RESOLUTION === "480p" ? "480p" : "1080p";
   const episodeSeconds = Math.min(45, Math.max(3, Math.round(Number(env.EPISODE_SECONDS) || 30)));
-  // Short clips: "film" (made like the long episodes: a drawn opening frame, then the episode model), "wan" (by way of a
-  // manga page) or "kling" (Kling 4.0 from one picture per character: flatter and glossier than the rest of the series).
-  const clipEngine = ["wan", "kling"].includes(env.CLIP_ENGINE) ? env.CLIP_ENGINE : "film";
-  const clipModel = /^[a-z0-9][a-z0-9./-]*$/.test(env.HF_CLIP_MODEL ?? "") ? env.HF_CLIP_MODEL : CLIP_MODEL;
-  const clipResolution = env.CLIP_RESOLUTION === "720p" ? "720p" : "1080p";
   const dailyCap = Math.max(0, Number(env.DAILY_SCENE_CAP ?? 20));
   const configured = Boolean(env.HF_API_KEY_ID && env.HF_API_KEY_SECRET);
   const opts = { fetcher, env };
@@ -81,24 +77,12 @@ export function createPipeline({ env = process.env, fetcher = fetch, now = () =>
     );
   }
   const startFrame = (s) => paidImage(image(stillPrompt(s.people, s.shots[0], s.format === "grand" ? "grand" : "episode", "", s.foe), urls(castRefs(s.people))), `${s.id}-frame`);
-  /** Only the people a clip really shows: someone cast but never named in a shot must not be drawn into it. */
-  const shown = (s) => { const said = s.shots.join(" ").toLowerCase(), on = s.people.filter((p) => p.name.toLowerCase().split(/\s+/).some((w) => w.length > 2 && said.includes(w))); return on.length ? on : s.people; };
-  const startFilmFrame = (s) => paidImage(image(framePrompt(shown(s), s.shots, s), urls(castRefs(shown(s)))), `${s.id}-frame`);
   const startEpisode = (s) => paidVideo(
     episodeModel,
-    { prompt: s.kind === "scene" ? filmPrompt(shown(s), s.shots, s) : episodePrompt(s.people, s.shots, s.sound, s.lines, s.seconds, s.format, s.foe), image_url: s.imageUrl, duration: s.seconds, resolution: episodeResolution, draft: false },
+    { prompt: episodePrompt(s.people, s.shots, s.sound, s.lines, s.seconds, s.format, s.foe), image_url: s.imageUrl, duration: s.seconds, resolution: episodeResolution, draft: false },
     `${s.id}-episode`,
     { model: "kling", resolution: episodeResolution, seconds: s.seconds },
   );
-  function startClip(s) {
-    const refs = castRefs(s.people);
-    return paidVideo(
-      clipModel,
-      { prompt: clipPrompt(s.people, s.shots, { ...s, refs }), image_urls: urls(refs), aspect_ratio: "16:9", duration: s.seconds, resolution: clipResolution },
-      `${s.id}-clip`,
-      { model: "kling4", resolution: clipResolution, seconds: s.seconds },
-    );
-  }
   /** The opponent and any side characters: nobody has a picture of them, so their written looks go in the prompt. */
   const drawnFromWords = (meta, people) => {
     const cast = new Set(people.map((p) => p.name.toLowerCase()));
@@ -110,19 +94,6 @@ export function createPipeline({ env = process.env, fetcher = fetch, now = () =>
   async function begin(s) {
     if (s.kind === "episode") return (s.state = "frame"), startFrame(s);
     if (s.kind === "still") return (s.state = "still"), startStill(s);
-    if (s.kind === "scene" && s.engine === "film") return (s.state = "frame"), startFilmFrame(s);
-    if (s.kind === "scene" && s.engine === "kling") {
-      try {
-        const job = await startClip(s);
-        s.state = "video";
-        return job;
-      } catch (e) {
-        // Refused before anything was billed: make it the older way rather than lose the beat.
-        if (s.test || !(e instanceof HiggsfieldError) || e.code !== "submit_rejected" || /credit|balance|insufficient/i.test(e.message)) throw e;
-        console.error("clip_model_refused", e.message);
-        s.engine = "wan";
-      }
-    }
     if (s.kind === "page" || s.viaPage) return (s.state = "manga"), startManga(s);
     return (s.state = "video"), startVideo(s);
   }
@@ -132,7 +103,7 @@ export function createPipeline({ env = process.env, fetcher = fetch, now = () =>
    * shot descriptions; `format` picks the film grammar. Throws on bad input or
    * when the daily cap is hit, before anything is billed.
    */
-  async function create({ kind = "scene", format = "action", cast, beats, shots = beats, sound, lines = [], meta, viaPage = true, seconds: length, look, cuts, light, test = false } = {}) {
+  async function create({ kind = "scene", format = "action", cast, beats, shots = beats, sound, lines = [], meta, viaPage = true, seconds: length, look, test = false } = {}) {
     if (!test && pausedUntil(env, now().getTime())) throw new HiggsfieldError("paused", "The studio is resting. Back in the morning.");
     if (!KINDS.has(kind)) throw new HiggsfieldError("bad_cast", "kind must be scene, page or still");
     if (!Array.isArray(cast) || cast.length < 1 || cast.length > 3) throw new HiggsfieldError("bad_cast", "cast must be one to three characters");
@@ -151,7 +122,7 @@ export function createPipeline({ env = process.env, fetcher = fetch, now = () =>
 
     const id = randomUUID();
     if (kind === "episode" && format !== "grand") format = "episode";
-    const s = { id, kind, format, viaPage, engine: kind === "scene" ? clipEngine : undefined, test: test || undefined, cuts, light, state: "keyart", people, foe: drawnFromWords(meta, people), shots: checked, sound, lines: kind === "scene" || kind === "episode" ? lines.filter((l) => l.shot >= 1 && l.shot <= checked.length).slice(0, kind === "episode" ? 6 : 4) : [], meta, look: typeof look === "string" ? look.slice(0, 160) : undefined, seconds: kind === "episode" ? Math.min(45, Math.max(3, Math.round(Number(length) || episodeSeconds))) : Math.min(15, Math.max(4, Number(length) || seconds)), createdAt: now().toISOString() };
+    const s = { id, kind, format, viaPage, test: test || undefined, state: "keyart", people, foe: drawnFromWords(meta, people), shots: checked, sound, lines: kind === "scene" || kind === "episode" ? lines.filter((l) => l.shot >= 1 && l.shot <= checked.length).slice(0, kind === "episode" ? 6 : 4) : [], meta, look: typeof look === "string" ? look.slice(0, 160) : undefined, seconds: kind === "episode" ? Math.min(45, Math.max(3, Math.round(Number(length) || episodeSeconds))) : Math.min(15, Math.max(4, Number(length) || seconds)), createdAt: now().toISOString() };
     s.job = needsArt.length ? await paidImage(image(keyArtPrompt(people[0], people[0].world, people[0].direction), []), `${id}-keyart`) : await begin(s);
     scenes.set(id, s);
     await onChange(s);
@@ -191,7 +162,7 @@ export function createPipeline({ env = process.env, fetcher = fetch, now = () =>
       }
     } else if (s.state === "frame") {
       s.imageUrl = r.url;
-      s.job = await startEpisode(s);
+      s.job = s.kind === "scene" ? await startVideo(s) : await startEpisode(s);
       s.state = "video";
     } else if (s.state === "still") {
       s.imageUrl = r.url;
