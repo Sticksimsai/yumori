@@ -95,6 +95,13 @@ export function createPipeline({ env = process.env, fetcher = fetch, now = () =>
       { model: "kling4", resolution: clipResolution, seconds: s.seconds },
     );
   }
+  /** The opponent and any side characters: nobody has a picture of them, so their written looks go in the prompt. */
+  const drawnFromWords = (meta, people) => {
+    const cast = new Set(people.map((p) => p.name.toLowerCase()));
+    const foe = meta?.foe?.look && !cast.has(meta.foe.name.toLowerCase()) ? meta.foe : undefined;
+    const others = (meta?.others ?? []).filter((o) => !cast.has(o.name.toLowerCase()));
+    return foe || others.length ? { ...foe, others } : undefined;
+  };
   /** The first paid step once everyone has key art. */
   async function begin(s) {
     if (s.kind === "episode") return (s.state = "frame"), startFrame(s);
@@ -139,7 +146,7 @@ export function createPipeline({ env = process.env, fetcher = fetch, now = () =>
 
     const id = randomUUID();
     if (kind === "episode" && format !== "grand") format = "episode";
-    const s = { id, kind, format, viaPage, engine: kind === "scene" ? clipEngine : undefined, test: test || undefined, cuts, light, state: "keyart", people, foe: meta?.foe?.look && !people.some((p) => p.name.toLowerCase() === meta.foe.name.toLowerCase()) ? meta.foe : undefined, shots: checked, sound, lines: kind === "scene" || kind === "episode" ? lines.filter((l) => l.shot >= 1 && l.shot <= checked.length).slice(0, kind === "episode" ? 6 : 4) : [], meta, look: typeof look === "string" ? look.slice(0, 160) : undefined, seconds: kind === "episode" ? Math.min(45, Math.max(3, Math.round(Number(length) || episodeSeconds))) : Math.min(15, Math.max(4, Number(length) || seconds)), createdAt: now().toISOString() };
+    const s = { id, kind, format, viaPage, engine: kind === "scene" ? clipEngine : undefined, test: test || undefined, cuts, light, state: "keyart", people, foe: drawnFromWords(meta, people), shots: checked, sound, lines: kind === "scene" || kind === "episode" ? lines.filter((l) => l.shot >= 1 && l.shot <= checked.length).slice(0, kind === "episode" ? 6 : 4) : [], meta, look: typeof look === "string" ? look.slice(0, 160) : undefined, seconds: kind === "episode" ? Math.min(45, Math.max(3, Math.round(Number(length) || episodeSeconds))) : Math.min(15, Math.max(4, Number(length) || seconds)), createdAt: now().toISOString() };
     s.job = needsArt.length ? await paidImage(image(keyArtPrompt(people[0], people[0].world, people[0].direction), []), `${id}-keyart`) : await begin(s);
     scenes.set(id, s);
     await onChange(s);

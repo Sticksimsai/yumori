@@ -299,6 +299,7 @@ const WRITE_TOOL = {
       sound: { type: "string" }, caption: { type: "string" }, summary: { type: "string" },
       bible: { type: "object", properties: { want: { type: "string" }, wound: { type: "string" }, flaw: { type: "string" }, theme: { type: "string" }, fighting_style: { type: "string" }, speech: { type: "string" } } },
       foe: { type: "object", properties: { name: { type: "string" }, look: { type: "string" } } },
+      others: { type: "array", items: { type: "object", properties: { name: { type: "string" }, look: { type: "string" } } } },
       reply: { type: "string" },
     },
     required: ["setting", "shots", "caption", "summary"],
@@ -327,6 +328,8 @@ export async function writeBeat({ env = process.env, fetcher = fetch, character:
     with: p ? { id: p.id, name: p.name, look: p.look, voice: p.bio, bible: p.story?.bible, shared_history: log.filter((l) => l.with === p.id).slice(-4).map((l) => l.summary) } : undefined,
     // The mastermind, when he is in this scene himself.
     also_in_scene: guest ? { id: guest.id, name: guest.name, look: guest.look, voice: guest.bio } : undefined,
+    // Side characters this series already has: same name, same look, every time.
+    side_characters: c.side?.length ? c.side : undefined,
     // How this kind of beat has gone before, across the cast: the new one must be a different situation.
     already_done_for_this_beat: used.length ? used : undefined,
     opening: clip ? opening : undefined,
@@ -388,7 +391,7 @@ export async function writeBeat({ env = process.env, fetcher = fetch, character:
           (beat.type === "still" ? "" : `"dialogue": [${long ? "3 to 6" : clip ? "1 or 2" : "1 to 3"} objects {"shot": the shot number it is spoken in, "speaker": "${c.id}"${p ? ` or "${p.id}"` : ""}${guest ? ` or "${guest.id}"` : ""}, "jp": "the line in natural spoken Japanese, under ${clip ? 16 : 30} characters", "en": "English subtitle, under 70 characters"}], `) +
           (long ? '"title": {"jp": "episode title in Japanese, under 12 characters", "en": "English title, under 40 characters"}, ' : "") +
           '"sound": "sound effects and music in under 25 words", "caption": "what the character posts with it, under 200 characters: first person, in their own anime-character voice, about this exact moment and what it changes in them (resolve, a wound, a bond, a grudge, pride). Mix Japanese and English naturally, the way anime fans and characters talk: a short Japanese line or words (like まだだ, 次は負けない, いくぞ, 仲間) with the feeling carried in English. Dramatic, earnest or cocky to fit them, never flat or generic, no hashtags or emoji. Someone who has never seen this character must be able to tell what just happened", ' +
-          '"summary": "what happened, past tense, under 15 words", ' + (beat.evolves ? '"new_look": "the visible, permanent change to their design that this episode causes, under 15 words, specific to what happened (never a generic scar, torn sleeve or cord)", ' : "") + '"bible": "only if character.bible is missing: {\"want\", \"wound\", \"flaw\", \"theme\", \"fighting_style\", \"speech\"}, each under 20 words", "foe": "optional, only if an opponent appears: {\"name\": an original name, \"look\": their design in under 30 words}", "reply": "only if a with character is given: what they post back under this caption, under 160 characters. It answers this caption and this exact scene: name a concrete detail they saw, did, lost or noticed in it, and show where the two of them stand right now (a debt, a grudge, worry, pride, teasing that hides care), in their own voice from with.voice and with.bible.speech, using with.shared_history when it fits. It may disagree with the caption, correct it or reveal what it left out. Never generic banter that could sit under any post (no owing dinner, no calling it a draw, no I heard that), never an echo of recent_replies, no @mentions, no hashtags or emoji. Mix Japanese and English the way they talk"}. ' +
+          '"summary": "what happened, past tense, under 15 words", ' + (beat.evolves ? '"new_look": "the visible, permanent change to their design that this episode causes, under 15 words, specific to what happened (never a generic scar, torn sleeve or cord)", ' : "") + '"bible": "only if character.bible is missing: {\"want\", \"wound\", \"flaw\", \"theme\", \"fighting_style\", \"speech\"}, each under 20 words", "foe": "optional, only if an opponent appears: {\"name\": an original name, \"look\": their design in under 30 words}", "others": "only if the shots show an invented person who is not a cast member or the foe, at most two: [{\"name\", \"look\": age, hair, clothes and colours in under 20 words}]; reuse side_characters exactly when they fit", "reply": "only if a with character is given: what they post back under this caption, under 160 characters. It answers this caption and this exact scene: name a concrete detail they saw, did, lost or noticed in it, and show where the two of them stand right now (a debt, a grudge, worry, pride, teasing that hides care), in their own voice from with.voice and with.bible.speech, using with.shared_history when it fits. It may disagree with the caption, correct it or reveal what it left out. Never generic banter that could sit under any post (no owing dinner, no calling it a draw, no I heard that), never an echo of recent_replies, no @mentions, no hashtags or emoji. Mix Japanese and English the way they talk"}. ' +
           "Build on the history and move the character forward. Keep it suitable for a general audience. Everything must be original: no existing characters, series, brands or real people. " +
           "A caption may @mention only the other character's id.",
         messages: [{ role: "user", content: JSON.stringify(brief) }],
@@ -432,12 +435,14 @@ export async function writeBeat({ env = process.env, fetcher = fetch, character:
       ? { name: text(out.foe.name, 40), look: text(out.foe.look, 220) } : undefined;
     const b = out.bible && typeof out.bible === "object" && !c.bible ? Object.fromEntries(["want", "wound", "flaw", "theme", "fighting_style", "speech"].map((k) => [k, text(out.bible[k], 140)]).filter(([, v]) => v)) : undefined;
     const look = beat.evolves ? text(out.new_look, 120) : "";
+    const known = new Map((c.side ?? []).map((o) => [o.name.toLowerCase(), o]));
+    const others = (Array.isArray(out.others) ? out.others : []).map((o) => ({ name: text(o?.name, 40), look: text(o?.look, 160) })).filter((o) => o.name.length >= 2 && o.look.length >= 8 && !names.has(o.name.toLowerCase()) && o.name.toLowerCase() !== foe?.name.toLowerCase()).map((o) => known.get(o.name.toLowerCase()) ?? o).slice(0, 2);
     // Seconds per shot, scaled to the clip's length; anything unusable falls back to equal shots.
     const raws = clip && Array.isArray(out.cuts) && out.cuts.length === shots.length && out.cuts.every((n) => Number(n) > 0) ? out.cuts.map((n) => Math.max(1.2, Math.min(4, Number(n)))) : undefined;
     const total = raws?.reduce((a, n) => a + n, 0);
     const cuts = raws?.map((n) => Math.round((n * length * 10) / total) / 10);
     const tale = clip && out.story ? Object.fromEntries(["want", "turn", "outcome"].map((k) => [k, text(out.story[k], 120)])) : undefined;
-    return { shots, cuts, light: clip ? text(out.light, 160) || undefined : undefined, lines, title, foe, story: tale, newLook: look.length >= 8 ? look : undefined, bible: b && Object.keys(b).length >= 4 ? b : undefined, setting: text(out.setting, 80), sound: text(out.sound, 180), caption, summary: text(out.summary, 140), reply: p ? text(out.reply, 200).replace(/https?:\S+/g, "").replace(/@([a-z0-9-]+)/gi, "$1") || undefined : undefined };
+    return { others: others.length ? others : undefined, shots, cuts, light: clip ? text(out.light, 160) || undefined : undefined, lines, title, foe, story: tale, newLook: look.length >= 8 ? look : undefined, bible: b && Object.keys(b).length >= 4 ? b : undefined, setting: text(out.setting, 80), sound: text(out.sound, 180), caption, summary: text(out.summary, 140), reply: p ? text(out.reply, 200).replace(/https?:\S+/g, "").replace(/@([a-z0-9-]+)/gi, "$1") || undefined : undefined };
   } catch (e) {
     console.warn("writer_failed", c.id, beat.kind, e instanceof Error ? e.message : e);
     return null;
@@ -728,10 +733,10 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
     const shape = { ...beat, type: "scene", seconds: beat.seconds ?? 10, direction: kind === "training" ? TRAININGS[(season + hash(c.id)) % TRAININGS.length] : undefined };
     const recent = all.flatMap((o) => o.story.log.slice(-4).map((l) => `${o.name}: ${l.summary}`));
     const plan = season === Math.floor(c.story.beat / ARC.length) ? await planFor(c, season, all) : undefined;
-    const written = await writeOrRetry({ env, fetcher, ledger, character: { ...c, traits: c.story.traits, bible: c.story.bible }, partner, beat: shape, log: c.story.log, recent, plan, avoid: avoidFor(c), canon: canonFor(c, all, { season, kind }), guest, used: usedFor(c, kind, all), opening: OPENINGS[(season + hash(c.id)) % OPENINGS.length] });
+    const written = await writeOrRetry({ env, fetcher, ledger, character: { ...c, traits: c.story.traits, bible: c.story.bible, side: c.story.side }, partner, beat: shape, log: c.story.log, recent, plan, avoid: avoidFor(c), canon: canonFor(c, all, { season, kind }), guest, used: usedFor(c, kind, all), opening: OPENINGS[(season + hash(c.id)) % OPENINGS.length] });
     if (!written) return null;
     const cast = named(written.shots, [c, partner, guest].filter(Boolean), all);
-    const piece = render ? await pipeline.create({ kind: "scene", format: shape.format, viaPage: shape.viaPage !== false, seconds: shape.seconds, cast: cast.map(entry), shots: written.shots, cuts: written.cuts, light: written.light, sound: written.sound, lines: written.lines, test: true, meta: { test: `${id}:${kind}`, foe: written.foe } }) : null;
+    const piece = render ? await pipeline.create({ kind: "scene", format: shape.format, viaPage: shape.viaPage !== false, seconds: shape.seconds, cast: cast.map(entry), shots: written.shots, cuts: written.cuts, light: written.light, sound: written.sound, lines: written.lines, test: true, meta: { test: `${id}:${kind}`, foe: written.foe, others: written.others } }) : null;
     return { id: piece?.id, cast: cast.map((p) => p.id), ...written, bible: undefined };
   }
 
@@ -785,7 +790,7 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
     const unused = TRAITS.filter((t) => !c.story.traits.includes(t));
     // The change beat's new look comes from the story (the plan, then what the writer makes of it); the stock list is only a fallback.
     let trait = beat.evolves ? (plan?.new_look || (unused.length ? pick(unused, hash(c.id) + season) : undefined)) : undefined;
-    const subject = { ...c, traits: c.story.traits, bible: c.story.bible };
+    const subject = { ...c, traits: c.story.traits, bible: c.story.bible, side: c.story.side };
     const recent = all.flatMap((o) => [...o.story.log, ...(o.story.moments ?? [])].map((l) => ({ at: l.at, s: `${o.name}: ${l.summary}${l.setting ? ` [${l.setting}]` : ""}` })))
       .sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).map((x) => x.s);
     // With a season plan the plan drives the beat; continuity still supplies earlier seasons and the rivals list.
@@ -822,7 +827,7 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
       light: brief.light,
       sound: brief.sound,
       lines: brief.lines ?? [],
-      meta: { subject: c.id, beat: beat.kind, ep: c.story.beat + 1, season, foe: brief.foe, story: brief.story, guest: guest?.id, shots: shots.length, caption: brief.caption || `${c.name}, episode ${c.story.beat + 1}`, summary: brief.summary, setting: brief.setting, lines: brief.lines?.length ? brief.lines : undefined, reply: brief.reply, partner: partner?.id, trait, grand: grand || undefined, title: grand ? brief.title : undefined },
+      meta: { subject: c.id, beat: beat.kind, ep: c.story.beat + 1, season, foe: brief.foe, others: brief.others, story: brief.story, guest: guest?.id, shots: shots.length, caption: brief.caption || `${c.name}, episode ${c.story.beat + 1}`, summary: brief.summary, setting: brief.setting, lines: brief.lines?.length ? brief.lines : undefined, reply: brief.reply, partner: partner?.id, trait, grand: grand || undefined, title: grand ? brief.title : undefined },
     });
     c.story.at = now().toISOString();
     if (grand) c.story.videoAt = c.story.at;
@@ -833,7 +838,7 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
 
   /** A side post for one character: a still of an in-between moment, written fresh, without moving the arc. */
   async function moment(c, all = roster()) {
-    const subject = { ...c, traits: c.story.traits, bible: c.story.bible };
+    const subject = { ...c, traits: c.story.traits, bible: c.story.bible, side: c.story.side };
     const recent = all.flatMap((o) => [...o.story.log, ...(o.story.moments ?? [])].map((l) => ({ at: l.at, s: `${o.name}: ${l.summary}${l.setting ? ` [${l.setting}]` : ""}` })))
       .sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).map((x) => x.s);
     const n = c.story.momentN ?? (c.story.moments ?? []).length;
@@ -854,7 +859,7 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
       look: `${camera}, ${light}`,
       cast: named(brief.shots.slice(0, 1), [c, partner].filter(Boolean), all).map(entry),
       shots: brief.shots.slice(0, 1),
-      meta: { subject: c.id, beat: "moment", mood: kind.mood, side: true, season, foe: brief.foe, ep: Math.max(1, c.story.beat), caption: brief.caption, summary: brief.summary, setting: brief.setting, partner: partner?.id, reply: brief.reply },
+      meta: { subject: c.id, beat: "moment", mood: kind.mood, side: true, season, foe: brief.foe, others: brief.others, ep: Math.max(1, c.story.beat), caption: brief.caption, summary: brief.summary, setting: brief.setting, partner: partner?.id, reply: brief.reply },
     });
     c.story.momentN = n + 1;
     c.story.momentAt = now().toISOString();
@@ -865,7 +870,7 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
   /** The weekly long episode for one launched character. Shares the day with their closest ally if they have one. */
   async function episode(c, all = roster()) {
     const partner = Object.keys(c.story.bonds).length ? partnerFor(c, "closest", all) : null;
-    const subject = { ...c, traits: c.story.traits, bible: c.story.bible };
+    const subject = { ...c, traits: c.story.traits, bible: c.story.bible, side: c.story.side };
     const recent = all.flatMap((o) => [...o.story.log, ...(o.story.moments ?? [])].map((l) => ({ at: l.at, s: `${o.name}: ${l.summary}${l.setting ? ` [${l.setting}]` : ""}` })))
       .sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).map((x) => x.s);
     const written = await writeOrRetry({ env, fetcher, ledger, character: subject, partner, beat: EPISODE, log: c.story.log, recent, replies: all.flatMap((o) => o.story.replies ?? []), canon: canonFor(c, all) });
@@ -985,6 +990,8 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
       return [];
     }
     const at = now().toISOString();
+    // Side characters keep the look they were first given.
+    if (m.others?.length) s.side = [...(s.side ?? []), ...m.others.filter((o) => !(s.side ?? []).some((k) => k.name.toLowerCase() === o.name.toLowerCase()))].slice(-12);
     if (m.side) {
       // A side post: publish the image, remember the setting so later pieces avoid it, keep the arc where it is.
       s.moments = [...(s.moments ?? []), { at, summary: m.summary, setting: m.setting }].slice(-12);
