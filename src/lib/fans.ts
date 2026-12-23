@@ -28,6 +28,10 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
   return json as T;
 }
 
+export type EarlyClips = { links: { id: string; url: string; at: number }[]; left: number };
+/** Links to clips posted before view counting starts, kept with the signed-in wallet. */
+export const earlyClips = (body?: { url: string } | { remove: string }) => call<EarlyClips>("/v1/clips/early", body);
+
 /** Connect the wallet and sign in if that hasn't been done yet. Follows made before join the ones already saved. */
 let signing: Promise<Me> | null = null;
 export function signIn(reason: string): Promise<Me> {

@@ -189,3 +189,25 @@ test("closed until the keys are in and it is switched on", async () => {
   const me = await w.join("111", "a", WALLET);
   await assert.rejects(w.c.submit(me, "x.com/a/status/30001"), code("not_open"));
 });
+
+test("opened early, links are kept with a wallet, and count later even though the post is old by then", async () => {
+  const w = world({ PRIVY_APP_SECRET: "", X_BEARER_TOKEN: "" });
+  assert.equal(w.c.open, false); assert.equal(w.c.early, true);
+  assert.match(w.c.program().rules[7].title, /Save the link/);
+  const url = "https://x.com/clipper/status/1234567890?s=20";
+  assert.deepEqual((await w.c.saveEarly(WALLET, { url })).links.map((x) => x.url), ["https://x.com/clipper/status/1234567890"]);
+  await assert.rejects(w.c.saveEarly(WALLET, { url }), code("already_in"));
+  await assert.rejects(w.c.saveEarly(WALLET, { url: "https://evil.io/a/status/1234567890" }), code("bad_link"));
+  for (let i = 1; i < 5; i++) await w.c.saveEarly(WALLET, { url: `https://x.com/clipper/status/123456789${i}` });
+  await assert.rejects(w.c.saveEarly(WALLET, { url: "https://x.com/clipper/status/99999999" }), code("weekly_limit"));
+  assert.equal((await w.c.saveEarly(WALLET, { remove: "1234567894" })).links.length, 4);
+  assert.equal(w.c.program().earlyClips, 4);
+  // The keys arrive ten days later.
+  const later = world(); later.db.data = w.db.data; later.t = T0; later.post("1234567890"); later.post("5555555555"); later.t = T0 + 10 * D;
+  later.c = createClips({ env: { PRIVY_APP_ID: "app1", PRIVY_APP_SECRET: "s", X_BEARER_TOKEN: "b", CLIPS_OPEN: "1" }, db: later.db, fetcher: later.fetcher, now: () => later.t, series: () => CLIPS, log: quiet });
+  assert.equal(later.c.early, false);
+  await assert.rejects(later.c.saveEarly(WALLET, { url: "https://x.com/clipper/status/77777777" }), code("not_open"));
+  const me = { id: "x111", x: { id: "111", username: "clipper" }, wallet: WALLET, joinedAt: later.t, strikes: 0 }; later.db.data.clippers.x111 = me;
+  assert.equal((await later.c.submit(me, url)).state, "watching");
+  await assert.rejects(later.c.submit(me, "https://x.com/clipper/status/5555555555"), code("rules"));
+});

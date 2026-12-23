@@ -26,7 +26,7 @@ const LENGTHS = [4, 5, 8, 10, 15] as const;
 const usd = (n: number) => `$${n.toFixed(2)}`;
 
 /** Clipping terms, used until the live ones arrive. Same numbers as the service's own defaults. */
-const TERMS = { open: false, rate: 1, cap: 25, minViews: 1000, holdDays: 7, perWeek: 5, minSeconds: 7, maxSeconds: 60, minAgeDays: 30, minFollowers: 25, feeShare: 0.2, handle: "YumoriStudios", rules: [] as { title: string; text: string }[] };
+const TERMS = { open: false, early: false, rate: 1, cap: 25, minViews: 1000, holdDays: 7, perWeek: 5, minSeconds: 7, maxSeconds: 60, minAgeDays: 30, minFollowers: 25, feeShare: 0.2, handle: "YumoriStudios", rules: [] as { title: string; text: string }[] };
 
 const LAUNCH = [
   { t: "Describe them", d: "Name, kanji, world, a bio in their voice, and how they look." },
@@ -171,7 +171,7 @@ export default function Docs() {
   useEffect(() => { let on = true; get<Program>("/v1/clips").then((x) => on && setLive(x), () => {}); return () => { on = false; }; }, []);
   const p = { ...TERMS, ...(live ?? {}) } as typeof TERMS;
   const yume = config?.studio === "open" ? "Open" : config?.studio ? "Paused" : "Soon";
-  const clipping = p.open ? "Open" : "Opening soon";
+  const clipping = p.open ? "Open" : p.early ? "Open for clips" : "Opening soon";
   const art = media("arashi");
   const bar = useRef<HTMLElement>(null);
   // On phones the contents are a strip of chips: keep the current one in view.
@@ -189,7 +189,7 @@ export default function Docs() {
           <li><span>The series</span><i className="dx-pill live">Airing</i></li>
           <li><span>Character launches</span>{config ? <i className={`dx-pill${config.launch.live ? " live" : ""}`}>{config.launch.live ? "Open" : "Closed"}</i> : <i className="dx-pill">Checking</i>}</li>
           <li><span>Clip editor</span><i className="dx-pill live">Open</i></li>
-          <li><span>Clip payouts</span><i className={`dx-pill${p.open ? " live" : ""}`}>{clipping}</i></li>
+          <li><span>Clip payouts</span><i className={`dx-pill${p.open ? " live" : ""}`}>{p.open ? "Open" : "Opening soon"}</i></li>
           <li><span>YUME 1.0 studio</span><i className={`dx-pill${config?.studio === "open" ? " live" : ""}`}>{yume}</i></li>
         </ul>
       </RailCard>
@@ -210,7 +210,7 @@ export default function Docs() {
           <div className="dx-ways">
             <a href="#watch"><LoopVideo id="run" /><span><i className="dx-pill live">Airing</i><b>Watch</b><small>Follow the characters as their seasons unfold</small></span></a>
             <a href="#yume"><Shot src="powerup" /><span><i className={`dx-pill${config?.studio === "open" ? " live" : ""}`}>{yume}</i><b>Direct</b><small>Build your own scene, shot by shot</small></span></a>
-            <a href="#clip"><LoopVideo id="strike" /><span><i className={`dx-pill${p.open ? " live" : ""}`}>{clipping}</i><b>Clip</b><small>Cut the best moments and earn from views</small></span></a>
+            <a href="#clip"><LoopVideo id="strike" /><span><i className={`dx-pill${p.open || p.early ? " live" : ""}`}>{clipping}</i><b>Clip</b><small>Cut the best moments and earn from views</small></span></a>
             <a href="#launch"><LoopVideo id="bloom" /><span>{config && <i className={`dx-pill${config.launch.live ? " live" : ""}`}>{config.launch.live ? "Open" : "Closed"}</i>}<b>Launch</b><small>Describe a character and give them a coin</small></span></a>
           </div>
         </section>
@@ -277,14 +277,14 @@ export default function Docs() {
           <p className="dx-call"><b>$5 for $YUMORI holders.</b> Wallets holding 1,000,000 or more $YUMORI at the snapshot can claim $5 of studio credit, once. This starts after the $YUMORI coin launches.</p>
         </Chapter>
 
-        <Chapter id="clip" status={clipping} live={p.open} title="Cut the best moments, earn from the views"
-          lead={<>Make short clips from our episodes, post them on X, and get paid in USDC for real views. {p.open ? "Sign in with X to submit your first clip." : "The editor is open now. Submitting clips and payouts open soon."}</>}>
+        <Chapter id="clip" status={clipping} live={p.open || p.early} title="Cut the best moments, earn from the views"
+          lead={<>Make short clips from our episodes, post them on X, and get paid in USDC for real views. {p.open ? "Sign in with X to submit your first clip." : p.early ? "You can clip and post now. View counting and payouts start later, so save each link on the Clip page." : "The editor is open now. Submitting clips and payouts open soon."}</>}>
           <ol className="dx-steps">
             {([
               ["stare", "Find a moment", "Open any full episode or showdown and scrub to the part people will stop for."],
               ["punch", "Cut it", "Go tall for phones, square or wide. Add a hook and pick a subtitle style. Subtitles always fit the frame."],
-              ["finish", "Post it on X", `From your own account, tagging @${p.handle} and the character, with #ad in the post.`],
-              ["here", "Submit the link", `Within 48 hours. We count views for ${p.holdDays} days, then a person reviews the clip.`],
+              ["finish", "Post it on X", `From your own account, tagging @${p.handle} and the character's hashtag, with #ad in the post.`],
+              ["here", p.early ? "Save the link" : "Submit the link", p.early ? `Within 48 hours. When counting starts, submit it and we count views for ${p.holdDays} days.` : `Within 48 hours. We count views for ${p.holdDays} days, then a person reviews the clip.`],
             ] as const).map(([v, t, d], i) => (
               <li key={t}><span className="dx-step-v"><LoopVideo id={v} /></span><i className="num">{i + 1}</i><b>{t}</b><span>{d}</span></li>
             ))}

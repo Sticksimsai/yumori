@@ -4,8 +4,9 @@ import { Avatar, Head, Icon, Shell } from "../components/ui";
 import { api } from "../lib/data";
 import { ApiError } from "../lib/remote";
 import { clipsApi, returningFromX, RulesError, signedIn, signInWithX, type Clip as TClip, type Me, type Program, type Source } from "../lib/clips";
+import { earlyClips, signIn as signInWallet, useFans, type EarlyClips } from "../lib/fans";
 import { fileName, saveAs } from "../lib/download";
-import { useWallet } from "../lib/wallet";
+import { short, useWallet } from "../lib/wallet";
 import Editor, { titleOf } from "./ClipEditor";
 import { ClipWall, LoopVideo, type Moment } from "./ClipWall";
 import "../clip.css";
@@ -62,7 +63,8 @@ export default function Clip() {
         {p && tab === "home" && <Home p={p} me={me} go={go} edit={edit} />}
         {p && tab === "footage" && <Footage key={only} p={p} edit={edit} first={only} />}
         {p && tab === "make" && <Editor key={open.n} p={p} first={open.id} moment={open.moment} onRules={() => go("rules")} onSubmit={() => go("earn")} />}
-        {p && tab === "earn" && (me ? <Earn p={p} me={me} reload={loadMe} onRules={() => go("rules")} /> : <p className="clip-empty">{canSignIn ? "Sign in with X to submit clips and see what you've earned." : "Submitting opens soon. You can make clips now."}</p>)}
+        {p && tab === "earn" && p.early && <Early p={p} onRules={() => go("rules")} edit={() => edit()} />}
+        {p && tab === "earn" && !p.early && (me ? <Earn p={p} me={me} reload={loadMe} onRules={() => go("rules")} /> : <p className="clip-empty">{canSignIn ? "Sign in with X to submit clips and see what you've earned." : "Submitting opens soon. You can make clips now."}</p>)}
         {p && tab === "rules" && <Rules p={p} />}
       </div>
     </Shell>
@@ -76,7 +78,7 @@ function Home({ p, me, go, edit }: { p: Program; me: Me | null; go: (t: Tab, who
       <ClipWall has={(id) => p.sources.some((s) => s.id === id)} onPick={(m) => edit(m.id, m)}>
         <h2>Cut the best moments. Get paid for real views.</h2>
         <p>{money(p.rate)} for every 1,000 real views on X, up to {money(p.cap)} a clip.</p>
-        {!p.open && <p className="lime">Opening soon. Everything except submitting works now.</p>}
+        {p.early ? <p className="lime">Open now. Post your clips and save the links here. View counting and payouts start later.</p> : !p.open && <p className="lime">Opening soon. Everything except submitting works now.</p>}
         <div className="row wrap"><button className="btn" onClick={() => edit()}><Icon name="cut" size={16} />Open the editor</button><button className="btn ghost" onClick={() => go("footage")}>Get footage</button></div>
       </ClipWall>
       <div className="clip-tools">
@@ -90,7 +92,7 @@ function Home({ p, me, go, edit }: { p: Program; me: Me | null; go: (t: Tab, who
         </button>
         <button onClick={() => go("earn")}>
           <span className="tool-pic t-track" aria-hidden="true"><svg viewBox="0 0 200 90" preserveAspectRatio="none"><path d="M0 84 C40 80 50 62 80 58 S130 40 150 26 S185 10 200 6 V90 H0Z" fill="rgba(194,244,51,.14)" /><path d="M0 84 C40 80 50 62 80 58 S130 40 150 26 S185 10 200 6" fill="none" stroke="var(--p)" strokeWidth="2.5" vectorEffect="non-scaling-stroke" /></svg></span>
-          <b>My clips</b><span>{me ? `${me.clips.length} ${me.clips.length === 1 ? "clip" : "clips"} submitted. See views and earnings.` : "Submit your post, then follow its views and what it earns."}</span>
+          <b>My clips</b><span>{p.early ? "Save the links to clips you've posted, so they can be counted." : me ? `${me.clips.length} ${me.clips.length === 1 ? "clip" : "clips"} submitted. See views and earnings.` : "Submit your post, then follow its views and what it earns."}</span>
         </button>
       </div>
       <section>
@@ -190,6 +192,7 @@ function Rules({ p }: { p: Program }) {
       </section>
       <section>
         <h3>How you're paid</h3>
+        {p.early && <p className="clip-note">View counting isn't on yet, so nothing is paid yet. When it starts, sign in with the X account you posted from and submit the links you saved.</p>}
         <ul className="clip-facts">
           <li><b>{money(p.rate)} per 1,000 real views</b>, from {count(p.minViews)} views, up to {money(p.cap)} a clip.</li>
           <li><b>Views count for {p.holdDays} days.</b> Then a person checks the clip.</li>
@@ -205,6 +208,49 @@ function Rules({ p }: { p: Program }) {
         <h3>How we stop fake views</h3>
         <p className="clip-note">We track how every clip's views build up and whether real people react to them. Views that look bought aren't paid. Three rejected clips and the account is out.</p>
       </section>
+    </div>
+  );
+}
+
+// ── Before view counting is on: links kept with a wallet ───────────────────
+
+function Early({ p, onRules, edit }: { p: Program; onRules: () => void; edit: () => void }) {
+  const { me } = useFans(), wallet = me?.wallet;
+  const [mine, setMine] = useState<EarlyClips | null>(null), [url, setUrl] = useState(""), [agree, setAgree] = useState(false), [busy, setBusy] = useState(false), [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  useEffect(() => { let on = true; setMine(null); if (wallet) earlyClips().then((x) => on && setMine(x), (e) => on && setMsg({ ok: false, text: said(e) })); return () => { on = false; }; }, [wallet]);
+  const run = async (f: () => Promise<void>) => { setBusy(true); setMsg(null); try { await f(); } catch (e) { setMsg({ ok: false, text: said(e) }); } finally { setBusy(false); } };
+  const save = () => run(async () => { setMine(await earlyClips({ url })); setUrl(""); setAgree(false); setMsg({ ok: true, text: "Saved. Leave the post up so its views can be counted." }); });
+  return (
+    <div className="clip-earn">
+      <div className="clip-two">
+        <section className="clip-form">
+          <h3>Save a clip you've posted</h3>
+          {!wallet ? <>
+            <p className="clip-note">Sign in with your Solana wallet to keep your links. It's a free signature, not a payment.</p>
+            <button className="btn" disabled={busy} onClick={() => run(async () => { await signInWallet("save your clips"); })}>{busy ? "Check your wallet…" : "Sign in with wallet"}</button>
+          </> : <>
+            <div className="field"><label htmlFor="clip-early">Link to your X post</label><input id="clip-early" className="input" inputMode="url" placeholder="https://x.com/you/status/…" value={url} onChange={(e) => setUrl(e.target.value)} /></div>
+            <label className="clip-check"><input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} /><span>I made this clip myself, I'm 18 or over, and it follows <button type="button" className="tl" onClick={onRules}>the rules</button>.</span></label>
+            <button className="btn" disabled={busy || !mine || !agree || !url.trim() || !mine.left} onClick={save}>{busy ? "Saving…" : "Save link"}</button>
+            <p className="clip-note">{mine ? `${mine.left} of ${p.perWeek} left this week. ` : ""}Saved with {short(wallet)}.</p>
+          </>}
+          {msg && <div className={`clip-msg${msg.ok ? " ok" : ""}`} role="status"><p>{msg.text}</p></div>}
+        </section>
+        <section className="clip-form">
+          <h3>What happens next</h3>
+          <ul className="clip-facts">
+            <li><b>Now:</b> make clips, post them on X and save each link within 48 hours.</li>
+            <li><b>When view counting starts:</b> sign in here with the same X account and submit your saved links.</li>
+            <li><b>Then:</b> we count views for {p.holdDays} days, a person checks the clip, and approved clips are paid from that week's pot.</li>
+          </ul>
+          <p className="clip-note">Saving a link doesn't guarantee a payout. We check every post against the rules when counting starts.</p>
+        </section>
+      </div>
+      {wallet && <section>
+        <h3>Your saved clips</h3>
+        {!mine ? <p className="clip-empty">Loading…</p> : !mine.links.length ? <p className="clip-empty">Nothing yet. <button className="tl" onClick={edit}>Make a clip</button></p>
+          : <ul className="clip-pays">{mine.links.map((x) => <li key={x.id}><a className="tl" style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }} href={x.url} target="_blank" rel="noopener noreferrer">{x.url.replace("https://", "")}</a><span className="mu">Saved {day(x.at)}</span><button className="tl" disabled={busy} onClick={() => run(async () => { setMine(await earlyClips({ remove: x.id })); })}>Remove</button></li>)}</ul>}
+      </section>}
     </div>
   );
 }

@@ -4,7 +4,7 @@ export type Rule = { title: string; text: string };
 export type Cue = { start: number; end: number; en: string; who?: string };
 export type Source = { id: string; charId: string; feat: string[]; at: string; title: { jp?: string; en?: string } | null; kind: string; length?: string; start?: number; video: string; full?: string; edit?: string; strip?: string; clean?: boolean; cues?: Cue[]; poster?: string };
 export type Program = {
-  open: boolean; privyAppId: string | null; handle: string; rate: number; cap: number; minViews: number; holdDays: number; perWeek: number; minSeconds: number; maxSeconds: number; minAgeDays: number; minFollowers: number; feeShare: number | null;
+  open: boolean; /** Open for making and posting; views are not counted yet. */ early?: boolean; earlyClips?: number; privyAppId: string | null; handle: string; rate: number; cap: number; minViews: number; holdDays: number; perWeek: number; minSeconds: number; maxSeconds: number; minAgeDays: number; minFollowers: number; feeShare: number | null;
   rules: Rule[]; week: { start: string; ends: number; pot: number };
   series: { id: string; name: string; tag: string; share: number; score: number; clips: number; views: number }[];
   paidUsd: number; sources: Source[];

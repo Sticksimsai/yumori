@@ -280,7 +280,7 @@ function state() {
         : { live: false, missing: launch.missing },
       scenes: pipeline.configured,
       durable: store.durable,
-      clips: clips.open,
+      clips: clips.open || clips.early,
       studio: studioState(),
       // Where a shared post's link should point so it shows its own picture.
       postLinks: siteLinks || !apiOrigin ? undefined : `${apiOrigin}/p/`,
@@ -306,9 +306,9 @@ function control() {
         chk("Keeping videos", mirror.enabled, "videos would be lost after a week without the media store"),
         chk("Render account has funds", !studio.report().paused, "top up the render account; orders are on hold until then", false),
       ] },
-      { id: "clips", on: clips.open, checks: [
-        chk("Sign in with X", c.signIn, "add PRIVY_APP_ID and PRIVY_APP_SECRET in Render"),
-        chk("Reading X posts", c.x, "add X_BEARER_TOKEN in Render"),
+      { id: "clips", on: clips.open || clips.early, early: clips.early || undefined, checks: [
+        chk("Sign in with X", c.signIn, "to count views, add PRIVY_APP_ID and PRIVY_APP_SECRET in Render", false),
+        chk("Reading X posts", c.x, "to count views, add X_BEARER_TOKEN in Render", false),
         chk("Saving clips", c.saved, "clips need the database (DATABASE_URL)"),
         chk("Paying clippers", c.payouts, "payouts need the Solana connection", false),
       ] },
@@ -317,7 +317,7 @@ function control() {
         chk("Story writer", env.ANTHROPIC_API_KEY, "stories need ANTHROPIC_API_KEY"),
       ] },
     ],
-    studio: studio.report(), clips: { toReview: clips.admin().clips.filter((x) => x.state === "review").length, counting: clips.admin().clips.filter((x) => x.state === "watching").length, toPayUsd: clips.admin().payouts.filter((x) => x.state !== "paid").reduce((t, x) => t + x.usd, 0) },
+    studio: studio.report(), clips: { early: clips.earlyLinks().length, earlyLinks: clips.earlyLinks().slice(0, 50), toReview: clips.admin().clips.filter((x) => x.state === "review").length, counting: clips.admin().clips.filter((x) => x.state === "watching").length, toPayUsd: clips.admin().payouts.filter((x) => x.state !== "paid").reduce((t, x) => t + x.usd, 0) },
   };
 }
 
@@ -400,6 +400,7 @@ createServer(async (req, res) => {
       if (path === "/v1/state") return send(res, 200, state(), { "cache-control": "public, max-age=15" });
       if (path === "/v1/scenes") return send(res, 200, { scenes: isAdmin(req) ? pipeline.list() : pipeline.list().map(({ error, ...p }) => ({ ...p, ...(error ? { error: "failed" } : {}) })) });
       if (path === "/v1/clips") return send(res, 200, clips.program(), { "cache-control": "public, max-age=30" });
+      if (path === "/v1/clips/early") return send(res, 200, clips.earlyOf(fans.auth(bearer(req))), { "cache-control": "no-store" });
       if (path === "/v1/clips/me") return send(res, 200, clips.mine(clips.auth(bearer(req))), { "cache-control": "no-store" });
       if (path === "/v1/clips/admin") { clips.auth(bearer(req), true); return send(res, 200, clips.admin(), { "cache-control": "no-store" }); }
       if (path === "/v1/studio/config") return send(res, 200, studio.config(studioCast().map(({ look, keyArtUrl, ...c }) => c)), { "cache-control": "public, max-age=10" });
@@ -519,6 +520,7 @@ createServer(async (req, res) => {
         const body = await readBody(req);
         if (path === "/v1/clips/session") return send(res, 200, await clips.session(body.token));
         if (path === "/v1/clips/signout") return send(res, 200, await clips.signOut(bearer(req)));
+        if (path === "/v1/clips/early") return send(res, 200, await clips.saveEarly(fans.auth(bearer(req)), body));
         const staff = path.startsWith("/v1/clips/admin/"), me = clips.auth(bearer(req), staff);
         if (path === "/v1/clips/wallet") return send(res, 200, await clips.setWallet(me, body.wallet));
         if (path === "/v1/clips/submit") return send(res, 200, await clips.submit(me, body.url));
