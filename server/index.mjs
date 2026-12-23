@@ -436,7 +436,21 @@ createServer(async (req, res) => {
 if (pipeline.configured) setInterval(() => studio.advanceAll(), 15_000).unref();
 if (pipeline.configured) {
   setInterval(() => pipeline.advanceAll(), 20_000).unref();
-  if (canonSet) story.replan(MASTERMIND).catch((e) => console.error("replan_failed", e?.message));
+  // The world story changed: plan every season under way again, the mastermind last so he can work through the others.
+  if (canonSet) (async () => {
+    for (const id of [...[...store.characters.keys()].filter((k) => k !== MASTERMIND), MASTERMIND]) await story.replan(id, { fresh: true }).catch((e) => console.error("replan_failed", id, e?.message));
+  })().then(trials); else trials();
+  /** TEST_CLIPS="name=baekryu:setback:3, name=...:render": trial scripts, each run once, printed to the log and never posted. */
+  async function trials() {
+    for (const t of (env.TEST_CLIPS ?? "").split(",").map((x) => x.trim()).filter(Boolean)) {
+      const [name, spec = ""] = t.split("="), [id, kind, season, mode] = spec.split(":");
+      if ((store.meta.trials ??= {})[name]) continue;
+      store.meta.trials[name] = true;
+      await store.save();
+      const out = await story.audition(id, kind, { season: season ? Number(season) - 1 : undefined, render: mode === "render" }).catch((e) => ({ error: e?.message ?? String(e) }));
+      console.log(JSON.stringify({ event: "trial_clip", name, spec, ...out }));
+    }
+  }
   // Every STORY_HOURS one character's story moves on by one beat.
   // Posting schedule (see story.schedule): per-character times are saved, so restarts never reset it.
   const hours = Number(env.STORY_HOURS ?? env.AUTOPOST_HOURS);

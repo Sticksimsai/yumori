@@ -64,21 +64,21 @@ export function createPipeline({ env = process.env, fetcher = fetch, now = () =>
   const castRefs = (people) => people.flatMap((p) => { const url = p.formUrl ?? p.keyArtUrl; return url ? [{ url, for: p.name }] : []; });
   const urls = (refs) => refs.map((r) => r.url);
 
-  const startManga = (s) => paidImage(image(mangaPrompt(s.people, s.shots, s.format), urls(castRefs(s.people))), `${s.id}-manga`);
-  const startStill = (s) => paidImage(image(stillPrompt(s.people, s.shots[0], s.format, s.look), urls(castRefs(s.people))), `${s.id}-still`);
+  const startManga = (s) => paidImage(image(mangaPrompt(s.people, s.shots, s.format, s.foe), urls(castRefs(s.people))), `${s.id}-manga`);
+  const startStill = (s) => paidImage(image(stillPrompt(s.people, s.shots[0], s.format, s.look, s.foe), urls(castRefs(s.people))), `${s.id}-still`);
   function startVideo(s) {
     const refs = [...(s.mangaUrl ? [{ url: s.mangaUrl, for: "page" }] : []), ...castRefs(s.people)];
     return paidVideo(
       SCENE_MODEL,
-      { mode: "omni_reference", prompt: scenePrompt(s.people, s.shots, s.sound, s.format, refs, s.lines), image_urls: urls(refs), resolution, aspect_ratio: "16:9", duration: s.seconds, generate_audio: true },
+      { mode: "omni_reference", prompt: scenePrompt(s.people, s.shots, s.sound, s.format, refs, s.lines, s.foe), image_urls: urls(refs), resolution, aspect_ratio: "16:9", duration: s.seconds, generate_audio: true },
       `${s.id}-scene`,
       { model: "wan", resolution, seconds: s.seconds },
     );
   }
-  const startFrame = (s) => paidImage(image(stillPrompt(s.people, s.shots[0], s.format === "grand" ? "grand" : "episode"), urls(castRefs(s.people))), `${s.id}-frame`);
+  const startFrame = (s) => paidImage(image(stillPrompt(s.people, s.shots[0], s.format === "grand" ? "grand" : "episode", "", s.foe), urls(castRefs(s.people))), `${s.id}-frame`);
   const startEpisode = (s) => paidVideo(
     episodeModel,
-    { prompt: episodePrompt(s.people, s.shots, s.sound, s.lines, s.seconds, s.format), image_url: s.imageUrl, duration: s.seconds, resolution: episodeResolution, draft: false },
+    { prompt: episodePrompt(s.people, s.shots, s.sound, s.lines, s.seconds, s.format, s.foe), image_url: s.imageUrl, duration: s.seconds, resolution: episodeResolution, draft: false },
     `${s.id}-episode`,
     { model: "kling", resolution: episodeResolution, seconds: s.seconds },
   );
@@ -95,8 +95,8 @@ export function createPipeline({ env = process.env, fetcher = fetch, now = () =>
    * shot descriptions; `format` picks the film grammar. Throws on bad input or
    * when the daily cap is hit, before anything is billed.
    */
-  async function create({ kind = "scene", format = "action", cast, beats, shots = beats, sound, lines = [], meta, viaPage = true, seconds: length, look } = {}) {
-    if (pausedUntil(env, now().getTime())) throw new HiggsfieldError("paused", "The studio is resting. Back in the morning.");
+  async function create({ kind = "scene", format = "action", cast, beats, shots = beats, sound, lines = [], meta, viaPage = true, seconds: length, look, test = false } = {}) {
+    if (!test && pausedUntil(env, now().getTime())) throw new HiggsfieldError("paused", "The studio is resting. Back in the morning.");
     if (!KINDS.has(kind)) throw new HiggsfieldError("bad_cast", "kind must be scene, page or still");
     if (!Array.isArray(cast) || cast.length < 1 || cast.length > 3) throw new HiggsfieldError("bad_cast", "cast must be one to three characters");
     const people = cast.map(resolve);
@@ -114,7 +114,7 @@ export function createPipeline({ env = process.env, fetcher = fetch, now = () =>
 
     const id = randomUUID();
     if (kind === "episode" && format !== "grand") format = "episode";
-    const s = { id, kind, format, viaPage, state: "keyart", people, shots: checked, sound, lines: kind === "scene" || kind === "episode" ? lines.filter((l) => l.shot >= 1 && l.shot <= checked.length).slice(0, kind === "episode" ? 6 : 4) : [], meta, look: typeof look === "string" ? look.slice(0, 160) : undefined, seconds: kind === "episode" ? Math.min(45, Math.max(3, Math.round(Number(length) || episodeSeconds))) : Math.min(15, Math.max(4, Number(length) || seconds)), createdAt: now().toISOString() };
+    const s = { id, kind, format, viaPage, state: "keyart", people, foe: meta?.foe?.look && !people.some((p) => p.name.toLowerCase() === meta.foe.name.toLowerCase()) ? meta.foe : undefined, shots: checked, sound, lines: kind === "scene" || kind === "episode" ? lines.filter((l) => l.shot >= 1 && l.shot <= checked.length).slice(0, kind === "episode" ? 6 : 4) : [], meta, look: typeof look === "string" ? look.slice(0, 160) : undefined, seconds: kind === "episode" ? Math.min(45, Math.max(3, Math.round(Number(length) || episodeSeconds))) : Math.min(15, Math.max(4, Number(length) || seconds)), createdAt: now().toISOString() };
     s.job = needsArt.length ? await paidImage(image(keyArtPrompt(people[0], people[0].world, people[0].direction), []), `${id}-keyart`) : await begin(s);
     scenes.set(id, s);
     await onChange(s);
