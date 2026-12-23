@@ -16,6 +16,7 @@ import { pausedUntil } from "./pause.mjs";
 import { createServer } from "node:http";
 import { Readable } from "node:stream";
 import { timingSafeEqual } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { checkKey, HiggsfieldError } from "./higgsfield.mjs";
 import { createPfp } from "./pfp.mjs";
 import { createCoinStats } from "./coin.mjs";
@@ -40,6 +41,8 @@ import { createMirror } from "./mirror.mjs";
 import { applyCanon, MASTERMIND, RETIRED_POSTS } from "./canon.mjs";
 import { debutPost } from "./debut.mjs";
 import { createSwitches, ownerWallets } from "./owner.mjs";
+import { createShare, door, dress, tags } from "./share.mjs";
+import { createFans, createFanStore, FanError } from "./fans.mjs";
 import { ClipError, createClips, createClipStore } from "./clips.mjs";
 
 const env = process.env;
@@ -65,7 +68,9 @@ if (vanity) {
 
 const publish = (posts) => {
   store.posts.unshift(...posts);
-  store.posts.length = Math.min(store.posts.length, 300);
+  // Room for 400. The story itself (videos and numbered beats) outlives the small talk between episodes.
+  for (let i = store.posts.length - 1; store.posts.length > 400 && i >= 60; i--) if (!store.posts[i].beat && !store.posts[i].video && !store.posts[i].debut) store.posts.splice(i, 1);
+  store.posts.length = Math.min(store.posts.length, 400);
 };
 
 /** A new character's first post, once: at launch, or when their first art arrives if they launched without any. */
@@ -95,7 +100,7 @@ async function onSceneChange(scene) {
 // Every paid call (Higgsfield jobs, Claude writer calls) is written to the spend ledger as it is made.
 const ledger = createLedger({ store, env });
 const pipeline = createPipeline({ env, scenes: store.scenes, onChange: onSceneChange, ledger, current: store.current });
-const story = createStory({ store, pipeline, env, ledger });
+const story = createStory({ store, pipeline, env, ledger, voted: (id, season) => fans.winner(id, season) });
 const previews = createPreviews({ env, previews: store.previews, onChange: () => store.save(), ledger });
 const site = pipeline.settings.site;
 const apiOrigin = (process.env.PUBLIC_API_URL || "").replace(/\/$/, "");
@@ -203,6 +208,47 @@ function airing() {
   return store.posts.filter((p) => !held.has(p.id) && !held.has(p.replyTo)).map(({ finish, ...p }) => p);
 }
 
+// Follows, votes and alerts, kept with the viewer's wallet.
+const fans = createFans({
+  db: await createFanStore(env, null, store.current), chain: studioChain, ballots: () => story.grands(), posts: () => visible(withEpisodes(airing(), episodes)),
+  character: (id) => store.characters.get(id) ?? (Object.hasOwn(CAST, id) ? CAST[id] : null), site: homeOf(), origin: apiOrigin,
+});
+fans.start();
+
+/** The site's address people know: the custom domain when there is one. */
+function homeOf() { return origins.find((o) => !/\.onrender\.com$/.test(o)) ?? origin; }
+const nameOf = (id) => store.characters.get(id)?.name ?? CAST[id]?.name ?? id;
+/** Every picture a post can be shown by, best first. */
+const share = createShare({ load: async (p) => {
+  const c = store.characters.get(p.charId), up = p.replyTo ? store.posts.find((x) => x.id === p.replyTo) : null;
+  for (const u of [p.poster, p.image, p.manga, up?.poster, up?.image, c?.keyArtUrl, CAST[p.charId] && `/cast/${p.charId}.jpg`].filter(Boolean)) {
+    const ours = u.match(/\/media\/([A-Za-z0-9_-]{1,80}\.jpg)/)?.[1], f = ours && mediaStore ? await mediaStore.local(ours).catch(() => null) : null;
+    if (f) return readFile(f.path);
+    const r = await fetch(u.startsWith("/") ? homeOf() + u : u, { signal: AbortSignal.timeout(20_000) }).catch(() => null);
+    if (r?.ok) return Buffer.from(await r.arrayBuffer());
+  }
+  return null;
+} });
+const findPost = (id) => visible(withEpisodes(airing(), episodes)).find((p) => p.id === id);
+/** The site's own page, for links on the site's address (they reach us through a rewrite rule there). Kept a minute. */
+let shell = { at: 0, html: "" };
+async function shellPage() {
+  if (Date.now() - shell.at > 60_000) {
+    const html = await fetch(`${homeOf()}/index.html`, { signal: AbortSignal.timeout(8000) }).then((r) => (r.ok ? r.text() : "")).catch(() => "");
+    shell = { at: Date.now(), html: /id="root"/.test(html) ? html : shell.html };
+  }
+  return shell.html;
+}
+/** Whether post links on the site's own address already carry their picture. Looked up now and then; until they do, shared links use ours. */
+let siteLinks = false;
+async function checkSiteLinks() {
+  const p = store.posts.find((x) => x.video);
+  if (!p || !apiOrigin) return;
+  siteLinks = await fetch(`${homeOf()}/p/${p.id}`, { signal: AbortSignal.timeout(10_000) }).then(async (r) => r.ok && /name="yumori-post"/.test(await r.text())).catch(() => false);
+}
+setTimeout(checkSiteLinks, 8000).unref();
+setInterval(checkSiteLinks, 10 * 60_000).unref();
+
 /** A character by handle, including one they used to have. */
 const byHandle = (id) => store.characters.get(id) ?? store.characters.get(store.meta.aliases?.[id]);
 
@@ -216,6 +262,8 @@ function state() {
       durable: store.durable,
       clips: clips.open,
       studio: studioState(),
+      // Where a shared post's link should point so it shows its own picture.
+      postLinks: siteLinks || !apiOrigin ? undefined : `${apiOrigin}/p/`,
     },
     characters: [...store.characters.values()].map(({ id, name, kanji, tint, ticker, world, bio, mint, keyArtUrl, launchedAt }) => ({ id, name, kanji, tint, ticker, world, bio, mint, keyArtUrl, avatarUrl: keyArtUrl && apiOrigin ? `${apiOrigin}/pfp/${id}.png` : undefined, launchedAt })),
     aliases: store.meta.aliases,
@@ -295,7 +343,7 @@ createServer(async (req, res) => {
     }
     // YUME 1.0 answers once it has been opened (STUDIO_OPEN=1, or the switch on the control page).
     if (path.startsWith("/v1/studio/") && !studioState()) return send(res, 503, { error: "studio_coming_soon", detail: "YUME 1.0 is coming soon" });
-    if (req.method === "POST" && /^\/v1\/(studio|clips|owner)\//.test(path)) {
+    if (req.method === "POST" && /^\/v1\/(studio|clips|owner|fans)\//.test(path)) {
       if (!studioOpen() && /^\/v1\/studio\/(shots|refs|deposit\/prepare|holder\/claim)$/.test(path)) return send(res, 503, { error: "studio_paused", detail: "The studio is taking a short break. Your credit, shots and films are safe." });
       // During a deploy two copies run side by side for a minute. The older one must not take anything in: the new one would never hear of it.
       if (!(await store.current())) return send(res, 503, { error: "updating", detail: "We're updating the site. Try again in a minute; nothing was charged." });
@@ -307,7 +355,27 @@ createServer(async (req, res) => {
     }
     const dl = (req.method === "GET" || req.method === "HEAD") && path.match(/^\/download\/([A-Za-z0-9_-]{1,80})\.mp4$/);
     if (dl) return (await download(dl[1], url.searchParams.get("clean") === "1", req, res)) || send(res, 404, { error: "not_found" });
+    const pic = (req.method === "GET" || req.method === "HEAD") && path.match(/^\/share\/([A-Za-z0-9_-]{1,80})\.jpg$/);
+    if (pic) {
+      const p = findPost(pic[1]);
+      const jpg = p && (await share.picture(p, nameOf(p.charId)).catch((e) => { console.error("share_failed", p.id, e instanceof Error ? e.message : e); return null; }));
+      if (!jpg) { res.writeHead(302, { location: `${homeOf()}/brand/share.jpg`, "cache-control": "public, max-age=300" }); return res.end(); }
+      res.writeHead(200, { "content-type": "image/jpeg", "content-length": jpg.length, "cache-control": "public, max-age=86400", "access-control-allow-origin": "*" });
+      return res.end(req.method === "HEAD" ? undefined : jpg);
+    }
+    const page = (req.method === "GET" || req.method === "HEAD") && path.match(/^\/p\/([A-Za-z0-9_-]{1,80})$/);
+    if (page) {
+      const p = findPost(page[1]), to = `${homeOf()}/p/${page[1]}`, name = p && nameOf(p.charId);
+      const head = p ? tags(p, name, `${apiOrigin}/share/${p.id}.jpg`) : "<title>Yumori</title>";
+      const html = await shellPage();
+      // On our own address the page moves on to the site; through the site's address it simply is the site.
+      const body = html ? dress(html, `${head}\n    <script>if(location.origin!==${JSON.stringify(homeOf())}&&location.host===${JSON.stringify(apiOrigin.replace(/^https?:\/\//, ""))})location.replace(${JSON.stringify(to)})</script>`) : door(head, to);
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=60" });
+      return res.end(req.method === "HEAD" ? undefined : body);
+    }
     if (req.method === "GET") {
+      if (path === "/v1/votes") return send(res, 200, fans.list(), { "cache-control": "public, max-age=10" });
+      if (path === "/v1/fans/me") return send(res, 200, fans.me(fans.auth(bearer(req))), { "cache-control": "no-store" });
       if (path === "/health") return send(res, 200, { ok: true, launch: Boolean(launch.config), scenes: pipeline.configured, renderKey: hfKey.ok === null ? "not_checked" : hfKey.ok ? "accepted" : hfKey.reason, durable: store.durable, pausedUntil: pausedUntil(env)?.toISOString() ?? null, solana: rpcStatus(launch.config?.rpcUrl), finisher: finisher.status(), backup: mirror.status(), clips: { open: clips.open, ...clips.ready }, autoclaim: autoclaim.status() });
       if (path === "/v1/state") return send(res, 200, state(), { "cache-control": "public, max-age=15" });
       if (path === "/v1/scenes") return send(res, 200, { scenes: isAdmin(req) ? pipeline.list() : pipeline.list().map(({ error, ...p }) => ({ ...p, ...(error ? { error: "failed" } : {}) })) });
@@ -441,6 +509,16 @@ createServer(async (req, res) => {
         if (path === "/v1/clips/admin/paid") return send(res, 200, await clips.confirmPay(me, String(body.id), body.signature));
         return send(res, 404, { error: "not_found" });
       }
+      if (path.startsWith("/v1/fans/")) {
+        const body = await readBody(req);
+        if (path === "/v1/fans/hello") return send(res, 200, fans.hello(body.wallet));
+        if (path === "/v1/fans/session") return send(res, 200, fans.session(body.wallet, body.message, body.signature));
+        const wallet = fans.auth(bearer(req));
+        if (path === "/v1/fans/follow") return send(res, 200, await fans.follow(wallet, body));
+        if (path === "/v1/fans/vote") return send(res, 200, await fans.vote(wallet, body));
+        if (path === "/v1/fans/alerts") return send(res, 200, await fans.alerts(wallet, body));
+        return send(res, 404, { error: "not_found" });
+      }
       if (path.startsWith("/v1/owner/")) {
         const body = await readBody(req);
         if (path === "/v1/owner/message") return send(res, 200, { message: owner.message(body.wallet) });
@@ -502,6 +580,7 @@ createServer(async (req, res) => {
   } catch (e) {
     if (e instanceof LaunchError) return send(res, e.status, { error: e.code, detail: e.detail });
     if (e instanceof ClipError) return send(res, e.status === 202 ? 409 : e.status, { error: e.code, detail: e.detail, ...e.extra });
+    if (e instanceof FanError) return send(res, e.status, { error: e.code, detail: e.detail });
     if (e instanceof StudioError) return send(res, e.status, { error: e.code, detail: e.detail });
     if (e instanceof HiggsfieldError) return send(res, HF_STATUS[e.code] ?? 502, { error: e.code, detail: e.code === "not_configured" ? "the studio can't draw right now" : HF_STATUS[e.code] ? e.message : undefined });
     if (e instanceof Error && /beats must be/.test(e.message)) return send(res, 400, { error: "bad_beats", detail: e.message });

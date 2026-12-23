@@ -559,7 +559,7 @@ const fresh = () => ({ beat: 0, traits: [], forms: [], bonds: {}, log: [] });
 /** Raised when the rules a season is planned by change: seasons under way are planned again once. */
 export const PLAN_VERSION = 3;
 
-export function createStory({ store, pipeline, env = process.env, fetcher = fetch, now = () => new Date(), ledger = null }) {
+export function createStory({ store, pipeline, env = process.env, fetcher = fetch, now = () => new Date(), ledger = null, voted = null }) {
   store.meta.samples ??= {};
   const seconds = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
@@ -762,11 +762,16 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
   const run = once("arc", async (c, all = roster()) => {
     const beat = beatAt(c, c.story.beat);
     const season = Math.floor(c.story.beat / ARC.length);
-    const partner = beat.partner ? partnerFor(c, beat.partner, all) : null;
+    let partner = beat.partner ? partnerFor(c, beat.partner, all) : null;
+    // A grand showdown is fought beside whoever the holders voted for; without votes, beside their closest ally.
+    const grandNow = beat.kind === "showdown" && ["ok", "off"].includes(budget().state) && isGrand(c, season);
+    const chosen = grandNow ? await Promise.resolve(voted?.(c.id, season)).catch((e) => { console.error("vote_failed", c.id, e?.message); return null; }) : null;
+    const pickedByVote = chosen ? partnersFor(c, all.filter((o) => o.id === chosen && o.id !== c.id && o.keyArtUrl))[0] : null;
+    if (pickedByVote) partner = pickedByVote;
     // A beat written for two becomes a solo action piece if there is nobody to share it with.
     let solo = beat.partner && !partner ? { ...ARC[0], kind: beat.kind } : beat;
     // Every few seasons the finale is a grand showdown: a long battle that always gets video.
-    let grand = beat.kind === "showdown" && ["ok", "off"].includes(budget().state) && isGrand(c, season);
+    let grand = grandNow;
     if (grand) solo = { ...GRAND, partner: partner ? "closest" : undefined };
     // Video is rationed: only launched (tradeable) characters get anime scenes, at most one every
     // VIDEO_EVERY_MIN (360) minutes each. Every other scene beat is drawn as a manga page instead.
@@ -827,7 +832,7 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
       light: brief.light,
       sound: brief.sound,
       lines: brief.lines ?? [],
-      meta: { subject: c.id, beat: beat.kind, ep: c.story.beat + 1, season, foe: brief.foe, others: brief.others, story: brief.story, guest: guest?.id, shots: shots.length, caption: brief.caption || `${c.name}, episode ${c.story.beat + 1}`, summary: brief.summary, setting: brief.setting, lines: brief.lines?.length ? brief.lines : undefined, reply: brief.reply, partner: partner?.id, trait, grand: grand || undefined, title: grand ? brief.title : undefined },
+      meta: { subject: c.id, beat: beat.kind, ep: c.story.beat + 1, season, foe: brief.foe, others: brief.others, story: brief.story, guest: guest?.id, shots: shots.length, caption: brief.caption || `${c.name}, episode ${c.story.beat + 1}`, summary: brief.summary, setting: brief.setting, lines: brief.lines?.length ? brief.lines : undefined, reply: brief.reply, partner: partner?.id, trait, grand: grand || undefined, voted: Boolean(pickedByVote) || undefined, title: grand ? brief.title : undefined },
     });
     c.story.at = now().toISOString();
     if (grand) c.story.videoAt = c.story.at;
@@ -1030,7 +1035,7 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
       if (!s.traits.includes(m.trait)) s.traits.push(m.trait);
       s.forms.push(piece.imageUrl);
     }
-    const base = { charId: c.id, at, beat: m.beat, ep: m.ep, feat: [partner?.id, m.guest].filter(Boolean) };
+    const base = { charId: c.id, at, beat: m.beat, ep: m.ep, voted: (m.voted && partner?.id) || undefined, feat: [partner?.id, m.guest].filter(Boolean) };
     const posts = [];
     if (m.grand) s.grands = (s.grands ?? 0) + 1;
     const foe = m.foe?.name ? String(m.foe.name).slice(0, 40) : undefined;
@@ -1075,13 +1080,29 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
     return posts;
   }
 
+  /** The next grand showdown of every launched character: which season it ends, how far off it is and who could fight in it. */
+  function grands() {
+    const all = roster(), out = [];
+    for (const c of all) {
+      const coin = store.characters.get(c.id)?.mint;
+      if (c.sample || !coin || !c.keyArtUrl) continue;
+      const now_ = Math.floor(c.story.beat / ARC.length);
+      const season = [0, 1, 2, 3, 4, 5].map((k) => now_ + k).find((s) => isGrand(c, s));
+      if (season === undefined) continue;
+      const options = partnersFor(c, all.filter((o) => o.id !== c.id && o.keyArtUrl)).sort((a, b) => (c.story.bonds[b.id] ?? 0) - (c.story.bonds[a.id] ?? 0)).map((o) => o.id);
+      if (options.length < 2) continue;
+      out.push({ key: `${c.id}:${season + 1}`, id: c.id, mint: coin, season: season + 1, left: season * ARC.length + ARC.length - 1 - c.story.beat, options, usual: options[0] });
+    }
+    return out.sort((a, b) => a.left - b.left);
+  }
+
   /** Arc progress for every character that has started, for the site to draw. */
   function arcs() {
     const out = {};
     for (const c of roster()) {
       const s = c.story;
       if (!s.beat && !s.at && !Object.keys(s.bonds).length) continue;
-      out[c.id] = { beat: s.beat, season: Math.floor(s.beat / ARC.length) + 1, next: beatAt(c, s.beat).kind, nextGrand: beatAt(c, s.beat).kind === "showdown" && isGrand(c, Math.floor(s.beat / ARC.length)) || undefined, grands: s.grands || undefined, order: orderFor(c, Math.floor(s.beat / ARC.length)), bible: s.bible, traits: s.traits, look: s.forms.at(-1), bonds: s.bonds, log: s.log.slice(-8), rivals: (s.foes ?? []).map(({ name, season: fs, beaten }) => ({ name, season: fs + 1, beaten })), plan: (({ title, logline, goal, antagonist, place } = {}) => (logline ? { title, logline, goal, antagonist: antagonist?.name, place } : undefined))(s.plans?.[Math.floor(s.beat / ARC.length)]) };
+      out[c.id] = { beat: s.beat, season: Math.floor(s.beat / ARC.length) + 1, next: beatAt(c, s.beat).kind, nextGrand: beatAt(c, s.beat).kind === "showdown" && isGrand(c, Math.floor(s.beat / ARC.length)) || undefined, grands: s.grands || undefined, order: orderFor(c, Math.floor(s.beat / ARC.length)), bible: s.bible, traits: s.traits, look: s.forms.at(-1), bonds: s.bonds, log: s.log.slice(-8), titles: Object.fromEntries(Object.entries(s.plans ?? {}).filter(([, p]) => p?.title?.en).map(([k, p]) => [Number(k) + 1, p.title])), rivals: (s.foes ?? []).map(({ name, season: fs, beaten }) => ({ name, season: fs + 1, beaten })), plan: (({ title, logline, goal, antagonist, place } = {}) => (logline ? { title, logline, goal, antagonist: antagonist?.name, place } : undefined))(s.plans?.[Math.floor(s.beat / ARC.length)]) };
     }
     return out;
   }
@@ -1089,5 +1110,5 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
   /** A newly launched character starts their arc with the origin beat. */
   const begin = (id) => tick(id);
 
-  return { budget, tick, begin, settle, arcs, roster, schedule, setPace, moment, episode, replan, audition };
+  return { grands, budget, tick, begin, settle, arcs, roster, schedule, setPace, moment, episode, replan, audition };
 }

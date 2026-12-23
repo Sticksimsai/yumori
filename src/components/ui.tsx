@@ -4,6 +4,7 @@ import { api, MAIN_TOKEN, media, type Character } from "../lib/data";
 import { openWalletModal, short, useWallet } from "../lib/wallet";
 import { WalletModal } from "./wallet-modal";
 import { useRemote } from "../lib/remote";
+import { useUnread } from "../lib/news";
 
 const paths = {
   home: <><path d="M3 11l9-8 9 8" /><path d="M5 10v10h14V10" /></>,
@@ -22,6 +23,7 @@ const paths = {
   film: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 9h18M8 5v4M16 5v4M10 12.5v4l4-2z" /></>,
   chart: <><path d="M4 20V10" /><path d="M10 20V4" /><path d="M16 20v-7" /><path d="M21 20H3" /></>,
   doc: <><path d="M6 3h9l4 4v14H6z" /><path d="M14 3v5h5M9 13h7M9 17h7" /></>,
+  bell: <><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z" /><path d="M10 21h4" /></>,
   wallet: <><rect x="3" y="6" width="18" height="13" rx="2" /><path d="M16 12h2" /></>,
 };
 
@@ -175,6 +177,7 @@ const nav = [
   { to: "/", icon: "home", en: "Home", jp: "ホーム" },
   { to: "/studio", icon: "film", en: "YUME 1.0", jp: "夢" },
   { to: "/explore", icon: "search", en: "Explore", jp: "探索" },
+  { to: "/alerts", icon: "bell", en: "Alerts", jp: "通知" },
   { to: "/clip", icon: "cut", en: "Clip", jp: "切抜" },
   { to: "/stats", icon: "chart", en: "Stats", jp: "統計" },
   { to: "/docs", icon: "doc", en: "Docs", jp: "資料" },
@@ -218,7 +221,7 @@ function SideStatus() {
 
 export function Shell({ children, rail, wide }: { children: ReactNode; rail?: ReactNode; wide?: boolean }) {
   // Clip joins the menu once clipping is open.
-  const { config } = useRemote();
+  const { config } = useRemote(), unread = useUnread();
   const items = nav.filter((n) => n.to !== "/clip" || config?.clips).map((n) => ({ ...n, soon: n.to === "/studio" && !config?.studio }));
   return (
     <div className={`shell${wide ? " wide" : ""}`}>
@@ -232,7 +235,7 @@ export function Shell({ children, rail, wide }: { children: ReactNode; rail?: Re
             </span>
           ) : (
             <NavLink key={n.to} to={n.to} end className={({ isActive }) => `nav-item${isActive ? " active" : ""}`}>
-              <span className="nav-ic"><Icon name={n.icon} /></span><span>{n.en}</span><span className="jp">{n.jp}</span>
+              <span className="nav-ic"><Icon name={n.icon} /></span><span>{n.en}</span>{n.to === "/alerts" && unread > 0 ? <span className="nav-n num" aria-label={`${unread} new`}>{unread > 9 ? "9+" : unread}</span> : <span className="jp">{n.jp}</span>}
             </NavLink>
           ))}
         </nav>
@@ -246,14 +249,14 @@ export function Shell({ children, rail, wide }: { children: ReactNode; rail?: Re
         </div>
       </aside>
       <main className="canvas">
-        <div className="mobile-brand"><Link to="/"><Logo /></Link></div>
+        <div className="mobile-brand"><Link to="/"><Logo /></Link><Link to="/alerts" className="mb-bell" aria-label={unread ? `Alerts, ${unread} new` : "Alerts"}><Icon name="bell" size={22} />{unread > 0 && <i className="num">{unread > 9 ? "9+" : unread}</i>}</Link></div>
         {children}
         <div className="mobile-foot"><XLink /><PoweredBy /></div>
       </main>
       {rail && <aside className="rail">{rail}</aside>}
       <WalletModal />
       <nav className="mobile-nav" aria-label="Mobile navigation">
-        {items.filter((n) => !n.soon).map((n) => (
+        {items.filter((n) => !n.soon && n.to !== "/alerts").map((n) => (
           <NavLink key={n.to} to={n.to} end aria-label={n.en} className={({ isActive }) => (isActive ? "active" : "")}>
             <Icon name={n.icon} size={22} />
           </NavLink>

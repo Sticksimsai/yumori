@@ -848,9 +848,10 @@ test("every few seasons the finale is a long grand showdown with video", async (
   const hf = fakeHiggsfield();
   const store = { characters: new Map([["mika", { ...mika }]]), posts: [], meta: {}, save: async () => {} };
   let story;
+  const asked = [];
   const pipeline = createPipeline({ env: { ...env, DAILY_SCENE_CAP: "999" }, fetcher: hf.fetcher, onChange: (p) => store.posts.unshift(...story.settle(p)) });
   // Video is rationed hard (once a day), yet the grand showdown still gets it.
-  story = createStory({ store, pipeline, env: { ANTHROPIC_API_KEY: "k", VIDEO_EVERY_MIN: "1440", GRAND_EVERY_SEASONS: "2" }, fetcher: writer, now: () => new Date() });
+  story = createStory({ store, pipeline, env: { ANTHROPIC_API_KEY: "k", VIDEO_EVERY_MIN: "1440", GRAND_EVERY_SEASONS: "2" }, fetcher: writer, now: () => new Date(), voted: async (id, season) => { asked.push([id, season]); return "kujira"; } });
   for (let i = 0; i < 16; i++) {
     await story.tick("mika");
     for (let k = 0; k < 4; k++) { hf.finishAll(); await pipeline.advanceAll(); }
@@ -862,6 +863,10 @@ test("every few seasons the finale is a long grand showdown with video", async (
   assert.ok(finales[1].video, "the grand showdown is a video");
   assert.equal(finales[1].versus, "Gravel King");
   assert.equal(finales[1].title.en, "The Last Bell");
+  assert.deepEqual(asked, [["mika", 1]], "only the grand finale asks for the vote");
+  assert.equal(finales[1].voted, "kujira");
+  assert.deepEqual(finales[1].feat, ["kujira"], "whoever the holders chose is in it");
+  assert.equal(finales[0].voted, undefined);
   assert.equal(story.arcs().mika.season, 3);
 });
 
