@@ -114,7 +114,7 @@ const CLIP_MOOD = {
 const CLIP_CUT = (n) => `One short complete scene in ${n} clear shot${n > 1 ? "s" : ""}, in one place, in continuous time. Every shot has one clear action. Keep characters recognisable: faces and whole or half bodies in frame, not isolated hands, feet or objects. It is always clear who is where and what they are doing. The last shot stays on the outcome.`;
 const CLIP_LOOK = "Theatrical anime film quality: motivated camera, shallow depth of field, volumetric light, richly painted environment, fluid sakuga animation on the key movement.";
 /** An opponent who is not in the cast has no picture to copy, so their written look goes into every prompt. */
-const opponent = (foe) => (foe?.look ? `The opponent, ${foe.name}: ${foe.look} ` : "");
+const opponent = (foe) => [foe?.look && `The opponent, ${foe.name}: ${foe.look} `, ...(foe?.others ?? []).map((o) => `${o.name}: ${o.look} `)].filter(Boolean).join("");
 
 const format = (name) => FORMATS[name] ?? FORMATS.action;
 
@@ -167,9 +167,9 @@ export function clipPrompt(cast, shots, { cuts, seconds = 10, sound, lines = [],
   return [
     `SOUND. ${(sound || "Scene effects and breathing.").slice(0, 220)}`,
     `${seconds}-second hand-drawn anime film. ${CLIP_MOOD[name] ?? CLIP_MOOD.action}`,
-    `CHARACTERS. ${cast.map(who).join(". ")}. Exactly the designs of the reference images. ${foe?.look ? `${foe.name.toUpperCase()}: ${brief(foe.look)}. ` : ""}${headcount(cast)} No blood.`,
+    `CHARACTERS. ${cast.map(who).join(". ")}. Exactly the designs of the reference images. ${[foe?.look && foe, ...(foe?.others ?? [])].filter(Boolean).map((o) => `${o.name.toUpperCase()} (no picture): ${brief(o.look)}. `).join("")}${headcount(cast)} No blood.`,
     `EDITING. ${b.length} shots, hard cuts only, at the written times; each cut picks up the last move from a new angle. No repeats, fades or black frames. No shot stands still for more than a second and a half. ${light ? `${light}.` : ""}`,
-    `LOOK. Hand-drawn 2D anime feature film: sharp ink line, hard-edged cel shadows, richly painted backgrounds, smears and speed on fast motion, strong readable faces. No text, subtitles or captions.`,
+    `LOOK. Hand-drawn 2D anime feature film, dramatic and cinematic: sharp ink line, hard-edged cel shadows, one strong light source with bright rim light and deep shadow, bold colour contrast, richly painted detailed backgrounds, weather or particles moving through the air, smears and speed on fast motion, strong readable faces. Never flat, evenly lit or plain grey. No text, subtitles or captions.`,
     `SHOTS.\n${timed.join("\n")}`,
     lines.length ? "TALK. Only the written lines, in Japanese, each by the one named, mouth moving. No subtitles." : "TALK. Nobody speaks.",
   ].join("\n\n");

@@ -1146,3 +1146,20 @@ test("clips: if the clip model refuses the order, the older route makes it", asy
   const s = await pipeline.create({ cast: ["arashi"], shots: ["one", "two", "three", "four"] });
   assert.equal(s.state, "manga");
 });
+
+test("side characters keep the look they were first given, and it reaches the artist", async () => {
+  const briefs = [], looks = ["short red hair, green clerk coat", "tall, blue robe"];
+  let n = 0;
+  const writer = async (_url, init) => {
+    briefs.push(JSON.parse(JSON.parse(init.body).messages[0].content));
+    const shots = Array.from({ length: 4 }, (_, i) => `Tamsin and Mika, shot ${i + 1}.`);
+    return { ok: true, status: 200, json: async () => ({ content: [{ type: "tool_use", input: { setting: "a hall", shots, caption: "it happened", summary: "it happened", others: [{ name: "Tamsin", look: looks[Math.min(n++, 1)] }] } }] }) };
+  };
+  const { hf, store, story, play } = studio({ ANTHROPIC_API_KEY: "k", VIDEO_EVERY_MIN: "0" }, writer);
+  store.characters.get("mika").story = { beat: 0, traits: [], forms: [], bonds: {}, log: [], plans: { 0: { tries: 9 } } };
+  await play("mika"); await play("mika");
+  assert.deepEqual(store.characters.get("mika").story.side, [{ name: "Tamsin", look: looks[0] }]);
+  assert.equal(briefs.at(-1).side_characters[0].look, looks[0]);
+  const sent = hf.calls.filter((c) => c.init.method === "POST").map((c) => JSON.parse(c.init.body).prompt);
+  assert.ok(sent.every((x) => x.includes(looks[0]) && !x.includes(looks[1])));
+});
