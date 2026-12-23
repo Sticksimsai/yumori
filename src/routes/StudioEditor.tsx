@@ -70,8 +70,8 @@ function progressOf(x: Shot, nowMs: number) {
   if (x.queued) return 0;
   const since = (iso?: string) => Math.max(0, (nowMs - Date.parse(iso ?? x.createdAt)) / 1000);
   const ease = (sec: number, expected: number) => 1 - Math.exp(-sec / expected * 1.6);
-  if (x.state === "frame") return Math.min(34, Math.round(34 * ease(since(x.startedAt), 60)));
-  const expected = 60 + x.settings.duration * 18 * (x.settings.resolution === "1080p" ? 1.6 : 1);
+  if (x.state === "frame") return Math.min(34, Math.round(34 * ease(since(x.startedAt), 110)));
+  const expected = x.settings.resolution === "1080p" ? 480 + x.settings.duration * 10 : 120 + x.settings.duration * 15;
   return Math.min(97, Math.round(35 + 62 * ease(since(x.stageAt), expected)));
 }
 /** The rail, grouped: what you make with, and what you've made. */
@@ -518,7 +518,7 @@ export default function StudioEditor() {
               <span>This costs</span><b>−{fmt(confirmCost)}</b>
               <span>After</span><b className="lime">{fmt(confirm.balance - confirmCost)}</b>
             </div>
-            <p className="mu" style={{ fontSize: 12.5 }}>Paid from your studio credit, not straight from your wallet. You top it up with USDC from Add funds{me?.ledger.some((l) => l.why === "welcome" || l.why === "holder") ? `, and it includes ${fmt(me.ledger.filter((l) => l.why === "welcome" || l.why === "holder").reduce((a, l) => a + l.usd, 0))} of free credit` : ""}. Each shot takes about 2–4 minutes. If a shot fails, its cost goes straight back to your balance.</p>
+            <p className="mu" style={{ fontSize: 12.5 }}>Paid from your studio credit, not straight from your wallet. You top it up with USDC from Add funds{me?.ledger.some((l) => l.why === "welcome" || l.why === "holder") ? `, and it includes ${fmt(me.ledger.filter((l) => l.why === "welcome" || l.why === "holder").reduce((a, l) => a + l.usd, 0))} of free credit` : ""}. {project.resolution === "1080p" ? "1080p shots take 10 to 15 minutes." : "Each shot takes about 5 minutes."} You can close the page while they're made. If a shot fails, its cost goes straight back to your balance.</p>
             <div className="st-modal-r">
               <button className="st-ghost" onClick={() => setConfirm(null)}>Cancel</button>
               <button className="st-gen" style={{ height: 48 }} disabled={!confirmList.length} onClick={() => { if (confirm.balance < confirmCost) { setConfirm(null); setFunds(true); } else placeOrders(confirmList); }}>{confirm.balance < confirmCost ? `Add funds · ${fmt(confirmCost - confirm.balance)} short` : `Confirm & generate · ${fmt(confirmCost)}`}</button>
