@@ -1294,7 +1294,7 @@ a.arc-chip:hover { border-color: var(--t); }
 .reel-tag { font-size: 11px; font-weight: 600; padding: 4px 8px; border-radius: 7px; background: rgba(255,255,255,.14); color: #fff; backdrop-filter: blur(6px); }
 .reel-tag.hot { background: rgba(255,70,70,.85); }
 .reel-tag .kj { font-weight: 400; }
-.reel-subs { align-self: flex-start; margin: 0; padding: 4px 10px; border-radius: 6px; background: rgba(0,0,0,.6); color: #fff; font-size: clamp(13px, 2.2vw, 17px); font-weight: 700; line-height: 1.35; }
+.reel-subs { align-self: flex-start; margin: 0; padding: 4px 10px; border-radius: 6px; background: rgba(0,0,0,.6); color: #fff; font-size: clamp(12px, 2.7cqw, 17px); font-weight: 700; line-height: 1.35; }
 .reel-title { font-size: 15px; line-height: 1.35; color: #fff; text-shadow: 0 2px 10px rgba(0,0,0,.7); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .reel-nav { position: absolute; top: 50%; transform: translateY(-50%); width: 38px; height: 38px; border-radius: 50%; border: 0; background: rgba(0,0,0,.45); color: #fff; font-size: 24px; line-height: 1; cursor: pointer; opacity: 0; transition: opacity .2s; backdrop-filter: blur(6px); }
 .reel-nav.prev { left: 10px; } .reel-nav.next { right: 10px; }
@@ -1313,7 +1313,7 @@ a.arc-chip:hover { border-color: var(--t); }
 .reel-th.on { border-color: var(--p); }
 .reel-th img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .reel-th span { position: absolute; left: 4px; bottom: 3px; font-size: 9.5px; color: #fff; text-shadow: 0 1px 4px #000; }
-@media (max-width: 600px) { .reel { padding: 12px; } .reel-nav { display: none; } .reel-cap { right: 92px; } .reel-title { font-size: 13.5px; } }
+@media (max-width: 600px) { .reel { padding: 12px; } .reel-nav { display: none; } .reel-cap { right: 136px; } .reel-title { font-size: 13.5px; } }
 /* Grand showdown: the long battle that ends an arc every few seasons */
 .beat-tag.b-debut { background: var(--p); color: var(--pf); border-color: transparent; font-weight: 700; }
 .beat-tag.b-grand { background: linear-gradient(90deg, #ff3d3d, #ff9a3d); color: #fff; border-color: transparent; font-weight: 700; box-shadow: 0 0 14px rgba(255,80,60,.45); }
@@ -1329,3 +1329,27 @@ a.arc-chip:hover { border-color: var(--t); }
 .arc-plan p { margin: 0; font-size: 13px; line-height: 1.5; color: var(--fg); opacity: .85; }
 .arc-plan-meta { font-size: 11px; color: var(--mu); }
 .arc-plan-meta b { color: #ff7a5a; font-weight: 600; }
+
+/* Subtitles follow the size of the video, not the window, and keep clear of its buttons */
+.scene.cut { container-type: inline-size; } .reel-stage { container-type: inline-size; }
+.scene.cut .subs { bottom: 10px; max-width: calc(100% - 128px); padding: 3px 9px; font-size: clamp(11px, 3.4cqw, 19px); line-height: 1.3; text-wrap: balance; }
+.scene.cut .br, .scene.cut .scene-feat { transition: opacity .15s; } .scene.cut.talking .br, .scene.cut.talking .scene-feat { opacity: 0; }
+@container (max-width: 360px) { .scene.cut .scene-sound { left: 6px; bottom: 6px; } .scene.cut .subs { bottom: 8px; max-width: calc(100% - 112px); } .scene.cut .scene-flip { right: 8px; top: 8px; min-height: 28px; padding: 0 9px; font-size: 11px; } .scene.cut .tl { left: 8px; top: 8px; font-size: 10px; } .scene.cut .br { font-size: 10px; } }
+
+/* Post actions fit on one line at any width */
+.act { flex: none; } .act span { white-space: nowrap; } .act-trade { flex: none; white-space: nowrap; } .act-trade b { font: inherit; } .when { color: inherit; } .when:hover { color: var(--p); } .act[aria-pressed="true"] svg { fill: currentColor; }
+.post > .grow { container-type: inline-size; min-width: 0; } .is-page img, .scene { max-width: 100%; }
+@container (max-width: 540px) { .actions { gap: 4px; margin-left: -10px; } .act { min-width: 42px; justify-content: center; } .act span { display: none; } }
+@container (max-width: 345px) { .act-trade b { display: none; } }
+.paged-end { display: grid; place-items: center; min-height: 88px; grid-column: 1 / -1; } .post-more { padding: 24px 16px 12px; font-size: 18px; border-top: 1px solid var(--bd); }
+@media (max-width: 480px) { .tabs .tab .kj { display: none; } }
+
+/* Explore: the reel moves with arrows instead of a scrollbar */
+.ex-head { align-items: center; } .ex-reel { scrollbar-width: none; } .ex-reel::-webkit-scrollbar { display: none; }
+.ex-nav { display: flex; gap: 6px; } .ex-nav button { display: grid; place-items: center; width: 38px; height: 38px; border: 0; border-radius: 10px; background: var(--card); transition: background .2s; } .ex-nav button:hover { background: var(--el); color: var(--p); } .ex-nav button:first-child svg { transform: rotate(180deg); }
+@media (hover: none) { .ex-nav { display: none; } }
+.ex-world { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 40px; font-size: 13px; color: var(--mu); } .ex-world .kj { color: var(--fg); } .ex-world-cast { display: flex; gap: 6px; } .ex-world-cast a { border-radius: 50%; transition: transform .2s; } .ex-world-cast a:hover { transform: translateY(-2px); }
+.char-line { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+
+@media (max-width: 767px) { .mobile-foot { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; } }
+.post .who a.when { font-weight: 400; color: inherit; } .post .who a.when:hover { color: var(--p); }

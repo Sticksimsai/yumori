@@ -1,6 +1,6 @@
 import { lazy, StrictMode, Suspense, useEffect } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, Route, Routes, useLocation } from "react-router-dom";
+import { BrowserRouter, Route, Routes, useLocation, useNavigationType } from "react-router-dom";
 import "./styles.css";
 import { refreshRemote, useRemote } from "./lib/remote";
 import Home from "./routes/Home";
@@ -9,16 +9,28 @@ import Character from "./routes/Character";
 import Launch from "./routes/Launch";
 import Docs from "./routes/Docs";
 import Stats from "./routes/Stats";
+import PostPage from "./routes/PostPage";
 const Clip = lazy(() => import("./routes/Clip"));
 const Studio = lazy(() => import("./routes/StudioEditor"));
 const Control = lazy(() => import("./routes/Control"));
 const ClipTeam = lazy(() => import("./routes/ClipTeam"));
 
+/** A new page starts at the top; going back returns to where you were. */
+const places = new Map<string, number>();
 function ScrollToTop() {
-  const { pathname } = useLocation();
-  // Braces matter: newer Chrome returns a Promise from scrollTo, and React
-  // treats any returned value as a cleanup function.
-  useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
+  const { pathname, key } = useLocation(), how = useNavigationType();
+  useEffect(() => {
+    window.history.scrollRestoration = "manual";
+    const at = how === "POP" ? places.get(key) ?? 0 : 0;
+    window.scrollTo(0, at);
+    // Pictures and lists above can still be settling: hold the place for a moment unless the visitor scrolls.
+    let tries = at ? 12 : 0, timer = 0;
+    const hold = () => { if (tries-- > 0 && Math.abs(window.scrollY - at) > 4) { window.scrollTo(0, at); timer = window.setTimeout(hold, 60); } };
+    timer = window.setTimeout(hold, 60);
+    const keep = () => { places.set(key, window.scrollY); }, stop = () => { tries = 0; };
+    window.addEventListener("scroll", keep, { passive: true }); window.addEventListener("wheel", stop, { passive: true }); window.addEventListener("touchstart", stop, { passive: true });
+    return () => { window.clearTimeout(timer); window.removeEventListener("scroll", keep); window.removeEventListener("wheel", stop); window.removeEventListener("touchstart", stop); };
+  }, [pathname, key]);
   return null;
 }
 
@@ -34,6 +46,7 @@ function App() {
       <Route path="/" element={<Home />} />
       <Route path="/explore" element={<Explore />} />
       <Route path="/c/:id" element={<Character />} />
+      <Route path="/p/:id" element={<PostPage />} />
       <Route path="/launch" element={<Launch />} />
       <Route path="/docs" element={<Docs />} />
       <Route path="/studio" element={config?.studio ? <Suspense fallback={<div className="page-wait" role="status">Opening the studio…</div>}><Studio /></Suspense> : <Home />} />

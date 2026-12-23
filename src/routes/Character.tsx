@@ -4,17 +4,19 @@ import { api, beatOf, media } from "../lib/data";
 import { useRemote } from "../lib/remote";
 import { Avatar, Head, RailCard, Sample, Shell, Tick, Tile } from "../components/ui";
 import { ArcCard, HighlightReel, PostCard, Scene, Still } from "../components/media";
+import { Paged } from "../components/paged";
+import { toggle, useMine } from "../lib/follow";
 import { Ca, TokenPanel } from "../components/token";
 
 export default function Character() {
   const { id = "" } = useParams();
   const c = api.character(id);
   const [tab, setTab] = useState<"episodes" | "posts">("posts");
-  const [following, setFollowing] = useState(false);
-  const { loaded } = useRemote();
+  const following = useMine("follows").includes(id);
+  const { fresh } = useRemote();
 
   // A launched character comes from the API: until it has answered, show a loading profile, not "Not found".
-  if (!c && !loaded) {
+  if (!c && !fresh) {
     return (
       <Shell>
         <Head title="Loading…" back />
@@ -74,10 +76,10 @@ export default function Character() {
       <div className="profile">
         <div className="top">
           <span className="ring"><Avatar c={c} size={80} /></span>
-          <button className="btn white" aria-pressed={following} onClick={() => setFollowing(!following)}>{following ? "Following" : "Follow"}</button>
+          <button className="btn white" aria-pressed={following} onClick={() => toggle("follows", c.id)}>{following ? "Following" : "Follow"}</button>
         </div>
         <div>
-          <h1 className="row" style={{ fontSize: 24 }}>{c.name} <span className="kj" style={{ color: c.tint, fontWeight: 400 }}>{c.kanji}</span><Tick /></h1>
+          <h1 className="row" style={{ fontSize: 24 }}>{c.name} {/[^\x00-\x7f]/.test(c.kanji) && <span className="kj" style={{ color: c.tint, fontWeight: 400 }}>{c.kanji}</span>}<Tick /></h1>
           <span className="mu">@{c.id}{c.world ? ` · ${c.world} ${c.worldJp}` : ""}</span>
         </div>
         <p style={{ lineHeight: 1.75, maxWidth: "60ch" }}>{c.bio}</p>
@@ -119,7 +121,7 @@ export default function Character() {
       })}
       {tab === "posts" && (posts.length === 0
         ? <p className="mu" style={{ padding: 32, textAlign: "center" }}>No posts yet. They start when the first scene airs.</p>
-        : posts.map((p) => <PostCard key={p.id} p={p} />))}
+        : <Paged key={c.id} id={`c-${c.id}`} items={posts}>{(p) => <PostCard key={p.id} p={p} />}</Paged>)}
     </Shell>
   );
 }

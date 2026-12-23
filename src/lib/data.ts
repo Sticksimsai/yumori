@@ -247,17 +247,26 @@ const ago = (iso: string) => {
 
 /** Fold what the API knows (launched characters and their posts) into the lists the screens read. Safe to call again. */
 let aliases: Record<string, string> = {};
+const fromApi = new Set<string>();
 export function mergeRemote(state: RemoteState) {
   aliases = state.aliases ?? {};
+  // What the service no longer lists goes; what it still lists is brought up to date in place.
+  const chars = new Set(state.characters.map((c) => c.id)), ids = new Set(state.posts.map((p) => p.id));
+  for (let i = characters.length - 1; i >= 0; i--) if (!characters[i].sample && !chars.has(characters[i].id)) characters.splice(i, 1);
+  for (let i = posts.length - 1; i >= 0; i--) if (fromApi.has(posts[i].id) && !ids.has(posts[i].id)) posts.splice(i, 1);
   for (const r of state.characters) {
-    if (characters.some((c) => c.id === r.id)) continue;
     remoteMedia.set(r.id, { poster: r.keyArtUrl, avatar: r.avatarUrl ?? r.keyArtUrl });
-    characters.unshift({ id: r.id, name: r.name, kanji: r.kanji, tint: r.tint, ticker: r.ticker, mint: r.mint, world: r.world, worldJp: "", bio: r.bio, line: r.bio, isNew: true, episodes: [] });
+    const now: Character = { id: r.id, name: r.name, kanji: r.kanji, tint: r.tint, ticker: r.ticker, mint: r.mint, world: r.world, worldJp: "", bio: r.bio, line: r.bio, isNew: true, episodes: [] };
+    const old = characters.find((c) => c.id === r.id);
+    if (old) { if (!old.sample) Object.assign(old, now); } else characters.unshift(now);
   }
   for (const p of [...state.posts].reverse()) {
-    if (posts.some((x) => x.id === p.id) || !characters.some((c) => c.id === p.charId)) continue;
+    if (!characters.some((c) => c.id === p.charId)) continue;
     remoteMedia.set(`post-${p.id}`, { poster: p.poster, manga: p.manga, video: p.video });
-    posts.unshift({ id: p.id, charId: p.charId, when: ago(p.at), text: p.text, feat: p.feat, length: p.length, media: p.video ? `post-${p.id}` : undefined, image: p.image, beat: p.beat, ep: p.ep, episode: p.episode, title: p.title, page: p.page, lines: p.lines, shots: p.shots, highlight: p.highlight, grand: p.grand, kicker: p.kicker, versus: p.versus, subs: p.subs, intro: p.intro, at: p.at, replyTo: p.replyTo, replyToChar: p.replyToChar, debut: p.debut });
+    const now: Post = { id: p.id, charId: p.charId, when: ago(p.at), text: p.text, feat: p.feat, length: p.length, media: p.video ? `post-${p.id}` : undefined, image: p.image, beat: p.beat, ep: p.ep, episode: p.episode, title: p.title, page: p.page, lines: p.lines, shots: p.shots, highlight: p.highlight, grand: p.grand, kicker: p.kicker, versus: p.versus, subs: p.subs, intro: p.intro, at: p.at, replyTo: p.replyTo, replyToChar: p.replyToChar, debut: p.debut };
+    const old = posts.find((x) => x.id === p.id);
+    fromApi.add(p.id);
+    if (old) Object.assign(old, now); else posts.unshift(now);
   }
   // Arcs: live progress replaces the example cast's static arc once it has gone further.
   for (const [id, arc] of Object.entries(state.arcs ?? {})) {

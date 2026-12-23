@@ -5,6 +5,7 @@ import { API, ApiError, get, post, refreshRemote, useRemote } from "../lib/remot
 import { postTeam } from "../lib/team";
 import { connectWallet, short, signAndSend, useWallet } from "../lib/wallet";
 import { Avatar, Head, Shell } from "../components/ui";
+import { Paged } from "../components/paged";
 import { HowItWorks } from "../components/media";
 
 const STYLES = [
@@ -123,7 +124,7 @@ function WallTile({ it, big }: { it: Item; big?: boolean }) {
     <Link to={`/c/${it.c.id}`} className={`wall-tile ${it.kind}${big ? " big" : ""}${on ? " playing" : ""}`}
       aria-label={`${label} by ${it.c.name}`}>
       <img src={it.img} alt="" loading="lazy" />
-      {it.video && <video ref={ref} src={it.video} poster={it.img} muted loop playsInline preload="metadata" />}
+      {it.video && <video ref={ref} src={it.video} poster={it.img} muted loop playsInline preload="none" />}
       <span className="wall-kind">{it.kind === "scene" && <span aria-hidden="true">▶</span>}{label}</span>
       <span className="wall-who">
         <Avatar c={it.c} size={22} />
@@ -152,7 +153,7 @@ function Community() {
         </div>
       </div>
       <div className="wall">
-        {shown.map((it, i) => <WallTile key={it.key} it={it} big={f === "all" && i === 0} />)}
+        <Paged key={f} id={`wall-${f}`} items={shown} step={19}>{(it, i) => <WallTile key={it.key} it={it} big={f === "all" && i === 0} />}</Paged>
       </div>
     </>
   );

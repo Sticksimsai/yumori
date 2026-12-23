@@ -46,6 +46,11 @@ const env = process.env;
 const store = await createStore(env);
 const switches = createSwitches({ store, env });
 const canonSet = applyCanon(store);
+{
+  // Baek Ryu launched without a bio and got the start of his drawing notes instead.
+  const b = store.characters.get("baekryu");
+  if (b?.bio && b.look?.startsWith(b.bio.slice(0, 60))) { b.bio = "The storm's in my hands. I'm learning when not to use it."; store.save(); }
+}
 if (canonSet) { await store.save(); console.log(JSON.stringify({ event: "canon_set", id: MASTERMIND })); }
 // LAUNCH_DISABLED=1 turns launches off (used by the private studio preview).
 const launch = env.LAUNCH_DISABLED === "1" ? { missing: ["LAUNCH_DISABLED"] } : loadLaunchConfig(env);

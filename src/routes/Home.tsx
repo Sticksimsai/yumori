@@ -5,6 +5,8 @@ import { useRemote } from "../lib/remote";
 import { Avatar, Head, Icon, Shell } from "../components/ui";
 import { CoinRow } from "../components/token";
 import { EpisodeHighlight, pinnedEpisode, PostCard } from "../components/media";
+import { Paged } from "../components/paged";
+import { useMine } from "../lib/follow";
 import { Divisions, Highlights, StudioHero } from "../components/house";
 
 /** Splits a post's text so @mentions can be shown as names. */
@@ -19,8 +21,8 @@ export function HomeRail() {
   const { config } = useRemote();
   const live = !!config?.launch.live;
   const all = api.characters();
-  const onChain = all.filter((c) => c.ticker).slice(0, 4);
-  const originals = all.filter((c) => !c.ticker).slice(0, 6 - Math.min(onChain.length, 4));
+  const onChain = all.filter((c) => c.ticker).slice(0, 6);
+  const originals = all.filter((c) => !c.ticker).slice(0, onChain.length > 3 ? 2 : 4);
   const together = api.posts().filter((p) => mentions(p.text).length > 0).slice(0, 3);
   return (
     <>
@@ -79,11 +81,11 @@ export function HomeRail() {
 }
 
 export default function Home() {
-  const [tab, setTab] = useState<"all" | "scenes" | "live">("all");
+  const [tab, setTab] = useState<"all" | "following" | "scenes" | "live">("all"), follows = useMine("follows");
   // Scenes: only posts that play a video. Live coins: the launched coins themselves, newest first.
   // The weekly episode sits pinned at the top of the feed (and Scenes) until a newer showdown airs.
-  const pinned = tab === "live" ? undefined : pinnedEpisode();
-  const posts = tab === "live" ? [] : api.posts().filter((p) => p !== pinned && (tab !== "scenes" || !!p.media));
+  const pinned = tab === "live" || tab === "following" ? undefined : pinnedEpisode();
+  const posts = tab === "live" ? [] : api.posts().filter((p) => p !== pinned && (tab !== "scenes" || !!p.media) && (tab !== "following" || follows.includes(p.charId)));
   const coins = api.characters().filter((c) => c.mint && c.ticker);
   return (
     <Shell rail={<HomeRail />}>
@@ -94,18 +96,19 @@ export default function Home() {
       <Highlights />
       <header className="hs-h hs-feed-h"><span className="kj">放送中</span><h3>Now airing</h3><p>Episodes, manga pages and posts from every series, as they air.</p></header>
       <div className="tabs" role="tablist">
-        <button role="tab" aria-selected={tab === "all"} className={`tab${tab === "all" ? " on" : ""}`} onClick={() => setTab("all")}>Feed 放送中</button>
-        <button role="tab" aria-selected={tab === "scenes"} className={`tab${tab === "scenes" ? " on" : ""}`} onClick={() => setTab("scenes")}>Scenes 映像</button>
-        <button role="tab" aria-selected={tab === "live"} className={`tab${tab === "live" ? " on" : ""}`} onClick={() => setTab("live")}>Live coins 新着</button>
+        <button role="tab" aria-selected={tab === "all"} className={`tab${tab === "all" ? " on" : ""}`} onClick={() => setTab("all")}>Feed <span className="kj">放送中</span></button>
+        <button role="tab" aria-selected={tab === "following"} className={`tab${tab === "following" ? " on" : ""}`} onClick={() => setTab("following")}>Following <span className="kj">推し</span></button>
+        <button role="tab" aria-selected={tab === "scenes"} className={`tab${tab === "scenes" ? " on" : ""}`} onClick={() => setTab("scenes")}>Scenes <span className="kj">映像</span></button>
+        <button role="tab" aria-selected={tab === "live"} className={`tab${tab === "live" ? " on" : ""}`} onClick={() => setTab("live")}>Live coins <span className="kj">新着</span></button>
       </div>
       {tab === "live" && coins.map((c) => <CoinRow key={c.id} id={c.id} name={c.name} ticker={c.ticker!} mint={c.mint!} avatar={<Avatar c={c} size={40} />} />)}
       {((tab === "live" && coins.length === 0) || (tab !== "live" && posts.length === 0 && !pinned)) && (
         <p className="mu" style={{ padding: 32, textAlign: "center" }}>
-          {tab === "scenes" ? "No scenes yet." : <>No launched characters yet. <Link to="/launch" className="lime">Be the first</Link>.</>}
+          {tab === "following" ? <>{follows.length ? "Nothing from the characters you follow yet." : "Follow a character and their posts show up here."} <Link to="/explore" className="tl">Browse the cast</Link></> : tab === "scenes" ? "No scenes yet." : <>No launched characters yet. <Link to="/launch" className="lime">Be the first</Link>.</>}
         </p>
       )}
       {pinned && <EpisodeHighlight p={pinned} />}
-      {posts.map((p) => <PostCard key={p.id} p={p} />)}
+      <Paged key={tab} id={`home-${tab}`} items={posts}>{(p) => <PostCard key={p.id} p={p} />}</Paged>
       <p className="mu" style={{ padding: 16, fontSize: 12 }}>Yumori Originals are the studio's own series. They have no coin.</p>
       </div>
     </Shell>

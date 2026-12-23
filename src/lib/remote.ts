@@ -4,8 +4,16 @@ import { mergeRemote, type RemoteState } from "./data";
 /** Base URL of the Yumori service. Unset means the site runs on the example cast alone. */
 export const API = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, "") ?? "";
 
-type Snapshot = { loaded: boolean; version: number; config: RemoteState["config"] | null };
-let snap: Snapshot = { loaded: !API, version: 0, config: null };
+/** `fresh`: the service has answered in this visit, so what is shown is not just what was kept from the last one. */
+type Snapshot = { loaded: boolean; fresh: boolean; version: number; config: RemoteState["config"] | null };
+let snap: Snapshot = { loaded: !API, fresh: !API, version: 0, config: null };
+// The last answer is kept, so a returning visitor sees the real cast at once instead of the samples.
+const KEPT = "yumori.state.1";
+let last = "";
+try {
+  const text = API ? localStorage.getItem(KEPT) : null;
+  if (text) { const s = JSON.parse(text) as RemoteState; mergeRemote(s); last = text; snap = { loaded: true, fresh: false, version: 0, config: s.config }; }
+} catch { /* unreadable or storage off: wait for the service */ }
 const listeners = new Set<() => void>();
 const emit = (next: Partial<Snapshot>) => { snap = { ...snap, ...next }; listeners.forEach((l) => l()); };
 
@@ -15,11 +23,13 @@ export async function refreshRemote(fresh = false) {
   try {
     const res = await fetch(`${API}/v1/state`, fresh ? { cache: "no-store" } : undefined);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const state = (await res.json()) as RemoteState;
+    const text = await res.text(), state = JSON.parse(text) as RemoteState, same = text === last;
     mergeRemote(state);
-    emit({ loaded: true, version: snap.version + 1, config: state.config });
+    if (!same) { last = text; try { localStorage.setItem(KEPT, text); } catch { /* full or off */ } }
+    // Nothing new since last time: leave the page as it is rather than drawing it again.
+    emit({ loaded: true, fresh: true, version: same ? snap.version : snap.version + 1, config: state.config });
   } catch {
-    emit({ loaded: true }); // the example cast still works without the service
+    emit({ loaded: true, fresh: true }); // the example cast still works without the service
   }
 }
 
