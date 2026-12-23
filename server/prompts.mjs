@@ -21,14 +21,15 @@ function voiceLines(cast, lines = []) {
 /** Film grammar per format: `cut` directs the long pieces (short clips use CLIP_*), then how pages and stills are drawn. */
 export const FORMATS = {
   action: {
-    shots: [2, 4],
+    shots: [2, 8],
     panels: [4, 4],
     cut: "Four shots with hard cuts: open on an atmospheric environment or macro insert, then the character, an extreme close-up on the eyes as they commit, then full-body action with big effects animation. Fluid sakuga animation, dynamic camera moves, volumetric light. End on an impact frame.",
     page: "Japanese action manga page, sharp diagonal panel borders, heavy inks, screentone shading, speed lines, dramatic cinematic angles",
     still: "dramatic low angle, strong rim light, cinematic colour grade",
   },
   fight: {
-    shots: [1, 4],
+    shots: [1, 8],
+    panels: [1, 4],
     cut: "A real fight cut like a shonen anime film: a tense stand-off with wind and particles, then fast hard cuts, elemental effects bursting across the frame, impact frames, debris and shockwaves, smear frames, the camera shaking on every hit, one slow-motion beat at the decisive blow. End on a frozen impact frame.",
     page: "shonen fight manga page, explosive diagonal panels, huge impact panel, heavy speed lines, debris, screentone shadows",
     still: "mid-fight impact frame, bodies in full motion, speed lines and smear effects, debris and shockwave in the air, intense expressions, dynamic composition, never posed or resting",
@@ -40,33 +41,35 @@ export const FORMATS = {
     still: "slice-of-life moment, soft natural light, warm colour, lived-in detailed background, relaxed pose, eye-level camera",
   },
   flashback: {
-    shots: [1, 3],
+    shots: [1, 8],
+    panels: [1, 3],
     cut: "One slow continuous take, treated as a memory: desaturated warm sepia palette, soft bloom, heavy vignette, light film scratches and dust, slightly slowed motion. No cuts. End by fading to white.",
     page: "flashback manga page with rounded black panel borders, soft pencil shading, faded edges, gentle and distant",
     still: "a memory: desaturated warm sepia palette, soft bloom, heavy vignette, light film scratches, quiet wide composition",
   },
   montage: {
-    shots: [2, 6],
+    shots: [2, 8],
     panels: [4, 6],
     cut: "A training montage: quick rhythmic cuts showing time passing, each shot at a different time of day, bright daylight colour, effort and repeated failure, ending on one small success.",
     page: "training montage manga page, many small uneven panels showing the same action repeated at different times of day, sweat and motion lines",
     still: "bright daytime training moment, saturated daylight colour, effort and sweat, light comedy",
   },
   duet: {
-    shots: [2, 4],
+    shots: [2, 8],
     panels: [3, 4],
     cut: "A two-character scene cut as shot and reverse shot, the camera favouring faces and reactions, almost no action. End with both characters together in one frame.",
     page: "two-character manga page alternating close-ups of each face, with one wide panel of both together, expressive eyes",
     still: "two characters sharing the frame, medium shot, expressive faces, clear staging",
   },
   oneshot: {
-    shots: [2, 4],
+    shots: [2, 8],
+    panels: [2, 4],
     cut: "One unbroken long take that follows the action without a single cut, the camera whipping around the characters through debris and effects, energy and elements filling the screen, the biggest set piece so far. End on a wide hero frame.",
     page: "one huge double-page-spread manga panel with two small inset panels, extreme foreshortening, heavy speed lines, maximum impact",
     still: "huge dynamic splash-page composition, extreme foreshortening, effects animation, saturated colour",
   },
   setback: {
-    shots: [2, 5],
+    shots: [2, 8],
     panels: [3, 5],
     cut: "Heavy and slow: a defeat. Rain or dusk, long shadows, the camera holding at a distance. End on the character alone, small in the frame.",
     page: "manga page about a failure, uneven panels with sharp diagonal borders, lots of solid black, rain streaks, ending on one large silent panel",
@@ -97,7 +100,7 @@ export const FORMATS = {
  * Short clips (10 to 15 seconds). A clip is one small complete story, so it gets few shots, each long enough to
  * read, and says who is where and what changes. The mood line is all that differs between beats.
  */
-export const clipShots = (seconds) => (seconds > 10 ? [2, 4] : [2, 3]);
+export const clipShots = (seconds) => (seconds > 10 ? [5, 8] : [4, 6]);
 const CLIP_MOOD = {
   action: "Bright, confident adventure energy. Real physical action with weight.",
   fight: "A real fight with weight behind every hit, staged so it is always clear who is winning.",
@@ -108,7 +111,7 @@ const CLIP_MOOD = {
   oneshot: "The biggest fight of the season: large scale, big hand-drawn effects, the camera moving with the fighters.",
   quiet: "Slow, warm and close. Small gestures.",
 };
-const CLIP_CUT = (n) => `One short complete scene in ${n} clear shot${n > 1 ? "s" : ""}, in one place, in continuous time. Every shot is held long enough to read. Keep characters recognisable: faces and whole or half bodies in frame, not isolated hands, feet or objects. It is always clear who is where and what they are doing. The last shot holds still on the outcome for the final second.`;
+const CLIP_CUT = (n) => `One short complete scene in ${n} clear shot${n > 1 ? "s" : ""}, in one place, in continuous time. Every shot has one clear action. Keep characters recognisable: faces and whole or half bodies in frame, not isolated hands, feet or objects. It is always clear who is where and what they are doing. The last shot stays on the outcome.`;
 const CLIP_LOOK = "Theatrical anime film quality: motivated camera, shallow depth of field, volumetric light, richly painted environment, fluid sakuga animation on the key movement.";
 /** An opponent who is not in the cast has no picture to copy, so their written look goes into every prompt. */
 const opponent = (foe) => (foe?.look ? `The opponent, ${foe.name}: ${foe.look} ` : "");
@@ -140,6 +143,36 @@ export function mangaPrompt(cast, shots, name = "action", foe) {
     `Original character${cast.length > 1 ? "s, taken from the reference images" : ""}: ${everyone(cast)} ${headcount(cast)} ${opponent(foe)}` +
     b.map((shot, i) => `Panel ${i + 1}: ${shot}`).join(" ")
   );
+}
+
+/** The first words of a look: the reference picture carries the rest. */
+const brief = (look) => { const cut = look.slice(0, 150); return look.length <= 150 ? look : cut.slice(0, Math.max(cut.lastIndexOf(","), cut.lastIndexOf("."), 60)); };
+
+/**
+ * A short clip for Kling 4.5 reference-to-video, laid out the way it follows best: sound, who is who (picture N is
+ * <<<image_N>>>), one light, then every shot with its own time, camera and action. Kling cuts at the written times.
+ */
+export function clipPrompt(cast, shots, { cuts, seconds = 10, sound, lines = [], format: name = "action", light, foe, refs = [] } = {}) {
+  const b = checkShots(shots, name);
+  const even = seconds / b.length;
+  const len = cuts?.length === b.length ? cuts : b.map(() => even);
+  const who = (p) => { const n = refs.findIndex((r) => r.for === p.name); return `${p.name.toUpperCase()}${n >= 0 ? ` (<<<image_${n + 1}>>>)` : ""}: ${brief(p.look)}`; };
+  const upper = (id) => (cast.find((p) => p.id === id)?.name ?? id).toUpperCase();
+  let at = 0;
+  const timed = b.map((shot, i) => {
+    const from = at, to = i === b.length - 1 ? seconds : Math.round((at + len[i]) * 10) / 10;
+    at = to;
+    return `${i + 1} (${from}-${to}s) ${shot}${lines.filter((l) => l.shot === i + 1).map((l) => ` ${upper(l.speaker)}: \u300c${l.jp}\u300d`).join("")}`;
+  });
+  return [
+    `SOUND. ${(sound || "Scene effects and breathing.").slice(0, 220)}`,
+    `${seconds}-second hand-drawn anime film. ${CLIP_MOOD[name] ?? CLIP_MOOD.action}`,
+    `CHARACTERS. ${cast.map(who).join(". ")}. Exactly the designs of the reference images. ${foe?.look ? `${foe.name.toUpperCase()}: ${brief(foe.look)}. ` : ""}${headcount(cast)} No blood.`,
+    `EDITING. ${b.length} shots, hard cuts only, at the written times; each cut picks up the last move from a new angle. No repeats, fades or black frames. No shot stands still for more than a second and a half. ${light ? `${light}.` : ""}`,
+    `LOOK. Hand-drawn 2D anime feature film: sharp ink line, hard-edged cel shadows, richly painted backgrounds, smears and speed on fast motion, strong readable faces. No text, subtitles or captions.`,
+    `SHOTS.\n${timed.join("\n")}`,
+    lines.length ? "TALK. Only the written lines, in Japanese, each by the one named, mouth moving. No subtitles." : "TALK. Nobody speaks.",
+  ].join("\n\n");
 }
 
 /**

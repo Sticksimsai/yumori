@@ -90,11 +90,11 @@ const LIGHTS = ["golden hour", "storm light and driving rain", "neon night", "ha
  * How a clip opens. These rotate, so clips stop sharing one skeleton (object close-up, eyes, leap, freeze).
  */
 const OPENINGS = [
-  "Open in the middle of the problem: something is already going wrong in the first second.",
-  "Open on both sides of the situation in one wide shot, so who wants what is clear at a glance.",
-  "Open on the character's face reacting to something, then show what it is.",
-  "Open on someone else asking, blocking or taking something, before the main character answers.",
-  "Open on the character already doing the thing they came to do, and interrupt them.",
+  "Something is already going wrong: a fall, a break, a blow in mid-swing.",
+  "Someone is already running at, or away from, something close behind them.",
+  "Someone grabs, blocks or drags the main character before they can react.",
+  "The main character strikes first and it does not work.",
+  "Two people both already have hold of the same thing.",
 ];
 /** Training is the easiest beat to repeat (fail, fail, fail, succeed), so each one is built on a different situation. */
 const TRAININGS = [
@@ -291,7 +291,8 @@ const WRITE_TOOL = {
   input_schema: {
     type: "object",
     properties: {
-      story: { type: "object", properties: { want: { type: "string" }, problem: { type: "string" }, outcome: { type: "string" } } },
+      story: { type: "object", properties: { want: { type: "string" }, turn: { type: "string" }, outcome: { type: "string" } } },
+      cuts: { type: "array", items: { type: "number" } }, light: { type: "string" },
       setting: { type: "string" }, shots: { type: "array", items: { type: "string" } },
       dialogue: { type: "array", items: { type: "object", properties: { shot: { type: "integer" }, speaker: { type: "string" }, jp: { type: "string" }, en: { type: "string" } }, required: ["shot", "speaker", "jp", "en"] } },
       title: { type: "object", properties: { jp: { type: "string" }, en: { type: "string" } } },
@@ -320,7 +321,7 @@ export async function writeBeat({ env = process.env, fetcher = fetch, character:
   const f = FORMATS[beat.type === "still" ? "keyart" : beat.format];
   const [min, max] = clip ? clipShots(length) : f.panels ?? f.shots;
   const maxLines = long ? 6 : clip ? 2 : 3;
-  const shotMax = clip ? 230 : 280;
+  const shotMax = 290;
   const brief = {
     character: { id: c.id, name: c.name, world: c.world, look: c.look, voice: c.bio, changes_so_far: c.traits ?? [], bible: c.bible },
     with: p ? { id: p.id, name: p.name, look: p.look, voice: p.bio, bible: p.story?.bible, shared_history: log.filter((l) => l.with === p.id).slice(-4).map((l) => l.summary) } : undefined,
@@ -368,18 +369,22 @@ export async function writeBeat({ env = process.env, fetcher = fetch, character:
           "If already_done_for_this_beat is given, do not reuse those situations or their structure (above all not failing over and over and then succeeding once, and no counting of attempts). " +
           "If also_in_scene is given, that character is on screen in this scene and does what world_story.this_beat says. Name at most three characters in the shots, and only ones this scene really shows; always call them by their exact name, never by a description. Someone without an entry in dialogue's speaker list has no lines: show what they feel instead, and never give their words to another character. " +
           (clip
-            ? `This is a ${length}-second clip, and most people who see it have seen nothing else. Tell ONE small complete story: somebody wants one simple thing, one thing is in the way, and by the last shot something has visibly changed. Decide that first and put it in story {"want", "problem", "outcome"}, each under 12 words. It must be understood with the sound off and without knowing any earlier episode; season_plan and history decide what it is about, but anything the viewer needs has to be visible in the clip. ` +
-              "One place, one continuous moment: no time jumps, no montage, no cutaways, no memory cuts (a flashback beat is simply the remembered moment itself, played straight). " +
-              "The first shot shows who it is, where they are and what the problem is, following opening; never start on an object, a hand, feet, a droplet or a texture. Each shot is ONE clear action with faces or bodies in frame. The last shot shows the outcome and stays on it; never end on an impact frame or in mid-air. " +
-              "Dialogue is one or two plain lines, together under 28 Japanese characters: what they want, refuse or feel right now. No riddles, no lore, no mention of people or events the viewer cannot see. "
+            ? `This is a ${length}-second clip, and most people who see it have seen nothing else. It has to hit: a small complete story with a jolt in it. Decide three things first and put them in story: "want" (what somebody is trying to do, with something real to lose), "turn" (the thing the viewer does not expect: a reversal, a betrayal, a save, a reveal of who was behind it) and "outcome" (what is different at the end, and what it cost), each under 14 words. It must land with the sound off and without knowing any earlier episode; season_plan and history decide what it is about, but everything the viewer needs has to happen on screen. ` +
+              "Make it physical. The want, the turn and the outcome are all things bodies DO: a hand that catches, a grip that opens, a door held shut, a blade stopped, someone shoved clear. Never two people standing and talking, never a feeling explained in a line, never an outcome that is only a look or an agreement. If the plan's beat is a conversation, find the action that says the same thing. " +
+              `Direct it shot by shot: ${min} to ${max} shots (fights and chases at the top of that range), and give "cuts", the seconds each shot lasts, adding up to ${length}, none under 1.2 (action 1.2 to 2, a face or a reveal 1.8 to 2.5). ` +
+              "Write every shot as: SHOT SIZE AND ANGLE, CAMERA MOVE: what happens. For example \"STEEP HIGH ANGLE down his arm, HANDHELD: the steel fingers spring open and she drops away from the camera, hand still stretched up to him.\" Sizes and angles: EXTREME CLOSE-UP, CLOSE, MEDIUM, LOW ANGLE, STEEP HIGH ANGLE, OVER-THE-SHOULDER past a name, POV of a name, DUTCH ANGLE, WIDE. Moves: FAST PUSH-IN, PULL-BACK REVEAL, WHIP PAN, TRACKING, HANDHELD, QUARTER ORBIT. No two neighbouring shots share a size and angle; WIDE once at most. " +
+              "Each shot is one or two fast, exact moves with strong verbs (snaps, slams, wrenches, bursts), staged in depth with one person near the camera and one far, and a readable face wherever a face matters. The next shot picks up the last movement. Something is always moving; nothing is held still. " +
+              "Shot 1 is already in the action, following opening, with the person and the danger both in frame; never a landscape, never a detail on its own. The turn gets the boldest angle or the closest shot. The last shot is the strongest picture of what changed. One place and one stretch of time, unless a memory or a reveal needs one hard cut to the present at the end. " +
+              "Dialogue is at most two short lines, together under 24 Japanese characters, thrown out in the middle of the action by someone whose face is in that shot: a name, an order, a refusal. No riddles, no lore. " +
+              "\"light\" is the time of day and three colours for the whole clip, under 20 words. "
             : "Write shots like a film storyboard: open on atmosphere or a macro detail, use close-ups on eyes and hands, give fights real choreography and visible elemental effects. ") +
           "If continuity is given, this is a later season of a running series: follow continuity.instruction, and keep returning opponents' names and looks exactly as in continuity.rivals. Callbacks to earlier seasons are brief desaturated memory cuts, and every one must be motivated and bridged: first show what triggers it in the present (a sound, an object, a wound, the rival's face), cut into the memory on a matching shape or motion (cracked stone to the cracked lakebed, a ringing bell to the remembered bell), keep the same object or pose in the memory, and return to the present on that same object, with the colour coming back. Never drop a memory in cold between two unrelated shots. " +
-          (clip && (beat.kind === "showdown" || beat.kind === "setback") ? "This is a fight told in a few shots: make the opponent's one advantage obvious, show the single decision that settles it, and end on what it cost. The partner, if given, does the thing that matters. " : beat.kind === "showdown" || beat.kind === "setback" ? "This is a fight. Direct it like the best anime fight scenes: one simple goal the viewer gets in two seconds; the opponent has a clear rule (something they can do that the hero cannot beat head-on), the hero's first attack fails against that rule, then the hero notices something and the counter exploits it; scale escalates shot to shot and never steps back down; every shot leaves in motion and the next shot picks up that motion (match on action, a blast becomes a dash becomes a leap); contrast huge wides with extreme macro inserts (an eye narrowing, a hand tightening, a crack spreading); show faces acting, big readable expressions and reactions, not blank poses; keep one dominant colour pair for the whole fight (glowing effects on near-black), with effects carrying each shot into the next, the camera always moving and no static talking pauses, Ballista style; the partner, if given, is in the fight and does something that matters; end on the cost and a callback to something planted in the first shot. " : "") +
+          (clip && (beat.kind === "showdown" || beat.kind === "setback") ? "This is a fight: show the opponent's one advantage in the first two shots, let the hero's attack fail against it, then one decision settles it, and end on what it cost. The partner, if given, does the thing that matters. " : beat.kind === "showdown" || beat.kind === "setback" ? "This is a fight. Direct it like the best anime fight scenes: one simple goal the viewer gets in two seconds; the opponent has a clear rule (something they can do that the hero cannot beat head-on), the hero's first attack fails against that rule, then the hero notices something and the counter exploits it; scale escalates shot to shot and never steps back down; every shot leaves in motion and the next shot picks up that motion (match on action, a blast becomes a dash becomes a leap); contrast huge wides with extreme macro inserts (an eye narrowing, a hand tightening, a crack spreading); show faces acting, big readable expressions and reactions, not blank poses; keep one dominant colour pair for the whole fight (glowing effects on near-black), with effects carrying each shot into the next, the camera always moving and no static talking pauses, Ballista style; the partner, if given, is in the fight and does something that matters; end on the cost and a callback to something planted in the first shot. " : "") +
           "Vary what the body is doing: do not repeat the sitting, resting, eating, sipping tea or gazing-into-the-distance poses that fill the recent history. Characters fight, train, argue, run, work and change. If a direction is given, follow it; if a camera is given, frame the shot that way. " +
           (beat.grand ? "This is a GRAND SHOWDOWN, the arc's final battle and the biggest fight in the series so far, a long film-length sequence in acts: standoff, opening clash, the opponent overwhelms the hero, low point, the ally steps in, the hero's power surges with a brief motivated memory, the decisive final exchange, the costly aftermath. Every shot is a set piece. Give it a title. " : "") +
           (long && !beat.grand ? "This is the weekly long episode: one complete day in the character's life, shot by shot in time order from first light to deep night, each shot naming its time of day. Give the day a real storyline: a want in the morning, a complication by afternoon, a turn at dusk and a quiet resolution at night, building on the history. If a partner is given, they share part of the day. " : "") +
           (beat.type === "still" || clip ? "" : "Make it a talking scene: the characters speak to each other (or the character speaks to someone or something present), with reactions and shot-reverse-shot, like real anime dialogue. ") +
-          `Answer by calling write_beat (or, if no tool is available, with one JSON object only) with these fields: {${clip ? '"story": {"want", "problem", "outcome"}, ' : ""}"setting": "where and when, under 12 words", "shots": [${min === max ? min : `${min} to ${max}`} strings, each one camera shot in ${clip ? "under 30 words (220 characters at most), a complete sentence" : "under 40 words"}: framing, action, expression, no quoted speech], ` +
+          `Answer by calling write_beat (or, if no tool is available, with one JSON object only) with these fields: {${clip ? '"story": {"want", "turn", "outcome"}, "cuts": [seconds per shot], "light": "...", ' : ""}"setting": "where and when, under 12 words", "shots": [${min === max ? min : `${min} to ${max}`} strings, each one camera shot in ${clip ? "20 to 35 words (280 characters at most), complete" : "under 40 words"}: framing, action, expression, no quoted speech], ` +
           (beat.type === "still" ? "" : `"dialogue": [${long ? "3 to 6" : clip ? "1 or 2" : "1 to 3"} objects {"shot": the shot number it is spoken in, "speaker": "${c.id}"${p ? ` or "${p.id}"` : ""}${guest ? ` or "${guest.id}"` : ""}, "jp": "the line in natural spoken Japanese, under ${clip ? 16 : 30} characters", "en": "English subtitle, under 70 characters"}], `) +
           (long ? '"title": {"jp": "episode title in Japanese, under 12 characters", "en": "English title, under 40 characters"}, ' : "") +
           '"sound": "sound effects and music in under 25 words", "caption": "what the character posts with it, under 200 characters: first person, in their own anime-character voice, about this exact moment and what it changes in them (resolve, a wound, a bond, a grudge, pride). Mix Japanese and English naturally, the way anime fans and characters talk: a short Japanese line or words (like まだだ, 次は負けない, いくぞ, 仲間) with the feeling carried in English. Dramatic, earnest or cocky to fit them, never flat or generic, no hashtags or emoji. Someone who has never seen this character must be able to tell what just happened", ' +
@@ -412,7 +417,7 @@ export async function writeBeat({ env = process.env, fetcher = fetch, character:
     const shots = (Array.isArray(out.shots) ? out.shots.map((s) => sentences(text(s, 2000), shotMax).replace(/…$/, "")).filter(Boolean) : []).slice(0, max);
     // Only the scene partner may be mentioned: any other @handle loses its @.
     const caption = text(out.caption, 240).replace(/https?:\S+/g, "").replace(/@([a-z0-9-]+)/gi, (m, id) => (id.toLowerCase() === p?.id ? m : id));
-    if (shots.length < min || caption.length < 4 || !text(out.summary, 140)) {
+    if (shots.length < (clip ? 2 : min) || caption.length < 4 || !text(out.summary, 140)) {
       console.warn("writer_rejected", c.id, beat.kind, { shots: shots.length, min, caption: caption.length, summary: !!text(out.summary, 140) });
       return null;
     }
@@ -427,8 +432,12 @@ export async function writeBeat({ env = process.env, fetcher = fetch, character:
       ? { name: text(out.foe.name, 40), look: text(out.foe.look, 220) } : undefined;
     const b = out.bible && typeof out.bible === "object" && !c.bible ? Object.fromEntries(["want", "wound", "flaw", "theme", "fighting_style", "speech"].map((k) => [k, text(out.bible[k], 140)]).filter(([, v]) => v)) : undefined;
     const look = beat.evolves ? text(out.new_look, 120) : "";
-    const tale = clip && out.story ? Object.fromEntries(["want", "problem", "outcome"].map((k) => [k, text(out.story[k], 120)])) : undefined;
-    return { shots, lines, title, foe, story: tale, newLook: look.length >= 8 ? look : undefined, bible: b && Object.keys(b).length >= 4 ? b : undefined, setting: text(out.setting, 80), sound: text(out.sound, 180), caption, summary: text(out.summary, 140), reply: p ? text(out.reply, 200).replace(/https?:\S+/g, "").replace(/@([a-z0-9-]+)/gi, "$1") || undefined : undefined };
+    // Seconds per shot, scaled to the clip's length; anything unusable falls back to equal shots.
+    const raws = clip && Array.isArray(out.cuts) && out.cuts.length === shots.length && out.cuts.every((n) => Number(n) > 0) ? out.cuts.map((n) => Math.max(1.2, Math.min(4, Number(n)))) : undefined;
+    const total = raws?.reduce((a, n) => a + n, 0);
+    const cuts = raws?.map((n) => Math.round((n * length * 10) / total) / 10);
+    const tale = clip && out.story ? Object.fromEntries(["want", "turn", "outcome"].map((k) => [k, text(out.story[k], 120)])) : undefined;
+    return { shots, cuts, light: clip ? text(out.light, 160) || undefined : undefined, lines, title, foe, story: tale, newLook: look.length >= 8 ? look : undefined, bible: b && Object.keys(b).length >= 4 ? b : undefined, setting: text(out.setting, 80), sound: text(out.sound, 180), caption, summary: text(out.summary, 140), reply: p ? text(out.reply, 200).replace(/https?:\S+/g, "").replace(/@([a-z0-9-]+)/gi, "$1") || undefined : undefined };
   } catch (e) {
     console.warn("writer_failed", c.id, beat.kind, e instanceof Error ? e.message : e);
     return null;
@@ -718,7 +727,7 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
     const written = await writeOrRetry({ env, fetcher, ledger, character: { ...c, traits: c.story.traits, bible: c.story.bible }, partner, beat: shape, log: c.story.log, recent, plan, avoid: avoidFor(c), canon: canonFor(c, all, { season, kind }), guest, used: usedFor(c, kind, all), opening: OPENINGS[(season + hash(c.id)) % OPENINGS.length] });
     if (!written) return null;
     const cast = named(written.shots, [c, partner, guest].filter(Boolean), all);
-    const piece = render ? await pipeline.create({ kind: "scene", format: shape.format, viaPage: shape.viaPage !== false, seconds: shape.seconds, cast: cast.map(entry), shots: written.shots, sound: written.sound, lines: written.lines, test: true, meta: { test: `${id}:${kind}`, foe: written.foe } }) : null;
+    const piece = render ? await pipeline.create({ kind: "scene", format: shape.format, viaPage: shape.viaPage !== false, seconds: shape.seconds, cast: cast.map(entry), shots: written.shots, cuts: written.cuts, light: written.light, sound: written.sound, lines: written.lines, test: true, meta: { test: `${id}:${kind}`, foe: written.foe } }) : null;
     return { id: piece?.id, cast: cast.map((p) => p.id), ...written, bible: undefined };
   }
 
@@ -757,13 +766,13 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
     // earlier beat only takes the clip if the wait will be over again by the time the finale is due.
     const left = ARC.length - 1 - (c.story.beat % ARC.length);
     const untilFinale = left * Math.max(0, Number(env.LAUNCHED_SCENE_MIN ?? 60)) * 60_000 * pace(c.id);
-    const keyBeat = beat.kind === "showdown" || (season === 0 && beat.kind === "origin") || (KEY_BEATS.includes(beat.kind) && untilFinale >= videoGap);
+    const keyBeat = beat.kind === "showdown" || (season === 0 && beat.kind === "origin") || ((KEY_BEATS.includes(beat.kind) || visitorFor(c, all, season, beat.kind)) && untilFinale >= videoGap);
     const videoOk = !c.sample && keyBeat && budget().state !== "no_video" && now().getTime() - (c.story.videoAt ? Date.parse(c.story.videoAt) : 0) >= videoGap;
     const shaped = (b) => {
       if (grand) return b;
       const direction = beat.kind === "training" ? TRAININGS[(season + hash(c.id)) % TRAININGS.length] : b.direction;
       // Any turning point can be a clip; a defeat is only drawn as a page when there is no clip for it.
-      if (videoOk && KEY_BEATS.concat("origin").includes(beat.kind)) return { ...b, direction, type: "scene", seconds: b.seconds ?? 10 };
+      if (videoOk) return { ...b, direction, type: "scene", seconds: b.seconds ?? 10 };
       return b.type === "scene" ? { ...b, direction, type: "page", viaPage: true, seconds: undefined } : { ...b, direction };
     };
     let shape = shaped(solo);
@@ -805,6 +814,8 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
       seconds: grand ? Math.min(45, Math.max(20, Number(env.GRAND_SECONDS) || 45)) : shape.seconds,
       cast: named(shots, [c, partner, third ?? guest].filter(Boolean), all).map(entry),
       shots,
+      cuts: shots === brief.shots ? brief.cuts : undefined,
+      light: brief.light,
       sound: brief.sound,
       lines: brief.lines ?? [],
       meta: { subject: c.id, beat: beat.kind, ep: c.story.beat + 1, season, foe: brief.foe, story: brief.story, guest: guest?.id, shots: shots.length, caption: brief.caption || `${c.name}, episode ${c.story.beat + 1}`, summary: brief.summary, setting: brief.setting, lines: brief.lines?.length ? brief.lines : undefined, reply: brief.reply, partner: partner?.id, trait, grand: grand || undefined, title: grand ? brief.title : undefined },
