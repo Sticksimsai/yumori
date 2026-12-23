@@ -12,6 +12,8 @@ const BASE = "https://api.higgsfield.ai";
 export const SCENE_MODEL = "alibaba/happy-wan/reference-to-video";
 /** Long episodes: Kling 4.5 animates a whole day from one opening frame, with native Japanese audio. */
 export const EPISODE_MODEL = "kling-video/v4.5-preview/image-to-video";
+/** Short clips: Kling 4.5 from one picture per character, cut at the times the script gives. */
+export const CLIP_MODEL = "kling-video/v4.5-preview/reference-to-video";
 export const TERMINAL = new Set(["completed", "failed", "nsfw", "canceled"]);
 
 export class HiggsfieldError extends Error {

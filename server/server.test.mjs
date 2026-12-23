@@ -13,7 +13,7 @@ import { createPreviews } from "./preview.mjs";
 import { ARC, ORDERS, createStory, writeBeat } from "./story.mjs";
 
 const pump = createRequire(import.meta.url)("@pump-fun/pump-sdk");
-const env = { HF_API_KEY_ID: "id", HF_API_KEY_SECRET: "secret", PUBLIC_SITE_URL: "https://example.test", DAILY_SCENE_CAP: "2" };
+const env = { CLIP_ENGINE: "wan", HF_API_KEY_ID: "id", HF_API_KEY_SECRET: "secret", PUBLIC_SITE_URL: "https://example.test", DAILY_SCENE_CAP: "2" };
 const beats = ["wide shot of the ship", "close-up of her eyes", "her hand on the lever", "the ship hits the storm"];
 
 function fakeHiggsfield() {
@@ -1113,24 +1113,36 @@ test("clips: a small complete story, everyone shown is sent with their picture, 
   const writer = async (_url, init) => {
     const body = JSON.parse(init.body);
     bodies.push(body);
-    const out = { story: { want: "to leave", problem: "the gate is held", outcome: "she stays" }, setting: "a gate", shots: ["Mika walks to the gate.", long, "Mika lowers her bow and stays.", "A fourth shot.", "A fifth shot."], dialogue: [{ shot: 1, speaker: "mika", jp: "通して", en: "Let me through." }, { shot: 2, speaker: "mika", jp: "お願い", en: "Please." }, { shot: 3, speaker: "mika", jp: "わかった", en: "Fine." }], sound: "wind", caption: "she stayed", summary: "Mika stayed" };
+    const out = { story: { want: "to leave", turn: "the gate is held", outcome: "she stays" }, cuts: [1, 2, 3, 2, 2], light: "Night throughout", setting: "a gate", shots: ["Mika walks to the gate.", long, "Mika lowers her bow and stays.", "A fourth shot.", "A fifth shot."], dialogue: [{ shot: 1, speaker: "mika", jp: "通して", en: "Let me through." }, { shot: 2, speaker: "mika", jp: "お願い", en: "Please." }, { shot: 3, speaker: "mika", jp: "わかった", en: "Fine." }], sound: "wind", caption: "she stayed", summary: "Mika stayed" };
     return { ok: true, status: 200, json: async () => ({ content: [{ type: "tool_use", input: out }] }) };
   };
-  const { hf, store, pipeline, story } = studio({ ANTHROPIC_API_KEY: "k", PAUSE_UNTIL: "2999-01-01T00:00:00Z" }, writer);
+  const { hf, store, pipeline, story } = studio({ ANTHROPIC_API_KEY: "k", CLIP_ENGINE: "kling", PAUSE_UNTIL: "2999-01-01T00:00:00Z" }, writer);
   await assert.rejects(story.tick("mika"), /paused/);
   const out = await story.audition("mika", "setback", { render: true });
-  assert.equal(out.shots.length, 3);
-  assert.ok(out.shots.every((s) => s.length <= 230 && /[.]$/.test(s)));
+  assert.equal(out.shots.length, 5);
+  assert.equal(Math.round(out.cuts.reduce((a, n) => a + n, 0)), 10);
+  assert.ok(out.shots.every((s) => s.length <= 290 && /[.]$/.test(s)));
   assert.equal(out.lines.length, 2);
   assert.deepEqual(out.cast, ["mika", "oni"]); // Oni was only named in the text
   assert.match(bodies.at(-1).system, /10-second clip/);
   assert.doesNotMatch(bodies.at(-1).system, /macro detail/);
-  hf.finishAll(); await pipeline.advanceAll();
   const sent = JSON.parse(hf.calls.filter((c) => c.init.method === "POST").at(-1).init.body);
-  assert.equal(sent.image_urls.length, 3); // the page, Mika, Oni
-  assert.match(sent.prompt, /last shot holds still on the outcome/);
+  assert.equal(sent.image_urls.length, 2); // Mika, Oni: no manga page on this route
+  assert.match(sent.prompt, /MIKA \(<<<image_1>>>\)/);
+  assert.match(sent.prompt, /ONI \(<<<image_2>>>\)/);
+  assert.match(sent.prompt, /1 \(0-1\.2s\) Mika walks to the gate\. MIKA: \u300c通して\u300d/);
+  assert.match(sent.prompt, /-10s\) A fifth shot\./);
   hf.finishAll(); await pipeline.advanceAll();
+  assert.ok(pipeline.list()[0].videoUrl);
   // A trial is never posted and never moves the story.
   assert.equal(store.posts.length, 0);
   assert.equal(store.characters.get("mika").story?.beat ?? 0, 0);
+});
+
+test("clips: if the clip model refuses the order, the older route makes it", async () => {
+  const hf = fakeHiggsfield();
+  const fetcher = async (u, init) => (init?.method === "POST" && String(u).includes("reference-to-video") && String(u).includes("kling") ? { ok: false, status: 422, json: async () => ({ detail: "unknown field" }), text: async () => "{}" } : hf.fetcher(u, init));
+  const pipeline = createPipeline({ env: { ...env, CLIP_ENGINE: "kling" }, fetcher });
+  const s = await pipeline.create({ cast: ["arashi"], shots: ["one", "two", "three", "four"] });
+  assert.equal(s.state, "manga");
 });
