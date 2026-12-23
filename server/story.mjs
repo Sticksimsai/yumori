@@ -672,7 +672,11 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
   }
 
   /** What this character's recent story has worn out: words used again and again in their last summaries and settings. */
-  const avoidFor = (c) => overused([...c.story.log.slice(-14), ...(c.story.moments ?? []).slice(-8)].flatMap((l) => [l.summary, l.setting]));
+  const avoidFor = (c) => {
+    // Names are not worn-out images: banning them made the writer say "the gambler" instead of Sento.
+    const names = new Set([...roster().map((o) => o.name), ...(c.story.foes ?? []).map((f) => f.name), ...Object.values(c.story.plans ?? {}).flatMap((p) => [p?.antagonist?.name, p?.place])].join(" ").toLowerCase().split(/[^a-z'-]+/).map((w) => w.replace(/(?:'s|s)$/, "")));
+    return overused([...c.story.log.slice(-14), ...(c.story.moments ?? []).slice(-8)].flatMap((l) => [l.summary, l.setting]), 40).filter((w) => !names.has(w)).slice(0, 12);
+  };
 
   /**
    * The plan for this character's current season, written once when the season starts (one retry on the next
