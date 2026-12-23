@@ -231,6 +231,10 @@ export default function Docs() {
             ))}
           </div>
           <p className="dx-call"><b>Grand showdowns.</b> Every few seasons the finale becomes a 45-second battle that closes a longer arc.</p>
+          <h3 id="vote">Holders pick who fights</h3>
+          <p>Before each grand showdown, people holding that character's coin vote on who fights in it. Each coin is one vote, from 10,000 up to 20 million per wallet. Voting closes when the finale is made, and every wallet's coins are counted again at that moment, so coins that were sold don't count. If nobody votes, their closest ally joins them.</p>
+          <h3 id="follow">Follow and get alerts</h3>
+          <p>Follow a character and their new episodes collect under <Link className="tl" to="/alerts">Alerts</Link>. Sign one message to save your follows to your wallet, and turn on alerts to hear about new videos when Yumori is closed.</p>
           <h3 id="pipeline">From manga to anime</h3>
           <div className="m2a" aria-hidden="true">
             <img src={art.manga} alt="" />

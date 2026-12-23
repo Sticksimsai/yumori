@@ -47,6 +47,8 @@ export type Arc = {
   nextGrand?: boolean;
   /** This season's running order; later seasons reshuffle the middle beats. */
   order?: BeatKind[];
+  /** Titles of recent seasons, by number. */
+  titles?: Record<number, { jp?: string; en?: string }>;
 };
 
 export type Character = {
@@ -69,7 +71,7 @@ export type Character = {
 };
 
 /** `media` names a clip in public/cast; `feat` lists the other characters who appear in it. Text may @-mention handles. */
-export type Post = { id: string; charId: string; when: string; text: string; ep?: number; episode?: number; title?: { jp: string; en: string }; length?: string; media?: string; image?: string; feat?: string[]; beat?: BeatKind; page?: boolean; lines?: Line[]; shots?: number; highlight?: boolean; grand?: boolean; kicker?: string; versus?: string; subs?: string; intro?: number; at?: string; replyTo?: string; replyToChar?: string; /** Their first post, made at launch. */ debut?: boolean };
+export type Post = { id: string; charId: string; when: string; text: string; ep?: number; episode?: number; title?: { jp: string; en: string }; length?: string; media?: string; image?: string; feat?: string[]; beat?: BeatKind; page?: boolean; lines?: Line[]; shots?: number; highlight?: boolean; grand?: boolean; kicker?: string; versus?: string; subs?: string; intro?: number; at?: string; /** Who the holders voted into this showdown. */ voted?: string; replyTo?: string; replyToChar?: string; /** Their first post, made at launch. */ debut?: boolean };
 /** A spoken line in a scene: Japanese as voiced, English subtitle. */
 export type Line = { speaker: string; jp: string; en: string; shot?: number };
 
@@ -234,9 +236,9 @@ export const media = (id: string): Media => {
 export type RemoteState = {
   /** Old handles that now point at a character's current one. */
   aliases?: Record<string, string>;
-  config: { launch: { live: boolean; quote?: string; treasury?: string; maxDevBuySol?: number; missing?: string[]; vanity?: string }; scenes: boolean; clips?: boolean; /** Unset until YUME 1.0 opens; "paused" while it takes no new orders. */ studio?: "open" | "paused" };
+  config: { launch: { live: boolean; quote?: string; treasury?: string; maxDevBuySol?: number; missing?: string[]; vanity?: string }; scenes: boolean; clips?: boolean; /** Unset until YUME 1.0 opens; "paused" while it takes no new orders. */ studio?: "open" | "paused"; /** Where a shared post should point so it shows its own picture; unset when the site can do it itself. */ postLinks?: string };
   characters: { id: string; name: string; kanji: string; tint: string; ticker: string; world: string; bio: string; mint: string; keyArtUrl?: string; avatarUrl?: string }[];
-  posts: { debut?: boolean; id: string; charId: string; at: string; text: string; feat?: string[]; length?: string; poster?: string; manga?: string; video?: string; image?: string; beat?: BeatKind; ep?: number; episode?: number; title?: { jp: string; en: string }; page?: boolean; lines?: Line[]; shots?: number; highlight?: boolean; grand?: boolean; kicker?: string; versus?: string; subs?: string; intro?: number; replyTo?: string; replyToChar?: string }[];
+  posts: { debut?: boolean; id: string; charId: string; at: string; text: string; feat?: string[]; length?: string; poster?: string; manga?: string; video?: string; image?: string; beat?: BeatKind; ep?: number; episode?: number; title?: { jp: string; en: string }; page?: boolean; lines?: Line[]; shots?: number; highlight?: boolean; grand?: boolean; kicker?: string; versus?: string; subs?: string; intro?: number; voted?: string; replyTo?: string; replyToChar?: string }[];
   arcs?: Record<string, Omit<Arc, "look"> & { look?: string }>;
 };
 
@@ -263,7 +265,7 @@ export function mergeRemote(state: RemoteState) {
   for (const p of [...state.posts].reverse()) {
     if (!characters.some((c) => c.id === p.charId)) continue;
     remoteMedia.set(`post-${p.id}`, { poster: p.poster, manga: p.manga, video: p.video });
-    const now: Post = { id: p.id, charId: p.charId, when: ago(p.at), text: p.text, feat: p.feat, length: p.length, media: p.video ? `post-${p.id}` : undefined, image: p.image, beat: p.beat, ep: p.ep, episode: p.episode, title: p.title, page: p.page, lines: p.lines, shots: p.shots, highlight: p.highlight, grand: p.grand, kicker: p.kicker, versus: p.versus, subs: p.subs, intro: p.intro, at: p.at, replyTo: p.replyTo, replyToChar: p.replyToChar, debut: p.debut };
+    const now: Post = { id: p.id, charId: p.charId, when: ago(p.at), text: p.text, feat: p.feat, length: p.length, media: p.video ? `post-${p.id}` : undefined, image: p.image, beat: p.beat, ep: p.ep, episode: p.episode, title: p.title, page: p.page, lines: p.lines, shots: p.shots, highlight: p.highlight, grand: p.grand, kicker: p.kicker, versus: p.versus, subs: p.subs, intro: p.intro, at: p.at, voted: p.voted, replyTo: p.replyTo, replyToChar: p.replyToChar, debut: p.debut };
     const old = posts.find((x) => x.id === p.id);
     fromApi.add(p.id);
     if (old) Object.assign(old, now); else posts.unshift(now);

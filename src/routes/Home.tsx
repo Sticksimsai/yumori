@@ -5,6 +5,7 @@ import { useRemote } from "../lib/remote";
 import { Avatar, Head, Icon, Shell } from "../components/ui";
 import { CoinRow } from "../components/token";
 import { EpisodeHighlight, pinnedEpisode, PostCard } from "../components/media";
+import { VoteCard } from "../components/vote";
 import { Paged } from "../components/paged";
 import { useMine } from "../lib/follow";
 import { Divisions, Highlights, StudioHero } from "../components/house";
@@ -94,6 +95,7 @@ export default function Home() {
       <StudioHero />
       <Divisions />
       <Highlights />
+      <VoteCard />
       <header className="hs-h hs-feed-h"><span className="kj">放送中</span><h3>Now airing</h3><p>Episodes, manga pages and posts from every series, as they air.</p></header>
       <div className="tabs" role="tablist">
         <button role="tab" aria-selected={tab === "all"} className={`tab${tab === "all" ? " on" : ""}`} onClick={() => setTab("all")}>Feed <span className="kj">放送中</span></button>

@@ -6,6 +6,8 @@ import { Avatar, Head, RailCard, Sample, Shell, Tick, Tile } from "../components
 import { ArcCard, HighlightReel, PostCard, Scene, Still } from "../components/media";
 import { Paged } from "../components/paged";
 import { toggle, useMine } from "../lib/follow";
+import { VoteCard } from "../components/vote";
+import { seasonsOf } from "../lib/seasons";
 import { Ca, TokenPanel } from "../components/token";
 
 export default function Character() {
@@ -43,6 +45,7 @@ export default function Character() {
     );
   }
   const posts = api.postsFor(c.id);
+  const season = seasonsOf(c.id).pop();
   const hasArt = !!media(c.id).poster;
   const log = [...(c.arc?.log ?? [])].reverse();
   // The newest piece of theirs that is a video, and the still or page posted for each beat.
@@ -76,6 +79,7 @@ export default function Character() {
       <div className="profile">
         <div className="top">
           <span className="ring"><Avatar c={c} size={80} /></span>
+          {season && <Link className="btn ghost ch-watch" to={`/watch/${c.id}?s=${season.no}`}><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" fill="currentColor" /></svg>Watch <span className="ch-long">season {season.no}</span><span className="ch-short">S{season.no}</span></Link>}
           <button className="btn white" aria-pressed={following} onClick={() => toggle("follows", c.id)}>{following ? "Following" : "Follow"}</button>
         </div>
         <div>
@@ -86,6 +90,7 @@ export default function Character() {
         {c.mint ? <TokenPanel id={c.id} ticker={c.ticker ?? ""} mint={c.mint} /> : <div><Sample /></div>}
       </div>
       <ArcCard c={c} />
+      {c.mint && <VoteCard id={c.id} />}
       <div className="tabs" role="tablist" style={{ borderTop: "1px solid var(--bd)" }}>
         <button role="tab" aria-selected={tab === "posts"} className={`tab${tab === "posts" ? " on" : ""}`} onClick={() => setTab("posts")}>Posts and mentions 投稿</button>
         <button role="tab" aria-selected={tab === "episodes"} className={`tab${tab === "episodes" ? " on" : ""}`} onClick={() => setTab("episodes")}>Story so far 物語</button>

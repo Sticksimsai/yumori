@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build && node scripts/spa-fallback.mjs",
     "preview": "vite preview",
     "server": "node server/index.mjs",
-    "test:server": "node --test server/clips.test.mjs server/finish.test.mjs server/media.test.mjs server/server.test.mjs server/studio.test.mjs server/episodes.test.mjs"
+    "test:server": "node --test server/clips.test.mjs server/finish.test.mjs server/media.test.mjs server/server.test.mjs server/studio.test.mjs server/episodes.test.mjs server/fans.test.mjs"
   },
   "dependencies": {
     "@mediabunny/aac-encoder": "1.66.8",
@@ -25,7 +25,8 @@
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-router-dom": "^6.28.0",
-    "sharp": "^0.33.5"
+    "sharp": "^0.33.5",
+    "web-push": "^3.6.7"
   },
   "devDependencies": {
     "@solana/wallet-standard-features": "^1.5.0",

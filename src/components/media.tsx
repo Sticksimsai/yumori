@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import { api, BEATS, beatOf, MAIN_TOKEN, media, type Character, type Line, type Post } from "../lib/data";
+import { useRemote } from "../lib/remote";
 import { savePost } from "../lib/download";
 import { toggle, useMine } from "../lib/follow";
 import { Avatar, Icon, RichText, Tick } from "./ui";
@@ -160,7 +161,9 @@ export function CastStrip() {
 
 /** Share a post: the phone's own share sheet, or a ready-written post on X. */
 function ShareButton({ p, name }: { p: Post; name: string }) {
-  const url = `${window.location.origin}/p/${p.id}`, beat = beatOf(p.beat);
+  const { config } = useRemote();
+  // Posts from the service carry their own picture through its link until the site can serve that itself.
+  const url = p.at && config?.postLinks ? `${config.postLinks}${p.id}` : `${window.location.origin}/p/${p.id}`, beat = beatOf(p.beat);
   const text = p.title ? `${name}: ${p.title.en}` : `${name}${beat ? `, ${beat.en.toLowerCase()}` : ""} on Yumori`;
   const share = () => {
     if (window.matchMedia("(hover: none)").matches && navigator.share) navigator.share({ title: text, url }).catch(() => {});
@@ -191,6 +194,7 @@ export function PostCard({ p }: { p: Post }) {
         </div>
         {p.replyToChar && <span className="reply-to mu">↳ Replying to <Link to={`/c/${p.replyToChar}`} className="lime">@{p.replyToChar}</Link></span>}
         <p><RichText text={p.text} /></p>
+        {p.voted && api.character(p.voted) && <p className="vt-badge"><span className="kj">投票</span>{api.character(p.voted)!.name} was voted in by holders</p>}
         {p.grand && p.versus && <p className="grand-vs num">{c.name} <b>VS</b> {p.versus}</p>}
         {p.title && <h3 className="ep-title"><span className="kj" lang="ja">{p.title.jp}</span>{p.title.en}</h3>}
         {hasScene && <Scene c={c} mediaId={p.media} feat={feat} lines={p.subs ? undefined : p.lines} shots={p.shots} tl={label} br={p.length ? `${p.length} · ${p.beat === "episode" ? "日本語 audio" : "audio"}${p.subs === "en" ? " · EN subs" : ""}` : undefined} />}
