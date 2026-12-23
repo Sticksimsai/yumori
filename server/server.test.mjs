@@ -1140,3 +1140,21 @@ test("side characters keep the look they were first given, and it reaches the ar
   const sent = hf.calls.filter((c) => c.init.method === "POST").map((c) => JSON.parse(c.init.body).prompt);
   assert.ok(sent.every((x) => x.includes(looks[0]) && !x.includes(looks[1])));
 });
+
+test("vanity keys load from any usual JSON shape, and an address that has a coin never comes back", async () => {
+  const { createVanity, readKeys } = await import("./vanity.mjs"); const { Keypair } = await import("@solana/web3.js"); const b58 = (await import("bs58")).default;
+  const ks = Array.from({ length: 3 }, () => Keypair.generate()), sk = ks.map((k) => b58.encode(k.secretKey)), arr = ks.map((k) => [...k.secretKey]);
+  const same = (text) => assert.deepEqual(readKeys(text).sort(), [...sk].sort());
+  same(sk.join(",")); same(sk.join("\n")); same(JSON.stringify(sk)); same(JSON.stringify(arr)); same(JSON.stringify(arr, null, 2)); same(arr.map((a) => JSON.stringify(a)).join("\n"));
+  same(JSON.stringify(ks.map((k, i) => ({ publicKey: k.publicKey.toBase58(), secretKey: arr[i] })))); same(JSON.stringify({ keys: ks.map((k, i) => ({ address: k.publicKey.toBase58(), privateKey: sk[i] })) }));
+  same(JSON.stringify(Object.fromEntries(ks.map((k, i) => [k.publicKey.toBase58(), arr[i]])))); same(ks.map((k, i) => JSON.stringify({ pubkey: k.publicKey.toBase58(), secret: sk[i] })).join("\n"));
+  assert.deepEqual(readKeys(JSON.stringify(arr[0])), [sk[0]]);
+  assert.deepEqual(readKeys(JSON.stringify([{ publicKey: ks[0].publicKey.toBase58() }])), []);
+  const { mkdtempSync, writeFileSync } = await import("node:fs"); const f = `${mkdtempSync("/tmp/van-")}/vanity.json`; writeFileSync(f, JSON.stringify(arr));
+  const env = { VANITY_FILE: f, VANITY_SUFFIX: "" , VANITY_KEYS: sk[0] }, store = { meta: {}, characters: new Map([["a", { mint: ks[1].publicKey.toBase58() }]]), save: async () => {} };
+  const said = [], log = { log: (x) => said.push(x), warn() {} }, open = () => createVanity({ store, env, spawn: false, log });
+  const one = open(); assert.equal(one.status().ready, 2);
+  const { kp } = one.take(); one.hold("L", kp); assert.equal(open().status().ready, 1);
+  one.settle("L"); assert.equal(open().status().ready, 1);
+  assert.ok(!sk.some((x) => said.join().includes(x)), "a secret reached the log");
+});

@@ -10,6 +10,7 @@
 // taken back once its transaction can no longer land.
 import { generateKeyPairSync } from "node:crypto";
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
+import { readFileSync } from "node:fs";
 import bs58 from "bs58";
 import { Keypair } from "@solana/web3.js";
 
@@ -66,6 +67,38 @@ if (!isMainThread && workerData?.vanity) {
   }
 }
 
+const SECRET_NAME = /secret|private|seed|^sk$/i;
+/**
+ * Every keypair in a list someone pasted or uploaded, as base58 secret keys: comma or line separated base58, or JSON in
+ * any usual shape (one 64-number array, a list of them, a list of strings, or objects with a secretKey/privateKey).
+ */
+export function readKeys(text) {
+  const out = new Set();
+  const add = (bytes) => { try { out.add(bs58.encode((bytes.length === 32 ? Keypair.fromSeed(Uint8Array.from(bytes)) : Keypair.fromSecretKey(Uint8Array.from(bytes))).secretKey)); return true; } catch { return false; } };
+  const word = (t, secret) => {
+    const x = t.trim();
+    if (/^[[{]/.test(x)) { try { walk(JSON.parse(x), secret); } catch { /* not JSON */ } return; }
+    if (/^(0x)?[0-9a-f]{128}$/i.test(x)) return void add(Buffer.from(x.replace(/^0x/i, ""), "hex"));
+    let b; try { b = bs58.decode(x); } catch { b = null; }
+    // 32 bytes could just as well be an address, so it only counts when its name says it is a secret.
+    if (b && (b.length === 64 || (b.length === 32 && secret))) return void add(b);
+    if (/^[A-Za-z0-9+/]{86}==$/.test(x)) add(Buffer.from(x, "base64"));
+  };
+  const walk = (v, secret = false) => {
+    if (typeof v === "string") return word(v, secret);
+    if (!v || typeof v !== "object") return;
+    if (Array.isArray(v) && (v.length === 64 || (v.length === 32 && secret)) && v.every((n) => Number.isInteger(n) && n >= 0 && n < 256)) return void add(v);
+    if (Array.isArray(v)) return v.forEach((x) => walk(x, secret));
+    for (const [k, x] of Object.entries(v)) walk(x, secret || SECRET_NAME.test(k));
+  };
+  const all = String(text ?? "").replace(/^\uFEFF/, "").trim();
+  let json; try { json = JSON.parse(all); } catch { json = undefined; }
+  if (json !== undefined) walk(json);
+  else if (/^\[|\n\s*[[{]/.test(all)) all.split("\n").forEach((l) => word(l.replace(/,\s*$/, ""), false));
+  else all.split(/[\s,]+/).filter(Boolean).forEach((x) => word(x, false));
+  return [...out];
+}
+
 /**
  * The pool. `take()` returns a vanity keypair, or a plain one when the pool is empty so a launch never
  * waits. `hold(launchId, kp)` / `release(launchId)` / `settle(launchId)` track keys handed to launches.
@@ -79,15 +112,21 @@ export function createVanity({ store, env = process.env, spawn = true, log = con
   const test = enabled ? suffixTest(variants) : () => true;
   store.meta.vanity ??= { pool: [], held: {} };
   const v = store.meta.vanity;
-  // Keys ground elsewhere (scripts/grind-vanity.mjs) can be added through VANITY_KEYS, comma separated.
-  for (const s of (env.VANITY_KEYS ?? "").split(",").map((x) => x.trim()).filter(Boolean)) {
-    try {
-      const kp = Keypair.fromSecretKey(bs58.decode(s));
-      if (test(kp.publicKey.toBytes()) && !v.pool.includes(s)) v.pool.push(s);
-    } catch { log.warn?.("vanity_key_invalid"); }
+  // Keys ground elsewhere (scripts/grind-vanity.mjs) are added through VANITY_KEYS, or a Render secret file called
+  // vanity.json. An address that already has a coin must never come back: a second launch on it would fail.
+  v.spent ??= [];
+  const address = (x) => Keypair.fromSecretKey(bs58.decode(x)).publicKey.toBase58();
+  const used = new Set([...v.spent, ...[...(store.characters?.values?.() ?? [])].map((c) => c.mint).filter(Boolean), ...Object.values(v.held).map(address)]);
+  let file = ""; try { file = readFileSync(env.VANITY_FILE ?? "/etc/secrets/vanity.json", "utf8"); } catch { /* no file */ }
+  for (const [from, text] of [["VANITY_KEYS", env.VANITY_KEYS], ["vanity.json", file]]) {
+    if (!text?.trim()) continue;
+    const keys = readKeys(text), right = keys.filter((x) => test(Keypair.fromSecretKey(bs58.decode(x)).publicKey.toBytes())), fresh = right.filter((x) => !used.has(address(x)) && !v.pool.includes(x));
+    v.pool.push(...fresh);
+    log.log?.(JSON.stringify({ event: "vanity_loaded", from, found: keys.length, rightEnding: right.length, alreadyUsed: right.filter((x) => used.has(address(x))).length, added: fresh.length }));
+    if (!keys.length) log.warn?.("vanity_key_invalid");
   }
   // Drop anything that no longer matches (the suffix was changed).
-  v.pool = v.pool.filter((s) => { try { return test(Keypair.fromSecretKey(bs58.decode(s)).publicKey.toBytes()); } catch { return false; } });
+  v.pool = v.pool.filter((s) => { try { return !used.has(address(s)) && test(Keypair.fromSecretKey(bs58.decode(s)).publicKey.toBytes()); } catch { return false; } });
 
   let worker = null;
   const grind = () => {
@@ -123,7 +162,7 @@ export function createVanity({ store, env = process.env, spawn = true, log = con
     /** Remember which key a launch got, so an unsent launch can give it back. */
     hold(launchId, kp) { v.held[launchId] = bs58.encode(kp.secretKey); },
     /** The coin exists: the key is spent. */
-    settle(launchId) { delete v.held[launchId]; },
+    settle(launchId) { if (v.held[launchId]) v.spent = [address(v.held[launchId]), ...v.spent].slice(0, 5000); delete v.held[launchId]; },
     /** The launch was never sent and can no longer land: the key goes back to the front of the pool. */
     release(launchId) {
       const s = v.held[launchId];
