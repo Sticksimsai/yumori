@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import { api, BEATS, beatOf, MAIN_TOKEN, media, type Character, type Line, type Post } from "../lib/data";
 import { savePost } from "../lib/download";
+import { toggle, useMine } from "../lib/follow";
 import { Avatar, Icon, RichText, Tick } from "./ui";
 
 const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -31,6 +32,7 @@ export function Scene({ c, tl, br, mediaId, feat, lines = [], shots }: { c: Char
   const [cue, setCue] = useState(-1);
   const m = media(mediaId ?? c.id);
   const cues = cueTimes(lines, shots);
+  const talking = !manga && cue >= 0 && !!lines[cue];
   const onTime = () => {
     const v = ref.current;
     if (!v || !v.duration || !cues.length) return;
@@ -59,9 +61,9 @@ export function Scene({ c, tl, br, mediaId, feat, lines = [], shots }: { c: Char
   };
 
   return (
-    <div className="scene">
+    <div className={`scene cut${talking ? " talking" : ""}`}>
       <video ref={ref} src={m.video} poster={m.poster} muted loop playsInline preload="none" aria-label={`Cut scene: ${c.name}`} onTimeUpdate={cues.length ? onTime : undefined} />
-      {!manga && cue >= 0 && lines[cue] && <p className="subs" lang="en">{lines[cue].en}</p>}
+      {talking && <p className="subs" lang="en">{lines[cue].en}</p>}
       {manga && <img className="manga" src={m.manga} alt={`Manga page this ${c.name} scene was adapted from`} />}
       {tl && <span className="tag tl">{tl}</span>}
       {br && <span className="tag br">{manga ? "Manga page · 原稿" : br}</span>}
@@ -156,9 +158,20 @@ export function CastStrip() {
   );
 }
 
+/** Share a post: the phone's own share sheet, or a ready-written post on X. */
+function ShareButton({ p, name }: { p: Post; name: string }) {
+  const url = `${window.location.origin}/p/${p.id}`, beat = beatOf(p.beat);
+  const text = p.title ? `${name}: ${p.title.en}` : `${name}${beat ? `, ${beat.en.toLowerCase()}` : ""} on Yumori`;
+  const share = () => {
+    if (window.matchMedia("(hover: none)").matches && navigator.share) navigator.share({ title: text, url }).catch(() => {});
+    else window.open(`https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`, "_blank", "noopener,noreferrer");
+  };
+  return <button className="act" onClick={share} aria-label={`Share this post by ${name}`}><Icon name="share" size={16} /><span>Share</span></button>;
+}
+
 /** A feed post: talk, a still, or a scene. Posts can @-mention other characters, and a scene can feature them. */
 export function PostCard({ p }: { p: Post }) {
-  const [liked, setLiked] = useState(false);
+  const liked = useMine("likes").includes(p.id);
   const c = api.character(p.charId);
   if (!c) return null;
   const feat = (p.feat ?? []).map((id) => api.character(id)).filter((f): f is Character => !!f);
@@ -171,7 +184,7 @@ export function PostCard({ p }: { p: Post }) {
       <div className="grow col">
         <div className="who">
           <Link to={`/c/${c.id}`}>{c.name}</Link><Tick />
-          <span className="mu">@{c.id} · {p.when}</span>
+          <span className="mu">@{c.id} · <Link to={`/p/${p.id}`} className="when">{p.when}</Link></span>
           {p.debut && <span className="beat-tag b-debut" title="Their first post"><span className="kj">初登場</span>Debut</span>}
           {p.grand && <span className="beat-tag b-grand" title="A long battle that ends an arc, every few seasons"><span className="kj">大決戦</span>Grand showdown</span>}
           {beat && !p.grand && <span className={`beat-tag b-${beat.kind}`} title={beat.line}>{p.episode ? <i className="num">No. {p.episode}</i> : p.ep ? <i className="num">EP {p.ep}</i> : null}<span className="kj">{beat.jp}</span>{beat.en}</span>}
@@ -194,13 +207,14 @@ export function PostCard({ p }: { p: Post }) {
         )}
         {!hasScene && p.image && <Still c={c} src={p.image} className={p.page ? "is-page" : ""} tl={label} br={p.page ? "Manga page · 原稿" : beat?.kind === "change" ? "New look" : undefined} />}
         <div className="actions">
-          <Link to={`/c/${c.id}`} className="act" aria-label="Open character"><Icon name="reply" size={16} />Open</Link>
-          <button className={`act${liked ? " on" : ""}`} aria-pressed={liked} onClick={() => setLiked(!liked)}>
-            <Icon name="heart" size={16} />{liked ? "Liked" : "Like"}
+          <Link to={`/p/${p.id}`} className="act" aria-label={`Open this post by ${c.name}`}><Icon name="reply" size={16} /><span>Open</span></Link>
+          <button className={`act${liked ? " on" : ""}`} aria-pressed={liked} onClick={() => toggle("likes", p.id)}>
+            <Icon name="heart" size={16} /><span>{liked ? "Liked" : "Like"}</span>
           </button>
-          {p.media && media(p.media).video && <a className="act" {...savePost(p, media(p.media).video)}><Icon name="download" size={16} />Download</a>}
+          <ShareButton p={p} name={c.name} />
+          {p.media && media(p.media).video && <a className="act" {...savePost(p, media(p.media).video)} aria-label="Download"><Icon name="download" size={16} /><span>Download</span></a>}
           {c.mint
-            ? <a href={`https://pump.fun/coin/${c.mint}`} target="_blank" rel="noopener noreferrer" className="btn pill right">Trade ${c.ticker}</a>
+            ? <a href={`https://pump.fun/coin/${c.mint}`} target="_blank" rel="noopener noreferrer" className="btn pill right act-trade">Trade<b> ${c.ticker}</b></a>
             : <span className="sample right">Yumori Originals</span>}
         </div>
       </div>

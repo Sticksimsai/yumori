@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { Link, NavLink } from "react-router-dom";
 import { api, MAIN_TOKEN, media, type Character } from "../lib/data";
 import { openWalletModal, short, useWallet } from "../lib/wallet";
@@ -17,6 +17,7 @@ const paths = {
   heart: <path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" />,
   sound: <><path d="M4 9v6h4l5 4V5L8 9H4z" /><path d="M16.5 8.5a5 5 0 0 1 0 7" /></>,
   muted: <><path d="M4 9v6h4l5 4V5L8 9H4z" /><path d="M17 9l5 6M22 9l-5 6" /></>,
+  share: <><path d="M12 15V3M8 7l4-4 4 4" /><path d="M6 11H5v10h14V11h-1" /></>,
   cut: <><circle cx="6" cy="6" r="3" /><circle cx="6" cy="18" r="3" /><path d="M8.5 8L20 18M8.5 16L20 6" /></>,
   film: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 9h18M8 5v4M16 5v4M10 12.5v4l4-2z" /></>,
   chart: <><path d="M4 20V10" /><path d="M10 20V4" /><path d="M16 20v-7" /><path d="M21 20H3" /></>,
@@ -104,6 +105,8 @@ export function RichText({ text }: { text: string }) {
 export const Sample = () => <span className="sample">Yumori Originals</span>;
 
 export function Head({ title, jp, back, children }: { title: string; jp?: string; back?: boolean; children?: ReactNode }) {
+  // The browser tab, history and shared links say which page this is.
+  useEffect(() => { document.title = /yumori/i.test(title) ? "Yumori 夢森 · AI anime studio" : `${title} · Yumori`; }, [title]);
   return (
     <header className="head">
       {back && (
