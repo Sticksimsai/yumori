@@ -8,7 +8,8 @@ export const API = (import.meta.env.VITE_API_URL as string | undefined)?.replace
 type Snapshot = { loaded: boolean; fresh: boolean; version: number; config: RemoteState["config"] | null };
 let snap: Snapshot = { loaded: !API, fresh: !API, version: 0, config: null };
 // The last answer is kept, so a returning visitor sees the real cast at once instead of the samples.
-const KEPT = "yumori.state.1";
+const KEPT = "yume.state.1";
+try { localStorage.removeItem("yumori.state.1"); } catch { /* storage off */ } // the cast from before the rename
 let last = "";
 try {
   const text = API ? localStorage.getItem(KEPT) : null;
