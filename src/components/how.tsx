@@ -16,12 +16,12 @@ const PROMPT = "A tired pit fighter with ash-white hair, amber eyes and a torn c
 
 /** The reel in act five: real pieces from the Originals, one per beat, hard-cut together. */
 const REEL: { beat: BeatKind; who: string; video?: string; img: string; page?: boolean }[] = [
-  { beat: "origin", who: "hayato", video: "/cast/hayato.mp4#t=7", img: "/cast/hayato.jpg" },
+  { beat: "origin", who: "hayato", video: "/cast/hayato.mp4#t=3.6", img: "/cast/hayato.jpg" },
   { beat: "quiet", who: "sumire", img: "/cast/posts/sumire-quiet.jpg" },
-  { beat: "encounter", who: "hayato", video: "/cast/hayato-encounter.mp4#t=7", img: "/cast/hayato-encounter.jpg" },
+  { beat: "encounter", who: "sumire", video: "/cast/sumire-encounter.mp4#t=2.6", img: "/cast/sumire-encounter.jpg" },
   { beat: "flashback", who: "hayato", video: "/cast/hayato-flashback.mp4#t=2", img: "/cast/hayato-flashback.jpg" },
   { beat: "setback", who: "sumire", img: "/cast/posts/sumire-setback.jpg", page: true },
-  { beat: "training", who: "hayato", video: "/cast/hayato-training.mp4#t=2", img: "/cast/hayato-training.jpg" },
+  { beat: "training", who: "hayato", video: "/cast/hayato-encounter.mp4#t=7.2", img: "/cast/hayato-encounter.jpg" },
   { beat: "change", who: "hayato", img: "/cast/posts/hayato-change.jpg" },
 ];
 const CUT_MS = 1700;

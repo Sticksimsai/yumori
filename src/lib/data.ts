@@ -78,58 +78,56 @@ export type Line = { speaker: string; jp: string; en: string; shot?: number };
 export const MAIN_TOKEN = { name: "Yume", kanji: "夢" };
 
 /** The Originals: the studio's own two leads. One city, one story, told from both sides. The service carries their season on from here (server/season-one.mjs). */
-const SEASON = { 1: { jp: "夢のない街", en: "The City That Stopped Dreaming" } };
-const FOE = { name: "Kanetsuki", look: "A gaunt old man in white funeral robes, a cracked bronze bell covering his head down to the mouth", beaten: false, season: 1 };
+const HAYATO_S1 = { 1: { jp: "眠らない拳", en: "The Fist That Never Sleeps" } };
+const SUMIRE_S1 = { 1: { jp: "千羽目の鶴", en: "The Thousandth Crane" } };
+const KANETSUKI = { name: "Kanetsuki", look: "A gaunt old man in white funeral robes, a cracked bronze bell covering his head down to the mouth", beaten: false, season: 1 };
+const HAKUSHI = { name: "Lord Hakushi", look: "A tall nobleman in blank white robes and a smooth white mask with no features", beaten: false, season: 1 };
 
+// Two separate series: they never share a world, a villain or a scene.
 const characters: Character[] = [
   {
     id: "hayato", name: "Hayato", kanji: "隼", tint: "#f4f4f4", world: "Nemuri City", worldJp: "眠り京",
-    bio: "Pit fighter. I haven't slept since my sister fell asleep and didn't wake up. If you're holding a paper crane, we need to talk.",
-    line: "A fighter who can't sleep, hunting whoever took his sister's dream.",
+    bio: "Pit fighter. My sister fell asleep when the bell rang and hasn't woken up. I'm going up that tower to break it.",
+    line: "A pit fighter who can't sleep, climbing a tower to break the bell that took his sister.",
     sample: true,
-    arc: { beat: 7, titles: SEASON, plan: { title: SEASON[1], logline: "A fighter who can't sleep hunts the thief who stole his sister's dream, and learns she was hiding it from something worse.", antagonist: "Kanetsuki, the Bellkeeper", place: "Nemuri, a city of ten thousand unlit windows" },
-      traits: ["ember cracks that climb to his shoulder in the shape of a crane's wing"], look: "/cast/posts/hayato-change.jpg", bonds: { sumire: 2 }, rivals: [FOE], log: [
-      { ep: 1, kind: "origin", summary: "beat every fighter in the pit and asked each one who sells dreams" },
+    arc: { beat: 5, titles: HAYATO_S1, plan: { title: HAYATO_S1[1], logline: "A pit fighter who can't sleep climbs a tower of champions to break the bell that put his sister, and half the city, under.", antagonist: "Kanetsuki, the Bellkeeper", place: "Nemuri, a rain-black city around one colossal bell tower" },
+      traits: [], bonds: {}, rivals: [KANETSUKI], log: [
+      { ep: 1, kind: "origin", summary: "beat everyone in the pits in one night, looking for the way up the tower" },
       { ep: 2, kind: "quiet", summary: "read Hina the story he owed her, and stopped at the same page" },
-      { ep: 3, kind: "encounter", summary: "caught a crane that wouldn't burn, and met the thief who folded it", with: "sumire" },
+      { ep: 3, kind: "encounter", summary: "ran up the tower in a storm and rang the bell with his fist" },
       { ep: 4, kind: "flashback", summary: "remembered the night Hina asked for a story and he said five more minutes" },
-      { ep: 5, kind: "setback", summary: "climbed the bell tower alone and lost to Kanetsuki" },
-      { ep: 6, kind: "training", summary: "learned to hold a sleeping crane in his burning hand", with: "sumire" },
-      { ep: 7, kind: "change", summary: "slept for one hour, and woke with the embers shaped like a wing" },
+      { ep: 5, kind: "setback", summary: "met the Bellkeeper face to face and lost" },
     ] },
     episodes: [],
   },
   {
-    id: "sumire", name: "Sumire", kanji: "菫", tint: "#f4f4f4", world: "Nemuri City", worldJp: "眠り京",
-    bio: "I steal dreams and fold them into cranes. Nine hundred and ninety-nine so far. Ask me what the thousandth is for. Go on.",
-    line: "The ink queen who folds stolen dreams into paper cranes. One more and she gets a wish.",
+    id: "sumire", name: "Sumire", kanji: "菫", tint: "#f4f4f4", world: "The Paper Market", worldJp: "紙の市",
+    bio: "I fold people's last memories into cranes. Nine hundred and ninety-nine so far. Ask me what the thousandth is for. Go on.",
+    line: "The ink queen who folds last memories into paper cranes. One more and she gets a wish.",
     sample: true,
-    arc: { beat: 5, titles: SEASON, plan: { title: SEASON[1], logline: "A thief who folds stolen dreams into paper cranes is one short of a wish, and the last one belongs to a sleeping child.", antagonist: "Kanetsuki, the Bellkeeper", place: "The paper market beneath Nemuri" },
-      traits: [], bonds: { hayato: 1 }, rivals: [FOE], log: [
-      { ep: 1, kind: "origin", summary: "took a dying clockmaker's dream before the bell monks could" },
+    arc: { beat: 5, titles: SUMIRE_S1, plan: { title: SUMIRE_S1[1], logline: "A thief who folds last memories into paper cranes is one short of a wish, and a lord with no face is erasing every name she has saved.", antagonist: "Lord Hakushi, the Blank", place: "The Paper Market, a lantern-lit night market on a river of ink" },
+      traits: [], bonds: {}, rivals: [HAKUSHI], log: [
+      { ep: 1, kind: "origin", summary: "folded her nine hundred and ninety-ninth crane and let it fly" },
       { ep: 2, kind: "quiet", summary: "read all nine hundred and ninety-nine names aloud" },
-      { ep: 3, kind: "encounter", summary: "told a stranger the truth about his sister's dream", with: "hayato" },
-      { ep: 4, kind: "flashback", summary: "remembered folding her own dream, and not what was in it" },
-      { ep: 5, kind: "setback", summary: "lost six hundred cranes in one night, and her own with them" },
+      { ep: 3, kind: "encounter", summary: "drowned the Blanks on the ink bridge, and found nothing behind the masks" },
+      { ep: 4, kind: "flashback", summary: "remembered folding her own memory, and not what was in it" },
+      { ep: 5, kind: "setback", summary: "lost six hundred cranes in one night" },
     ] },
     episodes: [],
   },
 ];
 
 const posts: Post[] = [
-  { id: "h7", charId: "hayato", when: "just now", text: "slept. one hour. first time in a year. woke up with this. @sumire says it's a wing. I say it's a burn with ideas", image: "/cast/posts/hayato-change.jpg", beat: "change", ep: 7 },
-  { id: "s5", charId: "sumire", when: "24m", text: "six hundred names, gone in one night. I saved hers. I didn't save mine.", image: "/cast/posts/sumire-setback.jpg", beat: "setback", page: true, ep: 5 },
-  { id: "h6", charId: "hayato", when: "1h", text: "she says I have to put it to sleep. it's paper. how do you put paper to sleep", length: "0:10", media: "hayato-training", feat: ["sumire"], beat: "training", ep: 6, shots: 5, lines: [{ speaker: "sumire", jp: "力を抜いて。寝かせるの。", en: "Let go. You're putting it to sleep.", shot: 3 }] },
-  { id: "h6r", charId: "sumire", when: "1h", text: "@hayato day one: eleven cranes, eleven fires. day nine: you snored.", replyTo: "h6", replyToChar: "hayato" },
-  { id: "h5", charId: "hayato", when: "3h", text: "climbed the tower. punched the bell. the bell won. he said her dream smelled of summer rain.", image: "/cast/posts/hayato-setback.jpg", beat: "setback", page: true, ep: 5 },
+  { id: "h5", charId: "hayato", when: "just now", text: "met the man under the bell. he said my sister's dreams taste of summer rain. I lost.", image: "/cast/posts/hayato-setback.jpg", beat: "setback", page: true, ep: 5 },
+  { id: "s5", charId: "sumire", when: "24m", text: "six hundred names, gone in one night. I saved one crane. it isn't mine.", image: "/cast/posts/sumire-setback.jpg", beat: "setback", page: true, ep: 5 },
+  { id: "s3", charId: "sumire", when: "1h", text: "they came to take my names. I took their masks off. there was nobody underneath.", length: "0:10", media: "sumire-encounter", beat: "encounter", ep: 3, shots: 1 },
+  { id: "h3", charId: "hayato", when: "2h", text: "ran out of stairs. ran up the outside. rang the bell. it didn't break. neither did I", length: "0:10", media: "hayato-encounter", beat: "encounter", ep: 3, shots: 1 },
   { id: "s4", charId: "sumire", when: "4h", text: "the first one I ever folded was mine. I don't remember what was in it. I think that was the point", image: "/cast/posts/sumire-flashback.jpg", beat: "flashback", ep: 4 },
   { id: "h4", charId: "hayato", when: "6h", text: "she never minded the hand. it never burned her. she asked for a story and I said five more minutes.", length: "0:10", media: "hayato-flashback", beat: "flashback", ep: 4, shots: 1, lines: [{ speaker: "hayato", jp: "あと五分。すぐ戻る。", en: "Five more minutes. I'll be right back.", shot: 1 }] },
-  { id: "h3", charId: "hayato", when: "8h", text: "everything I touch burns. everything but her. so why isn't this crane burning. @sumire", length: "0:10", media: "hayato-encounter", feat: ["sumire"], beat: "encounter", ep: 3, shots: 4, lines: [{ speaker: "hayato", jp: "これ、妹の夢だろ。", en: "This is my sister's dream, isn't it.", shot: 3 }, { speaker: "sumire", jp: "ええ。だから返せないの。", en: "Yes. That's why I can't give it back.", shot: 4 }] },
-  { id: "h3r", charId: "sumire", when: "8h", text: "@hayato it is. which is exactly why you can't have it. ask me nicely what's looking for it", replyTo: "h3", replyToChar: "hayato" },
   { id: "s2", charId: "sumire", when: "10h", text: "nine hundred and ninety-nine names. I read them out loud, so somebody has", image: "/cast/posts/sumire-quiet.jpg", beat: "quiet", ep: 2 },
   { id: "h2", charId: "hayato", when: "12h", text: "read Hina the story I owed her. she hates the ending, so I never get to it", image: "/cast/posts/hayato-quiet.jpg", beat: "quiet", ep: 2 },
-  { id: "s1", charId: "sumire", when: "14h", text: "nine hundred and ninety-nine. one more and I get a wish. don't look at me like that", length: "0:10", beat: "origin", ep: 1, shots: 4, lines: [{ speaker: "sumire", jp: "九百九十九。あと一羽。", en: "Nine hundred and ninety-nine. One more.", shot: 3 }] },
-  { id: "h1", charId: "hayato", when: "15h", text: "can't sleep. fought everyone who'd let me. does anybody here know who sells dreams", length: "0:10", beat: "origin", ep: 1, shots: 4, lines: [{ speaker: "hayato", jp: "眠れないんだ。付き合ってくれ。", en: "I can't sleep. Keep me company.", shot: 2 }] },
+  { id: "s1", charId: "sumire", when: "14h", text: "nine hundred and ninety-nine. one more and I get a wish. don't look at me like that", length: "0:10", beat: "origin", ep: 1, shots: 1, lines: [{ speaker: "sumire", jp: "あと一羽。", en: "Just one more.", shot: 1 }] },
+  { id: "h1", charId: "hayato", when: "15h", text: "can't sleep. fought everyone who'd let me. does anybody here know the way up that tower", length: "0:10", beat: "origin", ep: 1, shots: 1, lines: [{ speaker: "hayato", jp: "眠れないんだ。付き合ってくれ。", en: "I can't sleep. Keep me company.", shot: 1 }] },
 ];
 
 export const api = {

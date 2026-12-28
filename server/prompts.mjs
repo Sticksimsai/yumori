@@ -14,28 +14,31 @@ const NO_TEXT = "No dialogue, no subtitles, no text, no logos, no watermark.";
 const NO_TEXT_SPOKEN = "No subtitles, no on-screen text, no logos, no watermark.";
 
 /** Spoken lines for a talking scene: Japanese voice acting, lips in sync. Names come from the cast list. */
-function voiceLines(cast, lines = []) {
+function voiceLines(cast, lines = [], at = "shot") {
   const name = (id) => cast.find((c) => c.id === id)?.name ?? id;
-  return lines.map((l) => `In shot ${l.shot}, ${name(l.speaker)} speaks in Japanese, mouth moving in sync, natural anime voice acting: \u300c${l.jp}\u300d`).join(" ");
+  return lines.map((l) => `In ${at} ${l.shot}, ${name(l.speaker)} speaks in Japanese, mouth moving in sync, natural anime voice acting: \u300c${l.jp}\u300d`).join(" ");
 }
+
+/** Short scenes are one take: the viewer never loses the thread, and speed comes from the movement instead of from cutting. */
+const ONE_TAKE = "One single unbroken take with no cuts: the camera never stops, and it flies, dives, orbits and pushes in to get from each moment to the next, carried by the motion or effect of the one before. Fast, fluid, confident movement with clear staging, so every action can be read.";
 
 /** Film grammar per format: how a scene is cut and graded, how its manga page and stills are drawn. */
 export const FORMATS = {
   action: {
     shots: [4, 4],
-    cut: "Four shots with hard cuts: open on an atmospheric environment or macro insert, then the character, an extreme close-up on the eyes as they commit, then full-body action with big effects animation. Fluid sakuga animation, dynamic camera moves, volumetric light. End on an impact frame.",
+    cut: `${ONE_TAKE} Start on the environment, find the character already moving, push in to their eyes as they commit, then swing wide around full-body action with big effects animation. Fluid sakuga animation, volumetric light. End on an impact frame.`,
     page: "Japanese action manga page, sharp diagonal panel borders, heavy inks, screentone shading, speed lines, dramatic cinematic angles",
     still: "dramatic low angle, strong rim light, cinematic colour grade",
   },
   fight: {
     shots: [1, 4],
-    cut: "A real fight cut like a shonen anime film: a tense stand-off with wind and particles, then fast hard cuts, elemental effects bursting across the frame, impact frames, debris and shockwaves, smear frames, the camera shaking on every hit, one slow-motion beat at the decisive blow. End on a frozen impact frame.",
+    cut: `${ONE_TAKE} A real fight choreographed like a shonen anime film: a heartbeat of stand-off, then attack, dodge and counter flowing into each other as the camera whips around both fighters, elemental effects bursting across the frame, debris and shockwaves, smear frames, one slow-motion beat at the decisive blow. End on a frozen impact frame.`,
     page: "shonen fight manga page, explosive diagonal panels, huge impact panel, heavy speed lines, debris, screentone shadows",
     still: "mid-fight impact frame, bodies in full motion, speed lines and smear effects, debris and shockwave in the air, intense expressions, dynamic composition, never posed or resting",
   },
   quiet: {
     shots: [1, 3],
-    cut: "Slow and still: long held shots with a gentle camera drift, soft natural light, small gestures, nobody fights. Warm colour, lived-in backgrounds. End on a quiet held frame.",
+    cut: "Slow and still, one long held take with no cuts: a gentle camera drift, soft natural light, small gestures, nobody fights. Warm colour, lived-in backgrounds. End on a quiet held frame.",
     page: "quiet slice-of-life manga page, wide calm panels with lots of empty space, fine line work, soft screentone, slow pacing",
     still: "slice-of-life moment, soft natural light, warm colour, lived-in detailed background, relaxed pose, eye-level camera",
   },
@@ -47,13 +50,13 @@ export const FORMATS = {
   },
   montage: {
     shots: [4, 6],
-    cut: "A training montage: quick rhythmic cuts showing time passing, each shot at a different time of day, bright daylight colour, effort and repeated failure, ending on one small success.",
+    cut: `${ONE_TAKE} Training over many days in one orbit: the camera circles the character while the light sweeps from morning to dusk to night around them, the same move failing and getting better with each turn, ending on one small success.`,
     page: "training montage manga page, many small uneven panels showing the same action repeated at different times of day, sweat and motion lines",
     still: "bright daytime training moment, saturated daylight colour, effort and sweat, light comedy",
   },
   duet: {
     shots: [3, 4],
-    cut: "A two-character scene cut as shot and reverse shot, the camera favouring faces and reactions, almost no action. End with both characters together in one frame.",
+    cut: "A two-character scene in one unbroken take with no cuts: the camera glides around the two of them, from one face to the other as they speak, favouring reactions, almost no action. End with both characters together in one frame.",
     page: "two-character manga page alternating close-ups of each face, with one wide panel of both together, expressive eyes",
     still: "two characters sharing the frame, medium shot, expressive faces, clear staging",
   },
@@ -65,7 +68,7 @@ export const FORMATS = {
   },
   setback: {
     shots: [3, 5],
-    cut: "Heavy and slow: a defeat. Rain or dusk, long shadows, the camera holding at a distance. End on the character alone, small in the frame.",
+    cut: "Heavy and slow, one unbroken take with no cuts: a defeat. Rain or dusk, long shadows, the camera holding at a distance. End on the character alone, small in the frame.",
     page: "manga page about a failure, uneven panels with sharp diagonal borders, lots of solid black, rain streaks, ending on one large silent panel",
     still: "aftermath of a defeat, rain or dusk, the character small and alone in a wide frame, muted colour",
   },
@@ -136,8 +139,8 @@ export function scenePrompt(cast, shots, sound, name = "action", refs = [], line
       : "A full-colour TV anime sequence. ") +
     `Use ${designs}. Keep every character on model in every shot. ${everyone(cast)} ${headcount(cast)} ${opponent(foe)}` +
     `${format(name).cut} ${CINEMA} ` +
-    b.map((shot, i) => `${b.length > 1 ? `Shot ${i + 1}, ` : ""}${shot}`).join(" ") +
-    (lines.length ? ` ${voiceLines(cast, lines)}` : "") +
+    (b.length > 1 ? b.map((shot, i) => `Moment ${i + 1}${i ? ", reached in the same take" : ""}: ${shot}`).join(" ") : b[0]) +
+    (lines.length ? ` ${voiceLines(cast, lines, "moment")}` : "") +
     ` ${LINE} Sound: ${(sound || "scene-appropriate effects and score").slice(0, 200)}${lines.length ? ", every spoken line clear and in Japanese" : ""}. ${lines.length ? NO_TEXT_SPOKEN : NO_TEXT}`
   );
 }

@@ -1185,3 +1185,15 @@ test("the clean slate archives everything, keeps the coins working, and the Orig
   assert.equal(store.characters.get("baek").mint, "M1");
   assert.equal(store.posts.length, 1);
 });
+
+test("the two Originals are separate series: they never share a scene, a villain or a mention", async () => {
+  const { partnersFor } = await import("./canon.mjs");
+  const { openingStory, ORIGINALS } = await import("./season-one.mjs");
+  const h = { id: "hayato", story: openingStory("hayato") }, s = { id: "sumire", story: openingStory("sumire") }, kura = { id: "kura", story: { beat: 0 } };
+  assert.deepEqual(partnersFor(h, [s, kura]).map((c) => c.id), ["kura"]);
+  assert.deepEqual(partnersFor(s, [h]), []);
+  assert.notEqual(h.story.foes[0].name, s.story.foes[0].name);
+  assert.notEqual(ORIGINALS.hayato.world, ORIGINALS.sumire.world);
+  assert.doesNotMatch(JSON.stringify([h.story, ORIGINALS.hayato]), /sumire|hakushi/i);
+  assert.doesNotMatch(JSON.stringify([s.story, ORIGINALS.sumire]), /hayato|hina|kanetsuki|nemuri/i);
+});

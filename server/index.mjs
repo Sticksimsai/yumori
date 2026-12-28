@@ -49,7 +49,7 @@ import { ClipError, createClips, createClipStore } from "./clips.mjs";
 const env = process.env;
 const store = await createStore(env);
 const switches = createSwitches({ store, env });
-const slate = applySlate(store, { env, site: (env.PUBLIC_SITE_URL || "https://yumori.studio").replace(/\/$/, "") });
+const slate = applySlate(store, { env });
 if (slate || !store.meta.slated) { store.meta.slated = true; await store.save(); console.log(JSON.stringify({ event: "clean_slate", ...slate })); }
 const canonSet = applyCanon(store);
 if (canonSet) { await store.save(); console.log(JSON.stringify({ event: "canon_set", id: MASTERMIND })); }

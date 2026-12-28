@@ -5,10 +5,10 @@ import { Icon } from "../components/ui";
 type Loop = { id: string; src: string; at: number; x: number; what: string };
 const loop = (id: string, what: string): Loop => ({ id, src: "", at: 0, x: 0.5, what });
 const ALL: Loop[] = [
-  loop("pit", "The fighting pit"), loop("steam", "Hayato walks in"), loop("eyes", "He opens his eyes"), loop("punch", "The punch lands"),
-  loop("thread", "Drawing out a dream"), loop("fold", "The last fold"), loop("glow", "Nine hundred and ninety-nine"), loop("ink", "The ink wave"),
-  loop("catch", "It doesn't burn"), loop("land", "Sumire lands"), loop("hold", "My sister's dream"), loop("sky", "A sky full of cranes"),
-  loop("story", "Five more minutes"), loop("puff", "Another crane gone"), loop("asleep", "Asleep in his hand"),
+  loop("pit", "One uppercut"), loop("steam", "Into the pit"), loop("eyes", "I can't sleep"), loop("punch", "He rings the bell"),
+  loop("puff", "Under the chain"), loop("catch", "Straight up the tower"), loop("story", "Five more minutes"),
+  loop("fold", "The last fold"), loop("hold", "Just one more"), loop("thread", "It takes flight"), loop("glow", "The hall of paper"),
+  loop("asleep", "Up to the moon"), loop("ink", "The ink wave"), loop("land", "Nobody under the masks"), loop("sky", "A sky full of cranes"),
 ];
 const COLS = [["eyes", "fold", "steam"], ["sky", "punch", "story"], ["glow", "hold", "ink"], ["thread", "catch", "puff"], ["land", "asleep", "pit"], ["punch", "sky", "eyes"]];
 const LOOPS = COLS.map((c) => c.map((id) => ALL.find((l) => l.id === id)!));

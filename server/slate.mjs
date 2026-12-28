@@ -8,7 +8,7 @@ import { ORIGINALS, openingStory } from "./season-one.mjs";
 const MAPS = ["characters", "scenes", "previews"];
 
 /** Runs at every start; moves things once. Returns what it did, or null. */
-export function applySlate(store, { env = process.env, site = "" } = {}) {
+export function applySlate(store, { env = process.env } = {}) {
   const meta = store.meta;
   let out = null;
   if (env.SLATE_UNDO === "1") {
@@ -34,7 +34,7 @@ export function applySlate(store, { env = process.env, site = "" } = {}) {
   }
   // The Originals start from the season that ships with the site, and carry on from there.
   meta.samples ??= {};
-  for (const id of Object.keys(ORIGINALS)) meta.samples[id] ??= openingStory(id, undefined, site);
+  for (const id of Object.keys(ORIGINALS)) meta.samples[id] ??= openingStory(id);
   for (const id of Object.keys(meta.samples)) if (!ORIGINALS[id]) delete meta.samples[id];
   return out;
 }

@@ -6,6 +6,8 @@
 // (the "act") follows HIS season number, so the whole cast moves through it together. Both the season planner
 // and the episode writer are given the part that concerns the character they are writing.
 
+import { ORIGINALS } from "./season-one.mjs";
+
 export const MASTERMIND = "alonsum";
 /** The two who have already cut his threads once. */
 const BROTHERS = ["baekryu", "oni"];
@@ -135,6 +137,8 @@ export const facesMastermind = (c, all, grand) => { const him = mastermindIn(all
 
 /** Who may share a scene. His scenes go to the brothers first; in anyone else's series he is never the partner, because he is not an ally. */
 export function partnersFor(c, others) {
+  // The Originals are separate series: they never share a scene with each other.
+  if (ORIGINALS[c.id]) others = others.filter((o) => !ORIGINALS[o.id]);
   if (c.id !== MASTERMIND) return others.filter((o) => o.id !== MASTERMIND);
   const first = seasonOf(c) === 0 ? others.filter((o) => BROTHERS.includes(o.id)) : [];
   return first.length ? first : others;
