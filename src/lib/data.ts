@@ -92,9 +92,9 @@ const characters: Character[] = [
     sample: true,
     arc: { beat: 5, titles: HAYATO_S1, plan: { title: HAYATO_S1[1], logline: "A pit fighter who can't sleep climbs a tower of champions to break the bell that put his sister, and half the city, under.", antagonist: "Kanetsuki, the Bellkeeper", place: "Nemuri, a rain-black city around one colossal bell tower" },
       traits: [], bonds: {}, rivals: [KANETSUKI], log: [
-      { ep: 1, kind: "origin", summary: "beat everyone in the pits in one night, looking for the way up the tower" },
+      { ep: 1, kind: "origin", summary: "stayed on his feet when the bell put a whole street to sleep" },
       { ep: 2, kind: "quiet", summary: "read Hina the story he owed her, and stopped at the same page" },
-      { ep: 3, kind: "encounter", summary: "ran up the tower in a storm and rang the bell with his fist" },
+      { ep: 3, kind: "encounter", summary: "walked into the belfry in a storm and rang the bell with his fist" },
       { ep: 4, kind: "flashback", summary: "remembered the night Hina asked for a story and he said five more minutes" },
       { ep: 5, kind: "setback", summary: "met the Bellkeeper face to face and lost" },
     ] },
@@ -121,13 +121,13 @@ const posts: Post[] = [
   { id: "h5", charId: "hayato", when: "just now", text: "met the man under the bell. he said my sister's dreams taste of summer rain. I lost.", image: "/cast/posts/hayato-setback.jpg", beat: "setback", page: true, ep: 5 },
   { id: "s5", charId: "sumire", when: "24m", text: "six hundred names, gone in one night. I saved one crane. it isn't mine.", image: "/cast/posts/sumire-setback.jpg", beat: "setback", page: true, ep: 5 },
   { id: "s3", charId: "sumire", when: "1h", text: "they came to take my names. I took their masks off. there was nobody underneath.", length: "0:10", media: "sumire-encounter", beat: "encounter", ep: 3, shots: 1 },
-  { id: "h3", charId: "hayato", when: "2h", text: "ran out of stairs. ran up the outside. rang the bell. it didn't break. neither did I", length: "0:10", media: "hayato-encounter", beat: "encounter", ep: 3, shots: 1 },
+  { id: "h3", charId: "hayato", when: "2h", text: "nine hundred steps. one punch. it rang. it didn't break. neither did I", length: "0:10", media: "hayato-encounter", beat: "encounter", ep: 3, shots: 1 },
   { id: "s4", charId: "sumire", when: "4h", text: "the first one I ever folded was mine. I don't remember what was in it. I think that was the point", image: "/cast/posts/sumire-flashback.jpg", beat: "flashback", ep: 4 },
   { id: "h4", charId: "hayato", when: "6h", text: "she never minded the hand. it never burned her. she asked for a story and I said five more minutes.", length: "0:10", media: "hayato-flashback", beat: "flashback", ep: 4, shots: 1, lines: [{ speaker: "hayato", jp: "あと五分。すぐ戻る。", en: "Five more minutes. I'll be right back.", shot: 1 }] },
   { id: "s2", charId: "sumire", when: "10h", text: "nine hundred and ninety-nine names. I read them out loud, so somebody has", image: "/cast/posts/sumire-quiet.jpg", beat: "quiet", ep: 2 },
   { id: "h2", charId: "hayato", when: "12h", text: "read Hina the story I owed her. she hates the ending, so I never get to it", image: "/cast/posts/hayato-quiet.jpg", beat: "quiet", ep: 2 },
   { id: "s1", charId: "sumire", when: "14h", text: "nine hundred and ninety-nine. one more and I get a wish. don't look at me like that", length: "0:10", beat: "origin", ep: 1, shots: 1, lines: [{ speaker: "sumire", jp: "あと一羽。", en: "Just one more.", shot: 1 }] },
-  { id: "h1", charId: "hayato", when: "15h", text: "can't sleep. fought everyone who'd let me. does anybody here know the way up that tower", length: "0:10", beat: "origin", ep: 1, shots: 1, lines: [{ speaker: "hayato", jp: "眠れないんだ。付き合ってくれ。", en: "I can't sleep. Keep me company.", shot: 1 }] },
+  { id: "h1", charId: "hayato", when: "15h", text: "the bell rang and the whole street fell asleep. just me again. does anybody awake know the way up that tower", length: "0:10", beat: "origin", ep: 1, shots: 1, lines: [{ speaker: "hayato", jp: "また、俺だけか。", en: "Just me again.", shot: 1 }] },
 ];
 
 export const api = {

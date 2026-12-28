@@ -43,9 +43,9 @@ export const PLANS = {
     antagonist: { ...FOES.hayato, rule: "Whoever hears his bell to its last toll falls asleep, and he takes the rest they would have had.", motive: "He has been awake for three hundred years. Other people's sleep is the only rest he gets." },
     twist: "The embers in Hayato's arm are the only thing keeping him awake, and the bell can't take a man who chooses to sleep.",
     beats: {
-      origin: "He beats everyone in the pits in one night, looking for whoever knows the way up the tower.",
+      origin: "He is walking through the night market when the bell rings. The whole street falls asleep around him, and he is the only one left standing.",
       quiet: "At dawn he sits by Hina's bed, reads her the story he owed her, and stops at the same page he always does.",
-      encounter: "He runs the outside of the tower in a storm and lands one punch on the bell. It rings, and it doesn't break.",
+      encounter: "He reaches the belfry in a storm, runs at the bell and lands one punch. It rings, and it doesn't break.",
       flashback: "The night it happened: his burning hand rests on Hina's hair and doesn't burn her. She holds out her brass bell and asks for a story. Five more minutes, he says.",
       setback: "He meets the Bellkeeper face to face and loses. His arm goes dark.",
       training: "He has to learn the one thing he can't do: be still.",
@@ -81,9 +81,9 @@ export const PLANS = {
 /** What has aired: the site draws this and the writer continues from it. */
 export const AIRED = {
   hayato: [
-    ["origin", "beat everyone in the pits in one night, looking for the way up the tower"],
+    ["origin", "stayed on his feet when the bell put a whole street to sleep"],
     ["quiet", "read Hina the story he owed her, and stopped at the same page"],
-    ["encounter", "ran up the tower in a storm and rang the bell with his fist"],
+    ["encounter", "walked into the belfry in a storm and rang the bell with his fist"],
     ["flashback", "remembered the night Hina asked for a story and he said five more minutes"],
     ["setback", "met the Bellkeeper face to face and lost"],
   ],

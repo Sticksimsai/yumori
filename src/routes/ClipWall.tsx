@@ -5,8 +5,8 @@ import { Icon } from "../components/ui";
 type Loop = { id: string; src: string; at: number; x: number; what: string };
 const loop = (id: string, what: string): Loop => ({ id, src: "", at: 0, x: 0.5, what });
 const ALL: Loop[] = [
-  loop("pit", "One uppercut"), loop("steam", "Into the pit"), loop("eyes", "I can't sleep"), loop("punch", "He rings the bell"),
-  loop("puff", "Under the chain"), loop("catch", "Straight up the tower"), loop("story", "Five more minutes"),
+  loop("pit", "The street falls asleep"), loop("steam", "The night market"), loop("eyes", "Just me again"), loop("punch", "He rings the bell"),
+  loop("puff", "He starts to run"), loop("catch", "Into the belfry"), loop("story", "Five more minutes"),
   loop("fold", "The last fold"), loop("hold", "Just one more"), loop("thread", "It takes flight"), loop("glow", "The hall of paper"),
   loop("asleep", "Up to the moon"), loop("ink", "The ink wave"), loop("land", "Nobody under the masks"), loop("sky", "A sky full of cranes"),
 ];
