@@ -164,3 +164,4 @@
 .sx-coins { display: block; margin: 0 -16px -18px; } .sx-coin, .sx-coin:hover { border: 0; border-top: 1px solid var(--bd); border-radius: 0; background: none; padding: 14px 16px; transform: none; } .sx-coin:hover { background: rgba(255, 255, 255, .03); }
 .ex-h + .post.is-reply::before { display: none; }
 @media (max-width: 767px) { .sx-hero-figs { grid-template-columns: 1fr 1fr; gap: 0; } .sx-fig b { font-size: 26px; } .ex-top .tab { font-size: 14px; } }
+.pr-p img { object-position: center 25%; } .pr-p.n1 img { height: 240px; object-position: center 15%; } .pr-p.n2 img { height: 150px; } @media (max-width: 767px) { .pr-p.n1 img { height: 170px; } .pr-p.n2 img { height: 110px; } }

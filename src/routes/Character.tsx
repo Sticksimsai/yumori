@@ -3,7 +3,7 @@ import { Crane } from "../components/crane";
 import { Link, useParams, Navigate } from "react-router-dom";
 import { api, beatOf, media } from "../lib/data";
 import { useRemote } from "../lib/remote";
-import { Avatar, Head, Icon, RailCard, Sample, Shell, Tick, Tile } from "../components/ui";
+import { Avatar, Head, Icon, RailCard, Shell, Tick, Tile } from "../components/ui";
 import { ArcCard, HighlightReel, PostCard, Still } from "../components/media";
 import { Paged } from "../components/paged";
 import { useKept } from "../lib/kept";
@@ -62,7 +62,7 @@ export default function Character() {
           <p className="num" style={{ fontSize: 11 }}>CA <Ca mint={c.mint} /></p>
         </RailCard>
       ) : (
-        <RailCard title="Yume Original" right={<Sample />}>
+        <RailCard title="Yume Original">
           <p>{c.name} is a Yume Original, part of the studio's own cast. There is no coin to buy; the scenes show what a launched character gets.</p>
           <Link to="/launch" className="btn">Create your own</Link>
         </RailCard>
