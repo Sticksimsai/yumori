@@ -17,9 +17,9 @@ export type BeatKind = "origin" | "quiet" | "encounter" | "flashback" | "setback
 
 /** The eight beats of a character's arc, in order. Each is made in a different format. */
 export const BEATS: { kind: BeatKind; en: string; jp: string; made: string; line: string }[] = [
-  { kind: "origin", en: "Origin", jp: "序章", made: "Action scene", line: "Who they are and what they want, in four hard cuts." },
+  { kind: "origin", en: "Origin", jp: "序章", made: "Action scene", line: "Who they are and what they want, in one unbroken take." },
   { kind: "quiet", en: "Quiet day", jp: "日常", made: "Still", line: "A slice of ordinary life. Nobody fights." },
-  { kind: "encounter", en: "Encounter", jp: "出会い", made: "Two-hander scene", line: "They meet another character for the first time." },
+  { kind: "encounter", en: "Encounter", jp: "出会い", made: "Two-hander scene", line: "They meet someone new, friend or not." },
   { kind: "flashback", en: "Flashback", jp: "回想", made: "Sepia single take", line: "A memory from before the story began." },
   { kind: "setback", en: "Setback", jp: "挫折", made: "Manga page", line: "They lose. Posted as the black and white page, no video." },
   { kind: "training", en: "Training", jp: "修行", made: "Daylight montage", line: "Time passes in quick cuts until it finally works." },
