@@ -94,6 +94,7 @@ export const OPTIONS = {
   intensity: [["gentle", "Gentle", "gentle, smooth animation"], ["dynamic", "Dynamic", "dynamic, energetic animation"], ["sakuga", "Sakuga", "sakuga: fluid high-frame animation, impact frames, speed lines, debris"]],
   speeds: [["normal", "1×", ""], ["slow", "Slow-mo", "in slow motion"], ["ramp", "Speed ramp", "with a speed ramp from slow motion back to full speed"]],
   styles: [
+    ["drawn", "Hand-drawn", "hand-drawn TV anime with a grown-up, realistic look: thin even line art, natural proportions, flat matte colour with one hard shadow tone, richly painted backgrounds, real weight in every movement; no glow, no gloss, no 3D look"],
     ["cel", "Cel anime", "high-budget modern TV anime, clean line art, cel shading"],
     ["film", "Anime film", "theatrical anime film look, painterly backgrounds, cinematic lighting"],
     ["retro", "Retro 90s", "1990s cel anime look, soft film grain, muted colours, slight halation"],
@@ -199,7 +200,7 @@ export function normaliseShot(input = {}) {
     lens: one(OPTIONS.lenses, String(s.lens ?? ""), "35"),
     intensity: one(OPTIONS.intensity, s.intensity, "dynamic"),
     speed: one(OPTIONS.speeds, s.speed, "normal"),
-    style: one(OPTIONS.styles, s.style, "cel"),
+    style: one(OPTIONS.styles, s.style, "drawn"),
     fog: one(OPTIONS.fog, s.fog, "none"),
     haze: one(OPTIONS.haze, s.haze, "neutral"),
     volumetrics: one(OPTIONS.volumetrics, s.volumetrics, "off"),
@@ -278,7 +279,7 @@ export function shotPrompt(shot, people, fromFrame = false) {
     return `${who} says in Japanese, ${l.emotion === "whisper" ? "in a whisper" : `in a ${l.emotion} voice`}, mouth moving in sync with the words: 「${l.jp}」`;
   });
   return [
-    `Animate ${fromFrame ? "this image" : "@Image1"} as the first frame of a single continuous anime shot. ${pick(OPTIONS.styles, shot.style)[2]}.`,
+    `Animate ${fromFrame ? "this image" : "@Image1"} as the first frame of one continuous anime shot with no cuts. The camera follows one smooth path and every action stays clear and easy to read. ${pick(OPTIONS.styles, shot.style)[2]}.`,
     people.length ? `Keep every character exactly on model: ${fromFrame ? people.map((p) => `${p.name}: ${p.look}`).join(" ") : castLine(people)}` : "",
     `Action: ${shot.prompt}`,
     loc && `Setting: ${loc}, ${pick(OPTIONS.times, shot.time)[2]}${pick(OPTIONS.weather, shot.weather)[2] ? `, ${pick(OPTIONS.weather, shot.weather)[2]}` : ""}.`,

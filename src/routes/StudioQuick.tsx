@@ -59,7 +59,7 @@ export default function StudioQuick({ cfg, me, wallet, s, preset, refs, aspect, 
           <textarea rows={6} maxLength={600} value={s.prompt} onChange={(e) => on.prompt(e.target.value)} placeholder="Who is there, where they are, what they do and how it feels." aria-label="What happens in the shot" />
         </section>
         <section className="q-opts">
-          <div><h2>Length</h2><div className="q-chips">{LENGTHS.map((d) => <button key={d} className={s.duration === d ? "on" : ""} disabled={d > 15 && resolution !== "1080p"} onClick={() => on.length(d)}>{d}s</button>)}</div></div>
+          <div><h2>Length <small>30s needs Best quality</small></h2><div className="q-chips">{LENGTHS.map((d) => <button key={d} className={s.duration === d ? "on" : ""} disabled={d > 15 && resolution !== "1080p"} onClick={() => on.length(d)}>{d}s</button>)}</div></div>
           <div><h2>Shape</h2><div className="q-chips">{cfg.options.aspects.map((a) => <button key={a} className={aspect === a ? "on" : ""} onClick={() => on.aspect(a)}>{a}</button>)}</div></div>
           <div><h2>Quality</h2><div className="q-chips">{cfg.options.resolutions.map((r) => <button key={r} className={resolution === r ? "on" : ""} onClick={() => on.quality(r)}>{QUALITY[r] ?? r} <small>{r}</small></button>)}</div></div>
           <div>

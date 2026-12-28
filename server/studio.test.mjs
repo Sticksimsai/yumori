@@ -42,7 +42,7 @@ async function signedIn(studio) {
 
 test("a shot is validated, priced and compiled into film language", () => {
   const s = normaliseShot(base);
-  assert.equal(s.lens, "85"); assert.equal(s.style, "cel"); assert.equal(s.aspect, "16:9");
+  assert.equal(s.lens, "85"); assert.equal(s.style, "drawn"); assert.equal(s.aspect, "16:9");
   assert.throws(() => normaliseShot({ prompt: "hi" }), /prompt_too_short|describe/);
   assert.throws(() => normaliseShot({ ...base, lines: [{ speaker: "tsuki", jp: "こんにちは" }] }), /not in this shot/);
   // Defaults: $0.40/s at 720p (x2 at 1080p), $0.35 frame, $0.35 voice: at least 4x cost.

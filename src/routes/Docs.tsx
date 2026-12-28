@@ -250,7 +250,7 @@ export default function Docs() {
         <Chapter id="yume" status={config?.studio === "open" ? "Open" : config?.studio ? "Paused" : "Coming soon"} title="The studio"
           lead="Our own way of directing, opened up. You don't need a coin, and you don't need to write long prompts. You make choices a director would make, one shot at a time.">
           <div className="dx-feats">
-            <figure><Shot src="showdown" /><figcaption><b>Start from a directed shot</b><span>Showdowns, power-ups, rooftop chases, quiet confessions in the rain. Pick one and make it yours.</span></figcaption></figure>
+            <figure><Shot src="showdown" /><figcaption><b>Start from a directed shot</b><span>Duels, power-ups, a sprint beside a night train, a quiet moment in the rain. Pick one and make it yours.</span></figcaption></figure>
             <figure><Shot src="eyes" /><figcaption><b>Cast it</b><span>Choose the characters in the scene, or upload a reference of your own original character. Each shot needs one.</span></figcaption></figure>
             <figure><Shot src="chase" /><figcaption><b>Move the camera</b><span>Shot size, angle, movement and lens, from a wide crane to a close-up on the eyes.</span></figcaption></figure>
             <figure><Shot src="rain" /><figcaption><b>Set the mood</b><span>Light, weather, time of day and art style, plus a narrator or Japanese dialogue with subtitles.</span></figcaption></figure>

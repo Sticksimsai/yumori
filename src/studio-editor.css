@@ -247,12 +247,12 @@
 .ed-how li::before { content: counter(s); width: 22px; height: 22px; border-radius: 50%; background: var(--lime); color: #0c0c0c; font-weight: 800; font-size: 12px; display: grid; place-items: center; }
 .ed-how b { font-size: 14px; } .ed-how span { font-size: 12px; color: rgba(255,255,255,.62); }
 .ed-starters { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 8px 0 18px; }
-.ed-starter { text-align: left; background: var(--s-el) !important; border-radius: 10px; padding: 0 0 10px; overflow: hidden; display: grid; gap: 2px; outline: 2px solid transparent; outline-offset: -2px; transition: outline-color .15s, transform .15s; }
+.ed-starter { text-align: left; min-width: 0; height: auto !important; min-height: 0; padding-bottom: 12px !important; white-space: normal !important; grid-template-columns: minmax(0,1fr); align-content: start; background: var(--s-el) !important; border-radius: 10px; padding: 0 0 10px; overflow: hidden; display: grid; gap: 2px; outline: 2px solid transparent; outline-offset: -2px; transition: outline-color .15s, transform .15s; }
 .ed-starter:hover { outline-color: var(--lime); transform: translateY(-2px); }
 .ed-starter-m { display: flex; height: 74px; margin-bottom: 6px; }
 .ed-starter-m img { flex: 1; min-width: 0; object-fit: cover; border-right: 2px solid #121212; }
 .ed-starter > .kj, .ed-starter > b, .ed-starter > small { padding: 0 10px; }
-.ed-starter > .kj { font-size: 10px; } .ed-starter b { font-size: 14px; } .ed-starter small { font-size: 11px; color: rgba(255,255,255,.6); white-space: normal; }
+.ed-starter > .kj { font-size: 10px; } .ed-starter b { font-size: 14px; } .ed-starter small { font-size: 11px; line-height: 1.4; color: rgba(255,255,255,.6); white-space: normal; min-width: 0; }
 .ed-tour-f { display: flex; gap: 8px; justify-content: flex-end; align-items: center; }
 .ed-tour { position: fixed; inset: 0; z-index: 90; }
 .ed-spot { position: fixed; border-radius: 10px; box-shadow: 0 0 0 9999px rgba(0, 0, 0,.7), 0 0 0 2px var(--lime), 0 0 28px rgba(206, 206, 206,.35); transition: all .35s cubic-bezier(.2,.7,.2,1); pointer-events: none; }

@@ -211,8 +211,8 @@ export default function StudioEditor() {
   const loadStarter = (st: Starter) => {
     const cs = st.shots.map((x) => {
       const p = SCENE_PRESETS.find((q) => q.id === x.preset)!;
-      const c = newClip({ aspect: project.aspect, resolution: project.resolution, cast: cfg?.cast.slice(0, p.cast).map((m) => m.id) ?? [] });
-      return { ...c, preset: p.id, transition: x.cut ?? "cut", s: { ...c.s, ...p.set, duration: Number(p.set.duration) || 5, prompt: presetPrompt(p, (cfg?.cast.slice(0, p.cast) ?? []).map((m) => m.name)), narrator: x.narrator ?? null } };
+      const c = newClip({ aspect: project.aspect, resolution: project.resolution, cast: cfg?.cast.slice(0, 1).map((m) => m.id) ?? [] });
+      return { ...c, preset: p.id, transition: x.cut ?? "cut", s: { ...c.s, ...p.set, duration: Number(p.set.duration) || 5, prompt: presetPrompt(p, (cfg?.cast.slice(0, 1) ?? []).map((m) => m.name)), narrator: x.narrator ?? null } };
     });
     setProject((p) => ({ ...p, title: st.title, clips: cs }));
     setSelKey(cs[0].key); setTime(0);
@@ -419,7 +419,7 @@ export default function StudioEditor() {
   const O = cfg.options;
   const FRAMING: Opt[] = O.framing ?? [["auto", "Auto"], ["ws", "Wide"], ["ms", "Medium"], ["cu", "Close-up"], ["ecu", "Extreme close-up"]];
   const NARRATORS: Opt[] = O.narrators ?? [["none", "No narrator"]];
-  const thumbOf = (c: Clip) => shotOf(c)?.frameUrl || c.refs[0]?.src || (c.preset ? `/studio/scenes/${c.preset}.jpg` : "");
+  const thumbOf = (c: Clip) => shotOf(c)?.frameUrl || c.refs[0]?.src || (SCENE_PRESETS.some((p) => p.id === c.preset) ? `/studio/scenes/${c.preset}.jpg` : "");
   const view = playing ? playClip : sel;
   const vshot = shotOf(view);
   const local = playing ? time - starts[at] : 0;
@@ -668,7 +668,7 @@ export default function StudioEditor() {
               })()}
             </>)}
             {panel === "presets" && (<>
-              <p className="ed-hint">Hover to preview. Click to use it for the selected shot, or drag it onto the timeline to add a new shot.</p>
+              <p className="ed-hint">Click one to use it for the selected shot, or drag it onto the timeline to add a new shot.</p>
               <div className="ed-bento">
                 {SCENE_PRESETS.map((p) => (
                   <button key={p.id} draggable onDragStart={(e) => setDrag(e, { kind: "preset", id: p.id })} className={`ed-pc b-${p.size}${sel?.preset === p.id ? " on" : ""}`} onClick={() => sel && applyPreset(sel.key, p)}>
@@ -787,7 +787,7 @@ export default function StudioEditor() {
       <main className="ed-main">
         <header className="ed-top">
           <input className="ed-title" value={project.title} onChange={(e) => setProject((p) => ({ ...p, title: e.target.value }))} aria-label="Scene title" />
-          <span className="ed-meta num">{clips.length} {clips.length === 1 ? "shot" : "shots"} · {tc(total)} · {project.aspect} · {project.resolution}</span>
+          <span className="ed-meta num">{clips.length} {clips.length === 1 ? "shot" : "shots"} · {Math.round(total)}s · {project.aspect}</span>
           <span className="ed-sp" />
           <button className="ed-btn ghost" onClick={() => { if (!clips.some((c) => c.s.prompt.trim() || c.shotId) || window.confirm("Start a new project? Shots you've made stay in My generations.")) { const c = newClip({ aspect: project.aspect, resolution: project.resolution }); setProject((p) => ({ title: "Untitled scene", aspect: p.aspect, resolution: p.resolution, clips: [c] })); setSelKey(c.key); setTime(0); setTray(null); } }}>New</button>
           <button className="ed-btn ghost" onClick={() => setTour(-1)} title="How the studio works"><span aria-hidden="true">?</span> Guide</button>
@@ -907,7 +907,7 @@ export default function StudioEditor() {
             <button className="ed-ib" disabled={!sel} onClick={() => sel && duplicate(sel.key)}>⧉ Duplicate</button>
             <button className="ed-ib" disabled={!sel || clips.length < 2} onClick={() => sel && removeClip(sel.key)}>🗑 Delete</button>
             <span className="ed-sp" />
-            <span className="ed-hint">Drag presets, images or cast onto shots · drag the right edge to change length · space to play</span>
+            <span className="ed-hint">Drag presets or pictures onto a shot · space to play</span>
             <span className="ed-sp" />
             <label className="ed-zoom">− <input type="range" min={14} max={70} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} aria-label="Zoom" /> ＋</label>
           </div>
@@ -1031,11 +1031,11 @@ function LoopTile({ id }: { id: string }) {
 
 type Starter = { id: string; title: string; jp: string; blurb: string; shots: { preset: string; cut?: string; narrator?: { voice: string; text: string } }[] };
 const STARTERS: Starter[] = [
-  { id: "duel", title: "Rooftop duel", jp: "決闘", blurb: "Stand-off, clash, the finishing shockwave",
-    shots: [{ preset: "standoff", narrator: { voice: "storyteller", text: "二人は、もう言葉を交わさなかった。" } }, { preset: "clash", cut: "smash" }, { preset: "showdown", cut: "flash" }] },
-  { id: "awaken", title: "The awakening", jp: "覚醒", blurb: "A look, the power, the world it changes",
-    shots: [{ preset: "eyes" }, { preset: "powerup", cut: "match" }, { preset: "reveal", cut: "whip" }] },
-  { id: "rain", title: "After the rain", jp: "雨上がり", blurb: "A chase that ends in a confession",
+  { id: "awaken", title: "The awakening", jp: "覚醒", blurb: "A look, the power, the world",
+    shots: [{ preset: "eyes" }, { preset: "powerup", cut: "match" }, { preset: "reveal", cut: "dissolve" }] },
+  { id: "bell", title: "The last one awake", jp: "眠らない街", blurb: "A sleeping city, one bell",
+    shots: [{ preset: "awake", narrator: { voice: "storyteller", text: "その夜、街でただ一人、眠らない男がいた。" } }, { preset: "run", cut: "fade" }] },
+  { id: "rain", title: "After the rain", jp: "雨上がり", blurb: "A run that ends just in time",
     shots: [{ preset: "chase" }, { preset: "rain", cut: "dissolve", narrator: { voice: "soft", text: "その夜、やっと言えた。" } }] },
 ];
 
