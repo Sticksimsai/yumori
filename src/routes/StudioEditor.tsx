@@ -3,6 +3,7 @@
 // Centre: the monitor and the clip inspector. Bottom: the timeline, with a track for shots, references,
 // dialogue and narration. Every clip is one shot; generating a clip orders that shot, and the finished
 // clips are joined with their transitions into one film.
+import { Crane } from "../components/crane";
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import "../studio.css";
@@ -46,7 +47,7 @@ async function toJpeg(file: File): Promise<string> {
 }
 
 const ICONS: Record<Panel | "logo", ReactNode> = {
-  logo: <span className="ed-logo-k">夢</span>,
+  logo: <span className="ed-logo-k"><Crane size={26} /></span>,
   presets: <svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="2" /><rect x="13" y="3" width="8" height="8" rx="2" /><rect x="3" y="13" width="8" height="8" rx="2" /><rect x="13" y="13" width="8" height="8" rx="2" /></svg>,
   looks: <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" /><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" className="f" /></svg>,
   cast: <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5" /><circle cx="17" cy="9" r="2.6" /><path d="M16 14.6c2.6.2 4.6 1.9 5.3 4.9" /></svg>,
@@ -570,7 +571,7 @@ export default function StudioEditor() {
       {/* ── Rail: icons that expand into labels ── */}
       <nav className="ed-rail" onMouseEnter={() => setRailOpen(true)} onMouseLeave={() => setRailOpen(false)} aria-label="Studio">
         <div className="ed-rail-top">
-          <Link to="/" className="ed-rail-logo">{ICONS.logo}<span className="ed-rail-t"><b>YUME</b> 1.0<em>夢</em></span></Link>
+          <Link to="/" className="ed-rail-logo">{ICONS.logo}<span className="ed-rail-t"><b>YUME</b> Studio</span></Link>
           <button className="ed-pin" onClick={() => setPinned(!pinned)} aria-label={pinned ? "Collapse menu" : "Keep menu open"} title={pinned ? "Collapse" : "Keep open"}>{pinned ? "«" : "»"}</button>
         </div>
         {RAIL_GROUPS.map((g) => (
@@ -636,7 +637,7 @@ export default function StudioEditor() {
                     <span className="ed-k">Generating now · {running.length}</span>
                     {running.map((x) => (
                       <div key={x.id} className={`ed-gen-row ${x.state}`}>
-                        {x.frameUrl ? <img src={x.frameUrl} alt="" /> : <span className="ed-gen-ph kj">夢</span>}
+                        {x.frameUrl ? <img src={x.frameUrl} alt="" /> : <span className="ed-gen-ph"><Crane size={22} /></span>}
                         <span className="ed-gen-t"><b>{x.settings.prompt.slice(0, 48) || "Shot"}</b><span>{x.queued ? "Waiting for its turn" : `${x.state === "frame" ? "Drawing storyboard" : "Animating"} · ${progressOf(x, nowMs)}%`} · {ago(x.createdAt)}</span><span className="ed-tray-bar"><i style={{ width: `${progressOf(x, nowMs)}%` }} /></span></span>
                       </div>
                     ))}
@@ -646,7 +647,7 @@ export default function StudioEditor() {
                     <div className="ed-gen-grid">
                       {finished.map((x) => (
                         <button key={x.id} className={`ed-gen ${x.state}`} onClick={() => setViewing(x.id)} draggable={!!x.frameUrl} onDragStart={(e) => x.frameUrl && setDrag(e, { kind: "ref", src: x.frameUrl, value: x.frameUrl, name: "frame" })}>
-                          {x.state === "done" && x.videoUrl ? <video src={x.videoUrl} poster={x.frameUrl} muted loop playsInline preload="none" onMouseEnter={(e) => e.currentTarget.play().catch(() => {})} onMouseLeave={(e) => e.currentTarget.pause()} /> : x.frameUrl ? <img src={x.frameUrl} alt="" /> : <span className="ed-gen-ph kj">夢</span>}
+                          {x.state === "done" && x.videoUrl ? <video src={x.videoUrl} poster={x.frameUrl} muted loop playsInline preload="none" onMouseEnter={(e) => e.currentTarget.play().catch(() => {})} onMouseLeave={(e) => e.currentTarget.pause()} /> : x.frameUrl ? <img src={x.frameUrl} alt="" /> : <span className="ed-gen-ph"><Crane size={22} /></span>}
                           <span className="ed-gen-b">{x.state === "failed" ? (x.reason?.title ?? "Failed · refunded") : `${x.settings.duration}s · ${x.settings.resolution}`}</span>
                           <span className="ed-gen-d">{ago(x.createdAt)}</span>
                         </button>
@@ -1062,7 +1063,7 @@ function Tour({ step, setStep, onStarter, setPanel }: { step: number; setStep: (
   if (!cur) return (
     <div className="ed-tour-scrim" role="dialog" aria-modal="true" aria-label="Welcome to Yume Studio">
       <div className="ed-welcome">
-        <span className="kj">夢 YUME STUDIO</span>
+        <span className="kj">YUME STUDIO</span>
         <h2>Make an anime scene in three steps</h2>
         <ol className="ed-how">
           <li><b>Pick shots</b><span>Drag scene presets onto the timeline. Each one is a directed shot.</span></li>

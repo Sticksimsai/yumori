@@ -1,4 +1,5 @@
 // YUME 1.0 on a phone: one shot at a time, top to bottom. Same account, shots, prices and dialogs as the full editor.
+import { Crane } from "../components/crane";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Icon } from "../components/ui";
@@ -28,7 +29,7 @@ export default function StudioQuick({ cfg, me, wallet, s, preset, refs, aspect, 
   return (
     <div className="st ed-q">
       <header className="q-top">
-        <Link to="/" className="q-logo"><span className="kj">夢</span><b>YUME</b> 1.0</Link>
+        <Link to="/" className="q-logo"><Crane size={24} /><b>YUME</b> Studio</Link>
         {me ? <button className="q-bal num" onClick={on.funds}>{fmt(me.usd)}<i>＋</i></button> : <button className="q-bal" disabled={!!busy} onClick={on.signIn}>{wallet ? "Sign in" : "Connect"}</button>}
         {me && <button className="q-me" onClick={on.account} aria-label="Account"><Icon name="wallet" size={18} /></button>}
       </header>

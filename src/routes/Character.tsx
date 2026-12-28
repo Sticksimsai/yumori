@@ -1,3 +1,4 @@
+import { Crane } from "../components/crane";
 import { useState } from "react";
 import { Link, useParams, Navigate } from "react-router-dom";
 import { api, beatOf, media } from "../lib/data";
@@ -23,7 +24,7 @@ export default function Character() {
       <Shell>
         <Head title="Loading…" back />
         <div className="char-wait" role="status" aria-live="polite">
-          <span className="char-wait-ring"><span className="kj">夢</span></span>
+          <span className="char-wait-ring"><Crane size={34} /></span>
           <b>Opening @{id}…</b>
           <span className="mu">Fetching the character from the studio. This can take a few seconds.</span>
         </div>

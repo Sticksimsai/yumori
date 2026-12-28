@@ -1,8 +1,9 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, type CSSProperties, type ReactNode } from "react";
 import { Link, NavLink } from "react-router-dom";
-import { api, MAIN_TOKEN, media, type Character } from "../lib/data";
+import { api, media, type Character } from "../lib/data";
 import { openWalletModal, short, useWallet } from "../lib/wallet";
 import { WalletModal } from "./wallet-modal";
+import { Crane } from "./crane";
 import { useRemote } from "../lib/remote";
 import { useUnread } from "../lib/news";
 
@@ -36,16 +37,7 @@ export function Icon({ name, size = 18 }: { name: keyof typeof paths; size?: num
 }
 
 export function Logo() {
-  return (
-    <span className="logo" role="img" aria-label="Yume">
-      <span className="lg-k" aria-hidden="true">{MAIN_TOKEN.kanji}</span>
-      <span className="lg-w" aria-hidden="true">
-        <span className="lg-a">YUME</span>
-        <span className="lg-b">ユメ</span>
-        <span className="lg-bar" />
-      </span>
-    </span>
-  );
+  return <span className="logo" role="img" aria-label="Yume"><Crane size={34} fold /><span className="lg-a" aria-hidden="true">YUME</span></span>;
 }
 
 export function Tick() {
@@ -108,9 +100,9 @@ export const Sample = () => <span className="sample">Yume Originals</span>;
 
 export function Head({ title, jp, back, children }: { title: string; jp?: string; back?: boolean; children?: ReactNode }) {
   // The browser tab, history and shared links say which page this is.
-  useEffect(() => { document.title = title === "Anime studio" ? "Yume 夢 · AI anime studio" : `${title} · Yume`; }, [title]);
+  useEffect(() => { document.title = `${title} · Yume`; }, [title]);
   return (
-    <header className="head">
+    <header className={`head${back ? " has-back" : ""}`}>
       {back && (
         <Link to="/" className="icon-btn" aria-label="Back to feed"><Icon name="back" /></Link>
       )}
@@ -154,25 +146,6 @@ export function WalletButton() {
   );
 }
 
-/** The studio's own mark, over spinning focus lines. */
-export function PoweredBy() {
-  const open = Boolean(useRemote().config?.studio);
-  return (
-    <Link className="pwr" to={open ? "/studio" : "/docs#yume"} aria-label={`The Yume anime studio${open ? "" : ", coming soon"}`}>
-      <span className="pwr-tile" aria-hidden="true">
-        <span className="pwr-burst" />
-        <span className="pwr-kanji kj">夢</span>
-        <span className="pwr-flash" />
-      </span>
-      <span className="pwr-text">
-        <span className="pwr-by">Direct a scene</span>
-        <span className="pwr-name">Yume Studio</span>
-      </span>
-      <span className="pwr-soon">{open ? "OPEN" : "SOON"}</span>
-    </Link>
-  );
-}
-
 const nav = [
   { to: "/", icon: "home", en: "Home", jp: "ホーム" },
   { to: "/studio", icon: "film", en: "Studio", jp: "制作" },
@@ -185,75 +158,44 @@ const nav = [
 
 const X_URL = "https://x.com/YumoriStudios";
 
-/**
- * The studio's X account. The mark is public/brand/x-logo.png (supplied by the studio);
- * until that file is added, a plain lettered tile stands in for it.
- */
-function XLink() {
-  const [mark, setMark] = useState(true);
-  return (
-    <a href={X_URL} target="_blank" rel="noreferrer" className="side-x" aria-label="Follow @YumoriStudios on X (opens in a new tab)">
-      <span className="x-tile" aria-hidden="true">
-        {mark ? <img src="/brand/x-logo.png" alt="" onError={() => setMark(false)} /> : "X"}
-      </span>
-      <span className="x-txt"><small>Follow on X</small><b>@YumoriStudios</b></span>
-      <span className="x-go" aria-hidden="true"><Icon name="plus" size={14} /></span>
-    </a>
-  );
-}
-
-/** Sidebar card: who is in the forest, and whether launches are open. */
-function SideStatus() {
-  const { config, loaded } = useRemote();
-  const cast = api.characters();
-  const live = Boolean(config?.launch.live);
-  return (
-    <Link to="/explore" className="side-card">
-      <span className="side-card-top">
-        <span className="side-stack">{cast.slice(0, 5).map((c) => <Avatar key={c.id} c={c} size={26} />)}</span>
-        <span className="num">{cast.length}</span>
-      </span>
-      <b>The cast <span className="kj">出演</span></b>
-      <span className={`side-live${live ? " on" : ""}`}><i />{!loaded ? "Checking…" : live ? "Launches open" : "Launches open soon"}</span>
-    </Link>
-  );
-}
-
-export function Shell({ children, rail, wide }: { children: ReactNode; rail?: ReactNode; wide?: boolean }) {
+/** The page frame: a bar across the top, the page, and a footer. `top` runs the full width of the window. */
+export function Shell({ children, rail, wide, top }: { children: ReactNode; rail?: ReactNode; wide?: boolean; top?: ReactNode }) {
   // Clip joins the menu once clipping is open.
   const { config } = useRemote(), unread = useUnread();
   const items = nav.filter((n) => n.to !== "/clip" || config?.clips).map((n) => ({ ...n, soon: n.to === "/studio" && !config?.studio }));
   return (
-    <div className={`shell${wide ? " wide" : ""}`}>
-      <aside className="side">
-        <Link to="/" className="brand"><Logo /></Link>
-        <span className="side-lbl"><span className="kj">メニュー</span>Menu</span>
-        <nav aria-label="Main navigation" className="side-nav">
-          {items.map((n) => n.soon ? (
-            <span key={n.to} className="nav-item soon" aria-disabled="true" title="Coming soon">
-              <span className="nav-ic"><Icon name={n.icon} /></span><span>{n.en}</span><span className="soon-tag">SOON</span>
-            </span>
-          ) : (
-            <NavLink key={n.to} to={n.to} end className={({ isActive }) => `nav-item${isActive ? " active" : ""}`}>
-              <span className="nav-ic"><Icon name={n.icon} /></span><span>{n.en}</span>{n.to === "/alerts" && unread > 0 ? <span className="nav-n num" aria-label={`${unread} new`}>{unread > 9 ? "9+" : unread}</span> : <span className="jp">{n.jp}</span>}
-            </NavLink>
-          ))}
-        </nav>
-        <Link to="/launch" className="btn side-cta"><Icon name="plus" size={16} />Create character</Link>
-        <SideStatus />
-        <div className="side-foot">
-          <WalletButton />
-          <XLink />
-          <PoweredBy />
-          <p>Original anime, directed shot by shot. Made in-house at Yume.</p>
+    <div className="page">
+      <header className="tb">
+        <div className="tb-in">
+          <Link to="/" className="brand" aria-label="Yume, home"><Logo /></Link>
+          <nav aria-label="Main navigation" className="tb-nav">
+            {items.filter((n) => n.to !== "/" && n.to !== "/alerts").map((n) => n.soon
+              ? <span key={n.to} className="tb-a soon" aria-disabled="true">{n.en}<small>Soon</small></span>
+              : <NavLink key={n.to} to={n.to} className={({ isActive }) => `tb-a${isActive ? " active" : ""}`}>{n.en}</NavLink>)}
+          </nav>
+          <div className="tb-r">
+            <Link to="/alerts" className="tb-bell" aria-label={unread ? `Alerts, ${unread} new` : "Alerts"}><Icon name="bell" size={20} />{unread > 0 && <i className="num">{unread > 9 ? "9+" : unread}</i>}</Link>
+            <WalletButton />
+            <Link to="/launch" className="btn tb-cta">Create character</Link>
+          </div>
         </div>
-      </aside>
-      <main className="canvas">
-        <div className="mobile-brand"><Link to="/"><Logo /></Link><Link to="/alerts" className="mb-bell" aria-label={unread ? `Alerts, ${unread} new` : "Alerts"}><Icon name="bell" size={22} />{unread > 0 && <i className="num">{unread > 9 ? "9+" : unread}</i>}</Link></div>
-        {children}
-        <div className="mobile-foot"><XLink /><PoweredBy /></div>
-      </main>
-      {rail && <aside className="rail">{rail}</aside>}
+      </header>
+      {top}
+      <div className={`shell${wide ? " wide" : ""}${rail ? " has-rail" : ""}`}>
+        <main className="canvas">{children}</main>
+        {rail && <aside className="rail">{rail}</aside>}
+      </div>
+      <footer className="ft">
+        <div className="ft-in">
+          <div className="ft-lead"><Crane size={64} /><p>Original anime, directed shot by shot.<br />Made in-house at Yume.</p></div>
+          <nav aria-label="Footer" className="ft-cols">
+            <div><b>Watch</b><Link to="/">Now airing</Link><Link to="/explore">Explore</Link><Link to="/alerts">Alerts</Link></div>
+            <div><b>Make</b><Link to="/launch">Create character</Link>{config?.studio && <Link to="/studio">Studio</Link>}{config?.clips && <Link to="/clip">Clip</Link>}</div>
+            <div><b>Yume</b><Link to="/docs">Docs</Link><Link to="/stats">Stats</Link><a href={X_URL} target="_blank" rel="noreferrer">X (Twitter)</a></div>
+          </nav>
+        </div>
+        <span className="ft-word" aria-hidden="true">YUME</span>
+      </footer>
       <WalletModal />
       <nav className="mobile-nav" aria-label="Mobile navigation">
         {items.filter((n) => !n.soon && n.to !== "/alerts").map((n) => (

@@ -1,3 +1,4 @@
+import { Crane } from "./crane";
 import { useEffect, useRef, useState } from "react";
 import { closeWalletModal, connectedWallet, connectWith, disconnect, lastWallet, short, useWallet, useWalletModal, watchWallets, type WalletOption } from "../lib/wallet";
 
@@ -68,11 +69,11 @@ export function WalletModal() {
     <div className="wm-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}>
       <div className="wm" role="dialog" aria-modal="true" aria-labelledby="wm-title" ref={panel}>
         <span className="wm-glow" aria-hidden="true" />
-        <span className="wm-kanji kj" aria-hidden="true">夢</span>
+        <span className="wm-kanji" aria-hidden="true"><Crane size={190} /></span>
         <button type="button" className="wm-x" onClick={close} aria-label="Close">×</button>
 
         <header className="wm-head">
-          <span className="wm-mark kj" aria-hidden="true">夢</span>
+          <span className="wm-mark" aria-hidden="true"><Crane size={30} /></span>
           <div>
             <span className="wm-eyebrow num">YUME · ウォレット</span>
             <h2 id="wm-title">{acct ? "Your wallet" : "Connect a wallet"}</h2>

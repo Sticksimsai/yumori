@@ -74,13 +74,13 @@ const DIVISIONS: { to: string; n: string; jp: string; en: string; line: string; 
 export function Divisions() {
   const studio = useRemote().config?.studio;
   return (
-    <section className="hs-sec" aria-labelledby="hs-div">
+    <div className="hs-paper"><section className="hs-sec" aria-labelledby="hs-div">
       <header className="hs-h"><span className="kj">部門</span><h3 id="hs-div">Inside the studio</h3></header>
       <div className="hs-divs">
         {DIVISIONS.map((d) => d.soon && !studio ? (
           <div key={d.n} className="hs-div hs-div-soon" aria-label={`${d.en}, coming soon`}>
             <Loop className="hs-div-m" src={d.video} poster={d.poster} />
-            <span className="hs-div-n num">{d.n}</span><span className="hs-soon-chip">COMING SOON · 近日公開</span>
+            <span className="hs-div-n num">{d.n}</span><span className="hs-soon-chip">Coming soon</span>
             <span className="hs-div-t"><span className="kj">{d.jp}</span><b>{d.en}</b><small>{d.line}</small></span>
           </div>
         ) : (
@@ -91,7 +91,7 @@ export function Divisions() {
           </Link>
         ))}
       </div>
-    </section>
+    </section></div>
   );
 }
 

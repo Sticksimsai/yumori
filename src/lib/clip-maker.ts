@@ -97,7 +97,7 @@ export function draw(g: Ctx, W: number, H: number, img: CanvasImageSource, w: nu
   }
   g.font = `700 ${Math.round(26 * u)}px ${FONT}`; g.textAlign = "right"; g.textBaseline = "alphabetic";
   g.shadowColor = "rgba(0,0,0,.8)"; g.shadowBlur = 8 * u; g.fillStyle = "rgba(255,255,255,.82)";
-  g.fillText("夢 yumori.studio", W - 28 * u, 48 * u); g.shadowBlur = 0; g.shadowColor = "transparent";
+  g.fillText("yumori.studio", W - 28 * u, 48 * u); g.shadowBlur = 0; g.shadowColor = "transparent";
 }
 /** The sheet of small frames made for each episode: 6 across, 5 down, spread evenly over its length. */
 export const SHEET = { across: 6, down: 5, n: 30, w: 256, h: 144 };

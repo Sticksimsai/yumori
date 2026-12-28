@@ -1,5 +1,6 @@
 // Yume Studio: a director's tool for anime. Hidden route (/studio), not in the nav yet.
 // Layout follows the generator pattern people already know: settings on the left, results on the right.
+import { Crane } from "../components/crane";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import "../studio.css";
@@ -622,7 +623,7 @@ export function HolderClaim({ me, onDone }: { me: Me; onDone: (usd: number) => v
   }
   return (
     <div className={`st-holder${state === "done" ? " done" : ""}`}>
-      <span className="st-holder-k kj">夢</span>
+      <span className="st-holder-k"><Crane size={26} /></span>
       <div className="st-holder-t">
         <b>{state === "done" ? "Holder credit claimed" : `Holders get ${fmt(h.credit ?? 5)} free`}</b>
         <span>{state === "done" ? (msg || `${fmt(h.claimedUsd || h.credit || 5)} was added to this wallet.`) : msg || `For wallets that held ${(h.min ?? 0).toLocaleString("en-US")}+ $YUME at the snapshot. Once per wallet.`}</span>

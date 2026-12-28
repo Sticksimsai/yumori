@@ -3,6 +3,9 @@
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 
+/** The Yume crane, as in src/components/ui.tsx. */
+const CRANE = '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="586 564 915 915" fill="#fff"><path d="M601 588Q870 881 1102 1182L953 1301L763 1151Z"/><path d="M980 948L1226 747L1111 1115Z"/><path d="M1136 1198L1284 968Q1317 916 1373 944L1486 1010H1333L1248 1297L910 1455L949 1350Z"/><path d="M637 1275L838 1262L912 1319L878 1420Z"/></svg>';
+
 const ASSETS = fileURLToPath(new URL("./assets/", import.meta.url));
 const W = 1200, H = 630, MAX_BYTES = 20 * 1024 * 1024;
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -34,14 +37,14 @@ export function createShare({ load, max = 40 }) {
     const kicker = await words(t.kicker.toUpperCase(), ...bold, 24, "#ffffff");
     const sub = t.sub ? await words(cut(t.sub, 60), ...bold, 30, "#d6d6d2") : null;
     const brand = await words("YUME", ...bold, 34, "#ffffff");
-    const logo = await words("夢", "Noto Sans JP Black", "NotoSansJP-Black-subset.otf", 34, "#ffffff");
+    const logo = { input: Buffer.from(CRANE), w: 48, h: 48 };
     const shade = Buffer.from(`<svg width="${W}" height="${H}"><defs><linearGradient id="a" x1="0" y1="0" x2="0" y2="1"><stop offset=".35" stop-color="#000000" stop-opacity="0"/><stop offset="1" stop-color="#000000" stop-opacity=".94"/></linearGradient><linearGradient id="b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000000" stop-opacity=".6"/><stop offset=".2" stop-color="#000000" stop-opacity="0"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#a)"/><rect width="100%" height="100%" fill="url(#b)"/>${p.video ? `<circle cx="1112" cy="542" r="40" fill="#ffffff"/><path d="M1100 522v40l33-20z" fill="#1a2306"/>` : ""}</svg>`);
     let y = H - 48;
     const at = [];
     if (sub) { y -= sub.h; at.push({ input: sub.input, left: 56, top: y }); y -= 18; }
     y -= title.h; at.push({ input: title.input, left: 56, top: y });
     y -= 18 + kicker.h; at.push({ input: kicker.input, left: 56, top: y });
-    return sharp(base).composite([{ input: shade }, ...at, { input: logo.input, left: 56, top: 44 }, { input: brand.input, left: 56 + logo.w + 14, top: 44 + Math.round((logo.h - brand.h) / 2) + 2 }]).jpeg({ quality: 84, mozjpeg: true }).toBuffer();
+    return sharp(base).composite([{ input: shade }, ...at, { input: logo.input, left: 56, top: 36 }, { input: brand.input, left: 56 + logo.w + 14, top: 36 + Math.round((logo.h - brand.h) / 2) + 2 }]).jpeg({ quality: 84, mozjpeg: true }).toBuffer();
   }
 
   /** The card for a post, drawn once and kept a while. */

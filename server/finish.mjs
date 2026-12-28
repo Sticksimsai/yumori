@@ -159,7 +159,7 @@ export function cardAss({ kicker, title = {}, versus, ticker }, len) {
     at("Jp", 484, jp, `\\fs${jpSize}`),
     at("En", 616, en, `\\fs${enSize}`),
     at("Vs", 738, safe(versus).toUpperCase().replace(/ VS /g, "   vs   ")),
-    at("Vs", 794, `{\\fnNoto Sans CJK JP Black\\fs26\\c&H766E6E&\\fsp0}${ticker ? `$${safe(ticker)}  ·  ` : ""}夢`),
+    at("Vs", 794, `{\\fnNoto Sans CJK JP Black\\fs26\\c&H766E6E&\\fsp0}${ticker ? `$${safe(ticker)}  ·  ` : ""}YUME`),
   ].filter(Boolean).join("\n") + "\n";
 }
 

@@ -1,3 +1,4 @@
+import { Crane } from "../components/crane";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api, media, type Character } from "../lib/data";
@@ -277,7 +278,7 @@ export default function Launch() {
           </div>
 
           <div className="studio-model">
-            <span className="studio-model-mark kj" aria-hidden="true">夢</span>
+            <span className="studio-model-mark" aria-hidden="true"><Crane size={24} /></span>
             <div><span>Drawn by</span><b>Yume Studio · anime</b></div>
           </div>
 

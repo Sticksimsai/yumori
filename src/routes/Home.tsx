@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, mentions } from "../lib/data";
 import { useRemote } from "../lib/remote";
-import { Avatar, Head, Icon, Shell } from "../components/ui";
+import { Avatar, Icon, Shell } from "../components/ui";
 import { CoinRow } from "../components/token";
 import { EpisodeHighlight, pinnedEpisode, PostCard } from "../components/media";
 import { VoteCard } from "../components/vote";
@@ -82,6 +82,7 @@ export function HomeRail() {
 }
 
 export default function Home() {
+  useEffect(() => { document.title = "Yume · AI anime studio"; }, []);
   const [tab, setTab] = useState<"all" | "following" | "scenes" | "live">("all"), follows = useMine("follows");
   // Scenes: only posts that play a video. Live coins: the launched coins themselves, newest first.
   // The weekly episode sits pinned at the top of the feed (and Scenes) until a newer showdown airs.
@@ -89,12 +90,8 @@ export default function Home() {
   const posts = tab === "live" ? [] : api.posts().filter((p) => p !== pinned && (tab !== "scenes" || !!p.media) && (tab !== "following" || follows.includes(p.charId)));
   const coins = api.characters().filter((c) => c.mint && c.ticker);
   return (
-    <Shell rail={<HomeRail />}>
-      <Head title="Anime studio" jp="アニメスタジオ" />
+    <Shell rail={<HomeRail />} top={<><StudioHero /><Divisions /><Highlights /></>}>
       <div className="home">
-      <StudioHero />
-      <Divisions />
-      <Highlights />
       <VoteCard />
       <header className="hs-h hs-feed-h"><span className="kj">放送中</span><h3>Now airing</h3><p>Episodes, manga pages and posts from every series, as they air.</p></header>
       <div className="tabs" role="tablist">

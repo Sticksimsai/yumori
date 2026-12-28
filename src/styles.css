@@ -10,7 +10,7 @@
   --pf: #000000;
   --info: #ffffff;
   --warn: #c4c4c4;
-  --display: "Dela Gothic One", sans-serif;
+  --display: "Shippori Mincho B1", serif;
   --sans: "Zen Kaku Gothic New", system-ui, sans-serif;
   --mono: "JetBrains Mono", ui-monospace, monospace;
   color-scheme: dark;
@@ -840,7 +840,7 @@ button.wall-tile:disabled { opacity: 0.6; cursor: default; }
 .wm-head { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; padding-right: 40px; }
 .wm-mark { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 4px; background: var(--p); color: var(--pf); font-size: 26px; box-shadow: 0 0 26px -4px rgba(255, 255, 255, 0.196); animation: wmMark 0.6s 0.1s cubic-bezier(0.2, 1.3, 0.3, 1) both; }
 .wm-eyebrow { display: block; font-size: 10.5px; letter-spacing: 0.14em; color: var(--p); margin-bottom: 3px; }
-.wm-head h2 { margin: 0; font-family: "Dela Gothic One", sans-serif; font-size: 22px; font-weight: 400; }
+.wm-head h2 { margin: 0; font-family: "Shippori Mincho B1", serif; font-size: 22px; font-weight: 400; }
 .wm-sub { margin: 0 0 14px; color: var(--mu); font-size: 13.5px; line-height: 1.55; }
 .wm-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .wm-list li { animation: wmRow 0.4s cubic-bezier(0.2, 1, 0.3, 1) both; }
