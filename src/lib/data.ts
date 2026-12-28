@@ -22,7 +22,7 @@ export const BEATS: { kind: BeatKind; en: string; jp: string; made: string; line
   { kind: "encounter", en: "Encounter", jp: "出会い", made: "Two-hander scene", line: "They meet someone new, friend or not." },
   { kind: "flashback", en: "Flashback", jp: "回想", made: "Sepia single take", line: "A memory from before the story began." },
   { kind: "setback", en: "Setback", jp: "挫折", made: "Manga page", line: "They lose. Posted as the black and white page, no video." },
-  { kind: "training", en: "Training", jp: "修行", made: "Daylight montage", line: "Time passes in quick cuts until it finally works." },
+  { kind: "training", en: "Training", jp: "修行", made: "Daylight montage", line: "Days pass around them until it finally works." },
   { kind: "change", en: "Change", jp: "覚醒", made: "New key art", line: "Their design changes, and stays changed in every later piece." },
   { kind: "showdown", en: "Showdown", jp: "決戦", made: "One long take", line: "The season finale, beside their closest ally." },
 ];
