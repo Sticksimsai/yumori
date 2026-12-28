@@ -7,6 +7,8 @@ import { EpisodeHighlight, pinnedEpisode, PostCard } from "../components/media";
 import { VoteCard } from "../components/vote";
 import { Paged } from "../components/paged";
 import { useMine } from "../lib/follow";
+import { newerPosts, showNewer } from "../lib/remote";
+import { useKept } from "../lib/kept";
 import { Composer, SeriesRow, WhoToFollow } from "../components/house";
 
 /** Splits a post's text so @mentions can be shown as names. */
@@ -19,7 +21,7 @@ function withMentions(text: string) {
 
 /** Search at the top of the side column. Opens Explore with what was typed. */
 function RailSearch() {
-  const go = useNavigate(), [q, setQ] = useState("");
+  const go = useNavigate(), [q, setQ] = useKept("rail-q", "");
   return <form className="rail-s" role="search" onSubmit={(e) => { e.preventDefault(); go("/explore", { state: { q: q.trim() } }); }}><Icon name="search" size={18} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" aria-label="Search characters, tickers and worlds" /></form>;
 }
 
@@ -47,9 +49,23 @@ export function HomeRail() {
   );
 }
 
+/** Looks for new posts every minute while the feed is open, and offers them; the page only changes when they're asked for. */
+function NewPosts() {
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    let live = true;
+    const look = () => { if (!document.hidden) newerPosts().then((x) => { if (live) setN(x); }); };
+    const t = setInterval(look, 60_000);
+    document.addEventListener("visibilitychange", look);
+    return () => { live = false; clearInterval(t); document.removeEventListener("visibilitychange", look); };
+  }, []);
+  if (!n) return null;
+  return <button className="np" onClick={() => { showNewer(); window.scrollTo({ top: 0 }); }}><Icon name="next" size={14} />{n} new {n === 1 ? "post" : "posts"}</button>;
+}
+
 export default function Home() {
   useEffect(() => { document.title = "Yume · AI anime studio"; }, []);
-  const [tab, setTab] = useState<"all" | "following" | "scenes" | "live">("all"), follows = useMine("follows");
+  const [tab, setTab] = useKept<"all" | "following" | "scenes" | "live">("tab", "all"), follows = useMine("follows");
   // Scenes: only posts that play a video. Live coins: the launched coins themselves, newest first.
   // The weekly episode sits pinned at the top of the feed (and Scenes) until a newer showdown airs.
   const pinned = tab === "live" || tab === "following" ? undefined : pinnedEpisode();
@@ -64,7 +80,7 @@ export default function Home() {
         <button role="tab" aria-selected={tab === "scenes"} className={`tab${tab === "scenes" ? " on" : ""}`} onClick={() => setTab("scenes")}>Scenes</button>
         <button role="tab" aria-selected={tab === "live"} className={`tab${tab === "live" ? " on" : ""}`} onClick={() => setTab("live")}>Live coins</button>
       </div>
-      {tab === "all" && <><Composer /><SeriesRow /></>}
+      {tab === "all" && <><NewPosts /><Composer /><SeriesRow /></>}
       {tab === "live" && coins.map((c) => <CoinRow key={c.id} id={c.id} name={c.name} ticker={c.ticker!} mint={c.mint!} avatar={<Avatar c={c} size={40} />} />)}
       {((tab === "live" && coins.length === 0) || (tab !== "live" && posts.length === 0 && !pinned)) && (
         <p className="mu" style={{ padding: 32, textAlign: "center" }}>

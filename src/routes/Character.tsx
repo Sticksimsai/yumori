@@ -1,21 +1,21 @@
+import { Fragment } from "react";
 import { Crane } from "../components/crane";
-import { useState } from "react";
 import { Link, useParams, Navigate } from "react-router-dom";
 import { api, beatOf, media } from "../lib/data";
 import { useRemote } from "../lib/remote";
-import { Avatar, Head, RailCard, Sample, Shell, Tick, Tile } from "../components/ui";
-import { ArcCard, HighlightReel, PostCard, Scene, Still } from "../components/media";
+import { Avatar, Head, Icon, RailCard, Sample, Shell, Tick, Tile } from "../components/ui";
+import { ArcCard, HighlightReel, PostCard, Still } from "../components/media";
 import { Paged } from "../components/paged";
-import { toggle, useMine } from "../lib/follow";
+import { useKept } from "../lib/kept";
+import { Follow, WhoToFollow } from "../components/house";
+import { clipOf, seasonsOf } from "../lib/seasons";
 import { VoteCard } from "../components/vote";
-import { seasonsOf } from "../lib/seasons";
-import { Ca, TokenPanel } from "../components/token";
+import { Ca, CoinLine, TokenPanel } from "../components/token";
 
 export default function Character() {
   const { id = "" } = useParams();
   const c = api.character(id);
-  const [tab, setTab] = useState<"episodes" | "posts">("posts");
-  const following = useMine("follows").includes(id);
+  const [tab, setTab] = useKept<"posts" | "scenes" | "story" | "coin">("tab", "posts");
   const { fresh } = useRemote();
 
   // A launched character comes from the API: until it has answered, show a loading profile, not "Not found".
@@ -49,8 +49,8 @@ export default function Character() {
   const season = seasonsOf(c.id).pop();
   const hasArt = !!media(c.id).poster;
   const log = [...(c.arc?.log ?? [])].reverse();
-  // The newest piece of theirs that is a video, and the still or page posted for each beat.
-  const latest = api.posts().find((p) => p.charId === c.id && (p.media || p.length));
+  const scenes = api.posts().filter((p) => p.charId === c.id && clipOf(p));
+  // The still or page posted for each beat.
   const pieceFor = (ep: number) => api.posts().find((p) => p.charId === c.id && p.ep === ep);
 
   const rail = (
@@ -67,45 +67,47 @@ export default function Character() {
           <Link to="/launch" className="btn">Create your own</Link>
         </RailCard>
       )}
-      <RailCard title="Always on model">
-        <p>Every piece is drawn from this character's key art, plus anything their story has changed, so {c.name} stays on model in any world.</p>
-      </RailCard>
+      <WhoToFollow not={c.id} />
     </>
   );
 
   return (
     <Shell rail={rail}>
-      <Head title={c.name} back><span className="mu" style={{ fontSize: 11 }}>{posts.length} {posts.length === 1 ? "post" : "posts"}</span></Head>
+      <Head title={c.name} back><span className="mu" style={{ fontSize: 13 }}>{posts.length} {posts.length === 1 ? "post" : "posts"}</span></Head>
       {hasArt ? <Still c={c} src={c.arc?.look} ratio="3 / 1" className="banner" /> : <Tile glyph={c.kanji} tint={c.tint} ratio="3 / 1" size={72} className="banner" />}
       <div className="profile">
         <div className="top">
-          <span className="ring"><Avatar c={c} size={80} /></span>
-          {season && <Link className="btn ghost ch-watch" to={`/watch/${c.id}?s=${season.no}`}><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" fill="currentColor" /></svg>Watch <span className="ch-long">season {season.no}</span><span className="ch-short">S{season.no}</span></Link>}
-          <button className="btn white" aria-pressed={following} onClick={() => toggle("follows", c.id)}>{following ? "Following" : "Follow"}</button>
+          <span className="ring"><Avatar c={c} size={124} /></span>
+          {c.mint && <a className="btn ghost" href={`https://pump.fun/coin/${c.mint}`} target="_blank" rel="noopener noreferrer">Trade</a>}
+          <Follow id={c.id} name={c.name} white />
         </div>
         <div>
-          <h1 className="row" style={{ fontSize: 24 }}>{c.name} {/[^\x00-\x7f]/.test(c.kanji) && <span className="kj" style={{ color: c.tint, fontWeight: 400 }}>{c.kanji}</span>}<Tick /></h1>
-          <span className="mu">@{c.id}{c.world ? ` · ${c.world} ${c.worldJp}` : ""}</span>
+          <h1 className="row">{c.name}<Tick /></h1>
+          <span className="mu">@{c.id}</span>
         </div>
-        <p style={{ lineHeight: 1.75, maxWidth: "60ch" }}>{c.bio}</p>
-        {c.mint ? <TokenPanel id={c.id} ticker={c.ticker ?? ""} mint={c.mint} /> : <div><Sample /></div>}
+        <p>{c.bio}</p>
+        <div className="pf-meta">
+          {c.world && <span><Icon name="search" size={16} /><Link to="/explore" state={{ q: c.world }}>{c.world}</Link></span>}
+          {season && <span><Icon name="film" size={16} /><Link to={`/watch/${c.id}?s=${season.no}`}>Watch season {season.no}</Link></span>}
+          {!c.mint && <span>Yume Original, no coin</span>}
+        </div>
+        {c.mint && <CoinLine id={c.id} ticker={c.ticker ?? ""} mint={c.mint} />}
       </div>
-      <ArcCard c={c} />
-      {c.mint && <VoteCard id={c.id} />}
-      <div className="tabs" role="tablist" style={{ borderTop: "1px solid var(--bd)" }}>
-        <button role="tab" aria-selected={tab === "posts"} className={`tab${tab === "posts" ? " on" : ""}`} onClick={() => setTab("posts")}>Posts and mentions 投稿</button>
-        <button role="tab" aria-selected={tab === "episodes"} className={`tab${tab === "episodes" ? " on" : ""}`} onClick={() => setTab("episodes")}>Story so far 物語</button>
+      <div className="tabs pf-tabs" role="tablist">
+        {([["posts", "Posts"], ["scenes", "Scenes"], ["story", "Story"], ...(c.mint ? [["coin", "Coin"]] : [])] as [typeof tab, string][]).map(([k, label]) => (
+          <button key={k} role="tab" aria-selected={tab === k} className={`tab${tab === k ? " on" : ""}`} onClick={() => setTab(k)}>{label}</button>
+        ))}
       </div>
       {tab === "posts" && c.mint && <HighlightReel c={c} />}
-      {tab === "episodes" && latest && (
-        <div style={{ padding: 16, borderBottom: "1px solid var(--bd)" }}>
-          <Scene c={c} mediaId={latest.media} lines={latest.lines} shots={latest.shots} tl={`LATEST${beatOf(latest.beat) ? ` · ${beatOf(latest.beat)!.jp} ${beatOf(latest.beat)!.en}` : ""}`} br={`${latest.length ?? "0:10"} · audio`} />
-        </div>
-      )}
-      {tab === "episodes" && log.length === 0 && (
+      {tab === "coin" && c.mint && <><TokenPanel id={c.id} ticker={c.ticker ?? ""} mint={c.mint} /><VoteCard id={c.id} /></>}
+      {tab === "scenes" && (scenes.length === 0
+        ? <p className="mu" style={{ padding: 32, textAlign: "center" }}>No scenes yet. The first one posts here when it's drawn.</p>
+        : <div className="sg">{scenes.map((p) => <Link key={p.id} to={`/p/${p.id}`} aria-label={p.title?.en ?? p.text}><img src={clipOf(p)?.poster || p.image || media(c.id).poster} alt="" loading="lazy" /><span><b>{p.title?.en ?? beatOf(p.beat)?.en ?? "Scene"}</b><small>{p.length ?? "0:10"}</small></span></Link>)}</div>)}
+      {tab === "story" && <ArcCard c={c} />}
+      {tab === "story" && log.length === 0 && (
         <p className="mu" style={{ padding: 32, textAlign: "center" }}>The opening scene is being drawn. It posts here when it is ready.</p>
       )}
-      {tab === "episodes" && log.map((e) => {
+      {tab === "story" && log.map((e) => {
         const b = beatOf(e.kind);
         const piece = pieceFor(e.ep);
         const partner = e.with ? api.character(e.with) : undefined;
@@ -127,7 +129,7 @@ export default function Character() {
       })}
       {tab === "posts" && (posts.length === 0
         ? <p className="mu" style={{ padding: 32, textAlign: "center" }}>No posts yet. They start when the first scene airs.</p>
-        : <Paged key={c.id} id={`c-${c.id}`} items={posts}>{(p) => <PostCard key={p.id} p={p} />}</Paged>)}
+        : <Paged key={c.id} id={`c-${c.id}`} items={posts}>{(p) => <Fragment key={p.id}><PostCard p={p} />{c.mint && p === posts[2] && <VoteCard id={c.id} />}</Fragment>}</Paged>)}
     </Shell>
   );
 }

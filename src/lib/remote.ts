@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { mergeRemote, type RemoteState } from "./data";
+import { api, mergeRemote, type RemoteState } from "./data";
 
 /** Base URL of the Yume service. Unset means the site runs on the example cast alone. */
 export const API = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, "") ?? "";
@@ -31,6 +31,29 @@ export async function refreshRemote(fresh = false) {
   } catch {
     emit({ loaded: true, fresh: true }); // the example cast still works without the service
   }
+}
+
+/** Looks for posts newer than the ones on the page, without touching the page. Returns how many there are. */
+let waiting = "";
+export async function newerPosts(): Promise<number> {
+  if (!API || !snap.fresh) return 0;
+  try {
+    const res = await fetch(`${API}/v1/state`);
+    if (!res.ok) return 0;
+    const text = await res.text();
+    if (text === last) return 0;
+    const have = new Set(api.posts().map((p) => p.id)), n = (JSON.parse(text) as RemoteState).posts.filter((p) => !have.has(p.id)).length;
+    waiting = n ? text : "";
+    return n;
+  } catch { return 0; }
+}
+/** Puts what `newerPosts` found on the page. */
+export function showNewer() {
+  if (!waiting) return;
+  const state = JSON.parse(waiting) as RemoteState;
+  mergeRemote(state); last = waiting; waiting = "";
+  try { localStorage.setItem(KEPT, last); } catch { /* full or off */ }
+  emit({ version: snap.version + 1, config: state.config });
 }
 
 export function useRemote() {

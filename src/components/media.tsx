@@ -89,7 +89,7 @@ export function Scene({ c, tl, br, mediaId, feat, lines = [], shots }: { c: Char
 export function Still({ c, tl, br, ratio = "16 / 9", className = "", src }: { c: Character; tl?: string; br?: string; ratio?: string; className?: string; src?: string }) {
   return (
     <div className={`scene ${className}`} style={{ aspectRatio: ratio }}>
-      <img src={src ?? media(c.id).poster} alt="" loading="lazy" />
+      <img src={src ?? media(c.id).poster} alt="" loading="lazy" onError={(e) => { const m = media(c.id).poster; if (src && m && !e.currentTarget.src.endsWith(m)) e.currentTarget.src = m; }} />
       {tl && <span className="tag tl">{tl}</span>}
       {br && <span className="tag br">{br}</span>}
     </div>

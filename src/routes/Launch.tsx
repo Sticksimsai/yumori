@@ -145,7 +145,7 @@ function Community() {
   return (
     <>
       <div className="wall-head">
-        <h2>COMMUNITY <span className="kj lime">共同</span></h2>
+        <h2>Community</h2>
         <p>Everything the cast has made so far: scenes, stills and the manga pages behind them. Your character's work lands here too.</p>
         <div className="chips" role="group" aria-label="Filter">
           {filters.map(([id, label]) => (

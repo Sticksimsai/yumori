@@ -51,23 +51,26 @@ export function SeriesRow() {
   );
 }
 
+/** Follow, on or off. */
+export function Follow({ id, name, white }: { id: string; name: string; white?: boolean }) {
+  const on = useMine("follows").includes(id);
+  return <button className={`btn${on ? " ghost fl-on" : white ? " white" : ""}`} aria-pressed={on} aria-label={`${on ? "Following" : "Follow"} ${name}`} onClick={() => toggle("follows", id)}><span>{on ? "Following" : "Follow"}</span></button>;
+}
+
 /** Series this visitor doesn't follow yet. The list holds still while they follow from it. */
-export function WhoToFollow() {
+export function WhoToFollow({ not }: { not?: string }) {
   const follows = useMine("follows"), [first] = useState(follows);
-  const all = api.characters(), list = [...all.filter((c) => c.ticker), ...all.filter((c) => !c.ticker)].filter((c) => !first.includes(c.id)).slice(0, 5);
+  const all = api.characters(), list = [...all.filter((c) => c.ticker), ...all.filter((c) => !c.ticker)].filter((c) => c.id !== not && !first.includes(c.id)).slice(0, 5);
   if (!list.length) return null;
   return (
     <section className="rail-card">
       <h2>Who to follow</h2>
-      {list.map((c) => {
-        const on = follows.includes(c.id);
-        return (
+      {list.map((c) => (
           <div key={c.id} className="wtf">
             <Link to={`/c/${c.id}`}><Avatar c={c} size={40} /><span><b>{c.name}</b><small>{c.ticker ? `$${c.ticker}` : `@${c.id}`}</small></span></Link>
-            <button className={`btn${on ? " ghost" : ""}`} aria-pressed={on} aria-label={`${on ? "Following" : "Follow"} ${c.name}`} onClick={() => toggle("follows", c.id)}>{on ? "Following" : "Follow"}</button>
+            <Follow id={c.id} name={c.name} />
           </div>
-        );
-      })}
+      ))}
       <Link to="/explore" className="rail-more">Show more</Link>
     </section>
   );

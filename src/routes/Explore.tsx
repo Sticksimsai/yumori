@@ -1,24 +1,31 @@
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { api, beatOf, type Character } from "../lib/data";
-import { Avatar, Head, Icon, RailCard, Sample, Shell, Tick } from "../components/ui";
-import { Scene, Still } from "../components/media";
+import { api, beatOf, media, type Character } from "../lib/data";
+import { Avatar, Icon, RailCard, Shell, Tick } from "../components/ui";
+import { PostCard, Scene } from "../components/media";
+import { Follow } from "../components/house";
+import { Paged } from "../components/paged";
+import { useKept } from "../lib/kept";
 
 const filters = {
   all: { label: "All", test: () => true },
   live: { label: "Live coins", test: (c: Character) => !!c.mint },
-  fresh: { label: "New 新着", test: (c: Character) => !!c.isNew },
-  cross: { label: "Seen with others 交差", test: (c: Character) => api.postsFor(c.id).some((p) => p.charId !== c.id || (p.feat?.length ?? 0) > 0) },
+  fresh: { label: "New", test: (c: Character) => !!c.isNew },
+  cross: { label: "Crossovers", test: (c: Character) => api.postsFor(c.id).some((p) => p.charId !== c.id || (p.feat?.length ?? 0) > 0) },
 } satisfies Record<string, { label: string; test: (c: Character) => boolean }>;
 type FilterKey = keyof typeof filters;
 
 export default function Explore() {
-  const [f, setF] = useState<FilterKey>("all");
-  const [q, setQ] = useState<string>(useLocation().state?.q ?? "");
+  const [f, setF] = useKept<FilterKey>("tab", "all");
+  const [q, setQ] = useKept<string>("q", useLocation().state?.q ?? "");
   const needle = q.trim().toLowerCase();
   const list = api.characters()
     .filter(filters[f].test)
     .filter((c) => !needle || `${c.name} ${c.ticker ?? ""} ${c.world} ${c.worldJp} ${c.line}`.toLowerCase().includes(needle));
+
+  const said = needle.length > 1 ? api.posts().filter((p) => `${p.text} ${p.title?.en ?? ""}`.toLowerCase().includes(needle)) : [];
+  // The newest pictures of each character, for the strip under their name.
+  const art = (id: string) => [...new Set(api.posts().filter((p) => p.charId === id && !p.page).map((p) => (p.media ? media(p.media).poster : p.image)).filter((x): x is string => !!x))].slice(0, 3);
 
   // Newest clips first; launched coins' clips ahead of the Originals' sample ones.
   const scenes = api.posts()
@@ -38,12 +45,12 @@ export default function Explore() {
 
   const rail = (
     <>
-      <RailCard title="Worlds 世界">
-        {worlds.map(([world, jp, cast]) => (
-          <div key={world} className="ex-world">
-            <span>{jp && <span className="kj">{jp} </span>}{world}</span>
-            <span className="ex-world-cast">{cast.map((c) => <Link key={c.id} to={`/c/${c.id}`} aria-label={c.name} title={c.name}><Avatar c={c} size={30} /></Link>)}</span>
-          </div>
+      <RailCard title="Worlds">
+        {worlds.map(([world, , cast]) => (
+          <button key={world} className="ex-world" onClick={() => { setF("all"); setQ(world); window.scrollTo(0, 0); }}>
+            <span><b>{world}</b><small>{cast.length} {cast.length === 1 ? "character" : "characters"}</small></span>
+            <span className="ex-world-cast">{cast.slice(0, 4).map((c) => <Avatar key={c.id} c={c} size={30} />)}</span>
+          </button>
         ))}
       </RailCard>
       <RailCard title="Open a new world">
@@ -55,21 +62,22 @@ export default function Explore() {
 
   return (
     <Shell rail={rail}>
-      <Head title="Explore" jp="探索" />
-      <div className="col" style={{ padding: "12px 16px", borderBottom: "1px solid var(--bd)" }}>
-        <label className="search">
-          <Icon name="search" size={15} />
-          <input value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search characters" placeholder="Search characters, tickers, worlds" />
+      <div className="ex-top">
+        <h1 className="sr">Explore</h1>
+        <label className="rail-s">
+          <Icon name="search" size={18} />
+          <input value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search characters, tickers, worlds and posts" placeholder="Search characters, worlds, posts" />
+          {q && <button type="button" onClick={() => setQ("")} aria-label="Clear search">×</button>}
         </label>
-        <div className="row wrap ex-pills">
+        <div className="tabs" role="tablist">
           {(Object.keys(filters) as FilterKey[]).map((k) => (
-            <button key={k} className={`pill${f === k ? " on" : ""}`} aria-pressed={f === k} onClick={() => setF(k)}>{filters[k].label}</button>
+            <button key={k} role="tab" aria-selected={f === k} className={`tab${f === k ? " on" : ""}`} onClick={() => setF(k)}>{filters[k].label}</button>
           ))}
         </div>
       </div>
       {f === "all" && !needle && scenes.length > 0 && (
         <section className="ex-scenes" aria-label="Latest scenes">
-          <div className="ex-head"><span>Latest scenes <span className="kj mu">映像</span></span><span className="ex-nav"><button onClick={() => slide(-1)} aria-label="Earlier scenes"><Icon name="next" size={16} /></button><button onClick={() => slide(1)} aria-label="More scenes"><Icon name="next" size={16} /></button></span></div>
+          <div className="ex-head"><h2>Latest scenes</h2><span className="ex-nav"><button onClick={() => slide(-1)} aria-label="Earlier scenes"><Icon name="next" size={16} /></button><button onClick={() => slide(1)} aria-label="More scenes"><Icon name="next" size={16} /></button></span></div>
           <div className="ex-reel" ref={reel}>
             {scenes.map(({ p, c }) => {
               const b = beatOf(p.beat);
@@ -87,26 +95,29 @@ export default function Explore() {
           </div>
         </section>
       )}
-      {list.length === 0 && (
+      {list.length === 0 && said.length === 0 && (
         <p className="mu" style={{ padding: 32, textAlign: "center" }}>
-          {f === "live" ? "No coins have launched yet." : "No characters match. Try another filter."}
+          {needle ? `Nothing found for "${q.trim()}".` : f === "live" ? "No coins have launched yet." : "No one here yet. Try another tab."}
         </p>
       )}
-      <div className="grid">
-        {list.map((c) => {
-          const posts = api.postsFor(c.id).length;
-          return (
-            <Link key={c.id} to={`/c/${c.id}`} className="card char-card">
-              <Still c={c} tl={[c.world, c.worldJp].filter(Boolean).join(" ") || undefined} br={`${posts} ${posts === 1 ? "post" : "posts"}`} ratio="16 / 10" />
-              <div className="row" style={{ gap: 6 }}>
-                <span style={{ fontWeight: 700 }}>{c.name}</span><Tick />
-                <span className="right">{c.mint ? <span className="num lime" style={{ fontSize: 12, fontWeight: 700 }}>${c.ticker}</span> : <Sample />}</span>
+      {list.length > 0 && <h2 className="ex-h">Characters</h2>}
+      {list.map((c) => {
+        const pics = art(c.id);
+        return (
+          <article key={c.id} className="pr">
+            <Link to={`/c/${c.id}`} tabIndex={-1} aria-hidden="true"><Avatar c={c} size={48} /></Link>
+            <div className="pr-b">
+              <div className="pr-h">
+                <Link to={`/c/${c.id}`}><b>{c.name}<Tick /></b><small>@{c.id}{c.mint && ` · $${c.ticker}`}</small></Link>
+                <Follow id={c.id} name={c.name} />
               </div>
-              <span className="mu" style={{ fontSize: 13, lineHeight: 1.5 }}><span className="char-line">{c.line}</span></span>
-            </Link>
-          );
-        })}
-      </div>
+              <p>{c.line}</p>
+              {pics.length > 0 && <Link to={`/c/${c.id}`} className={`pr-p n${pics.length}`} tabIndex={-1} aria-hidden="true">{pics.map((x) => <img key={x} src={x} alt="" loading="lazy" />)}</Link>}
+            </div>
+          </article>
+        );
+      })}
+      {said.length > 0 && <><h2 className="ex-h">Posts</h2><Paged id={`ex-${needle}`} items={said}>{(p) => <PostCard key={p.id} p={p} />}</Paged></>}
     </Shell>
   );
 }

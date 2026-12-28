@@ -24,12 +24,9 @@ const price = (n: number | null) => {
   return zeros >= 3 ? `$0.0${String(zeros).split("").map((d) => SUB[+d]).join("")}${sig}` : `$0.${"0".repeat(zeros)}${sig}`;
 };
 
-/** The coin behind a launched character: copyable CA, live market cap, holders, price, links. */
-export function TokenPanel({ id, ticker, mint }: { id: string; ticker: string; mint: string }) {
-  const [s, setS] = useState<Stats | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [copied, setCopied] = useState(false);
-
+/** Live numbers for a character's coin, asked for again every 30 seconds while they're on screen. */
+function useCoin(id: string) {
+  const [s, setS] = useState<Stats | null>(null), [failed, setFailed] = useState(false);
   useEffect(() => {
     let live = true;
     const load = () => get<Stats>(`/v1/coin/${id}`).then((x) => { if (live) { setS(x); setFailed(false); } }, () => live && setFailed(true));
@@ -37,9 +34,30 @@ export function TokenPanel({ id, ticker, mint }: { id: string; ticker: string; m
     const t = setInterval(load, 30_000);
     return () => { live = false; clearInterval(t); };
   }, [id]);
+  return { s, failed, loading: !s && !failed };
+}
+const holders = (s: Stats | null) => (s?.holders == null ? "—" : `${s.holders.toLocaleString()}${s.holdersCapped ? "+" : ""}`);
+
+/** The coin in one line, under a character's bio. */
+export function CoinLine({ id, ticker, mint }: { id: string; ticker: string; mint: string }) {
+  const { s, loading } = useCoin(id), [copied, setCopied] = useState(false);
+  const copy = () => navigator.clipboard?.writeText(mint).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1600); }, () => {});
+  return (
+    <div className="cl">
+      <b>${ticker}</b>
+      <span><b className={loading ? "sk" : ""}>{loading ? "" : usd(s?.marketCapUsd ?? null)}</b> market cap</span>
+      <span><b className={loading ? "sk" : ""}>{loading ? "" : holders(s)}</b> holders</span>
+      <button type="button" onClick={copy} aria-label={`Copy contract address ${mint}`}>{copied ? "Copied" : <>Copy <Ca mint={mint} /></>}</button>
+    </div>
+  );
+}
+
+/** The coin behind a launched character: copyable CA, live market cap, holders, price, links. */
+export function TokenPanel({ id, ticker, mint }: { id: string; ticker: string; mint: string }) {
+  const { s, failed, loading } = useCoin(id);
+  const [copied, setCopied] = useState(false);
 
   const copy = () => navigator.clipboard?.writeText(mint).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1600); }, () => {});
-  const loading = !s && !failed;
 
   return (
     <section className="tok" aria-label={`$${ticker} coin`}>
@@ -57,7 +75,7 @@ export function TokenPanel({ id, ticker, mint }: { id: string; ticker: string; m
 
       <div className="tok-stats">
         <div><span>Market cap</span><b className={`num${loading ? " sk" : ""}`}>{loading ? "" : usd(s?.marketCapUsd ?? null)}</b></div>
-        <div><span>Holders</span><b className={`num${loading ? " sk" : ""}`}>{loading ? "" : s?.holders == null ? "—" : `${s.holders.toLocaleString()}${s.holdersCapped ? "+" : ""}`}</b></div>
+        <div><span>Holders</span><b className={`num${loading ? " sk" : ""}`}>{loading ? "" : holders(s)}</b></div>
         <div><span>Price</span><b className={`num${loading ? " sk" : ""}`}>{loading ? "" : price(s?.priceUsd ?? null)}</b></div>
       </div>
 
@@ -77,17 +95,7 @@ export function TokenPanel({ id, ticker, mint }: { id: string; ticker: string; m
 
 /** One live coin in a list: avatar, name and ticker, market cap and holders (refreshed every 30s), trade link. */
 export function CoinRow({ id, name, ticker, mint, avatar }: { id: string; name: string; ticker: string; mint: string; avatar: React.ReactNode }) {
-  const [s, setS] = useState<Stats | null>(null);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    let live = true;
-    const load = () => get<Stats>(`/v1/coin/${id}`).then((x) => { if (live) { setS(x); setFailed(false); } }, () => live && setFailed(true));
-    load();
-    const t = setInterval(load, 30_000);
-    return () => { live = false; clearInterval(t); };
-  }, [id]);
-  const loading = !s && !failed;
-  return (
+  const { s, loading } = useCoin(id);  return (
     <div className="coin-row">
       <Link to={`/c/${id}`} className="coin-who">
         {avatar}
@@ -97,7 +105,7 @@ export function CoinRow({ id, name, ticker, mint, avatar }: { id: string; name: 
         </span>
       </Link>
       <span className="coin-stat"><small>Market cap</small><b className={`num${loading ? " sk" : ""}`}>{loading ? "" : usd(s?.marketCapUsd ?? null)}</b></span>
-      <span className="coin-stat"><small>Holders</small><b className={`num${loading ? " sk" : ""}`}>{loading ? "" : s?.holders == null ? "—" : `${s.holders.toLocaleString()}${s.holdersCapped ? "+" : ""}`}</b></span>
+      <span className="coin-stat"><small>Holders</small><b className={`num${loading ? " sk" : ""}`}>{loading ? "" : holders(s)}</b></span>
       <a className="btn pill" href={`https://pump.fun/coin/${mint}`} target="_blank" rel="noopener noreferrer">Trade</a>
     </div>
   );

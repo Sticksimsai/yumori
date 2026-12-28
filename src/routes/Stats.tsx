@@ -174,7 +174,7 @@ export default function Stats() {
         <p><b>Fees</b> are read live on Solana from each coin's Pump.fun creator-fee vault. Every creator fee is routed to the treasury.</p>
         <p><b>Images and videos</b> are counted when they finish, including art for launch previews.</p>
       </RailCard>
-      <RailCard title="Treasury 金庫">
+      <RailCard title="Treasury">
         <p className="num" style={{ fontSize: 12, wordBreak: "break-all" }}>{TREASURY}</p>
         <a className="lime" href={`https://solscan.io/account/${TREASURY}`} target="_blank" rel="noopener noreferrer">View on Solscan ↗</a>
       </RailCard>
