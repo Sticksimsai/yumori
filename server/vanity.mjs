@@ -1,5 +1,5 @@
 // Vanity mint addresses: every coin launched on Yume gets a mint address ending in the same few
-// characters (VANITY_SUFFIX, "mori" by default), the way pump.fun's own coins end in "pump".
+// characters (VANITY_SUFFIX, "yume" by default), the way pump.fun's own coins end in "pump".
 //
 // Finding one means generating ed25519 keys until a public key ends right, which takes minutes, so a
 // background worker thread keeps a small pool ready and a launch takes the next one.
@@ -13,6 +13,7 @@ import { Worker, isMainThread, parentPort, workerData } from "node:worker_thread
 import { readFileSync } from "node:fs";
 import bs58 from "bs58";
 import { Keypair } from "@solana/web3.js";
+import { archived } from "./slate.mjs";
 
 const ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 
@@ -104,7 +105,7 @@ export function readKeys(text) {
  * waits. `hold(launchId, kp)` / `release(launchId)` / `settle(launchId)` track keys handed to launches.
  */
 export function createVanity({ store, env = process.env, spawn = true, log = console }) {
-  const suffix = (env.VANITY_SUFFIX ?? "mori").trim();
+  const suffix = (env.VANITY_SUFFIX ?? "yume").trim();
   const enabled = suffix.length > 0 && env.VANITY_SUFFIX !== "off";
   const loose = env.VANITY_CASE === "loose";
   const target = Math.max(0, Number(env.VANITY_POOL ?? 3));
@@ -116,7 +117,7 @@ export function createVanity({ store, env = process.env, spawn = true, log = con
   // vanity.json. An address that already has a coin must never come back: a second launch on it would fail.
   v.spent ??= [];
   const address = (x) => Keypair.fromSecretKey(bs58.decode(x)).publicKey.toBase58();
-  const used = new Set([...v.spent, ...[...(store.characters?.values?.() ?? [])].map((c) => c.mint).filter(Boolean), ...Object.values(v.held).map(address)]);
+  const used = new Set([...v.spent, ...[...(store.characters?.values?.() ?? []), ...archived(store)].map((c) => c.mint).filter(Boolean), ...Object.values(v.held).map(address)]);
   let file = ""; try { file = readFileSync(env.VANITY_FILE ?? "/etc/secrets/vanity.json", "utf8"); } catch { /* no file */ }
   for (const [from, text] of [["VANITY_KEYS", env.VANITY_KEYS], ["vanity.json", file]]) {
     if (!text?.trim()) continue;

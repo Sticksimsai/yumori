@@ -38,7 +38,7 @@ function fakeHiggsfield() {
 test("a scene runs manga page then anime, with references in order", async () => {
   const hf = fakeHiggsfield();
   const p = createPipeline({ env, fetcher: hf.fetcher });
-  const scene = await p.create({ cast: ["arashi", "kitsune"], beats });
+  const scene = await p.create({ cast: ["hayato", "sumire"], beats });
   assert.equal(scene.state, "manga");
   assert.equal(hf.calls[0].init.headers.Authorization, "Key id:secret");
   assert.equal(hf.calls[0].init.headers["Idempotency-Key"], `${scene.id}-manga`);
@@ -46,11 +46,11 @@ test("a scene runs manga page then anime, with references in order", async () =>
   hf.finish("job1");
   assert.equal((await p.advance(scene.id)).state, "video");
   const body = JSON.parse(hf.calls.find((c) => c.url.endsWith("/alibaba/happy-wan/reference-to-video")).init.body);
-  assert.deepEqual(body.image_urls, ["https://cdn.test/job1.png", "https://example.test/cast/arashi.jpg", "https://example.test/cast/kitsune.jpg"]);
+  assert.deepEqual(body.image_urls, ["https://cdn.test/job1.png", "https://example.test/cast/hayato.jpg", "https://example.test/cast/sumire.jpg"]);
   assert.equal(body.mode, "omni_reference");
   assert.equal(body.resolution, "1080p");
-  assert.match(body.prompt, /@Image2 for Arashi/);
-  assert.match(body.prompt, /@Image3 for Kitsune/);
+  assert.match(body.prompt, /@Image2 for Hayato/);
+  assert.match(body.prompt, /@Image3 for Sumire/);
   hf.finish("job2");
   const done = await p.advance(scene.id);
   assert.equal(done.state, "done");
@@ -80,16 +80,16 @@ test("bad input is rejected before anything is billed; caps and failures stop sp
   const hf = fakeHiggsfield();
   const p = createPipeline({ env, fetcher: hf.fetcher });
   await assert.rejects(p.create({ cast: ["nobody"], beats }), /bad_cast/);
-  await assert.rejects(p.create({ cast: ["arashi", "arashi"], beats }), /bad_cast/);
-  await assert.rejects(p.create({ cast: ["arashi"], beats: ["only one"] }), /beats/);
+  await assert.rejects(p.create({ cast: ["hayato", "hayato"], beats }), /bad_cast/);
+  await assert.rejects(p.create({ cast: ["hayato"], beats: ["only one"] }), /beats/);
   assert.equal(hf.calls.length, 0);
-  const s = await p.create({ cast: ["oni"], beats });
-  await p.create({ cast: ["tsuki"], beats });
-  await assert.rejects(p.create({ cast: ["kujira"], beats }), /daily_cap/);
+  const s = await p.create({ cast: ["hayato"], beats });
+  await p.create({ cast: ["sumire"], beats });
+  await assert.rejects(p.create({ cast: ["hayato"], beats }), /daily_cap/);
   hf.finish("job1", "nsfw");
   assert.equal((await p.advance(s.id)).state, "failed");
   assert.equal(hf.calls.filter((c) => c.init.method === "POST").length, 2);
-  await assert.rejects(createPipeline({ env: {}, fetcher: hf.fetcher }).create({ cast: ["arashi"], beats }), /not_configured/);
+  await assert.rejects(createPipeline({ env: {}, fetcher: hf.fetcher }).create({ cast: ["hayato"], beats }), /not_configured/);
 });
 
 // ---- story ----
@@ -235,7 +235,7 @@ test("a piece that never finishes is failed after an hour instead of polling for
   const hf = fakeHiggsfield();
   let t = Date.parse("2026-01-01T00:00:00Z");
   const p = createPipeline({ env, fetcher: hf.fetcher, now: () => new Date(t) });
-  const s = await p.create({ cast: ["arashi"], beats });
+  const s = await p.create({ cast: ["hayato"], beats });
   t += 59 * 60_000;
   assert.equal((await p.advance(s.id)).state, "manga");
   t += 2 * 60_000;
@@ -284,7 +284,7 @@ test("character input is cleaned and validated", () => {
 test("prepare builds a plain SOL create and a fee route to the treasury", async () => {
   const store = memStore();
   const owner = key();
-  const out = await prepareLaunch({ store, cfg, chain: fakeChain(), input: { ...draft, owner: owner.toBase58() }, reserved: ["arashi"] });
+  const out = await prepareLaunch({ store, cfg, chain: fakeChain(), input: { ...draft, owner: owner.toBase58() }, reserved: ["hayato"] });
   assert.deepEqual(out.steps, ["create", "route"]);
   const [create, route] = out.transactions.map((t) => VersionedTransaction.deserialize(Buffer.from(t, "base64")));
   const keys = (tx) => tx.message.staticAccountKeys.map((k) => k.toBase58());
@@ -491,7 +491,7 @@ test("schedule: launched get an episode every hour and a side image every 30 min
   const store = { characters: new Map([["mika", { ...mika }]]), posts: [], meta: {}, save: async () => {} };
   let story;
   const pipeline = createPipeline({ env: { ...env, DAILY_SCENE_CAP: "999" }, fetcher: hf.fetcher, onChange: (p) => store.posts.unshift(...story.settle(p)) });
-  story = createStory({ store, pipeline, env: { MAX_STARTS_PER_CHECK: "99", EPISODE_EVERY_MIN: "0" }, fetcher: off, now: () => new Date(t) });
+  story = createStory({ store, pipeline, env: { ORIGINAL_EVERY_MIN: "0", MAX_STARTS_PER_CHECK: "99", EPISODE_EVERY_MIN: "0" }, fetcher: off, now: () => new Date(t) });
   const finish = async () => { for (let i = 0; i < 4; i++) { hf.finishAll(); await pipeline.advanceAll(); } };
   const subjects = (list) => list.map((p) => `${p.meta.subject}:${p.meta.side ? "side" : p.meta.beat}`);
 
@@ -513,7 +513,7 @@ test("schedule: launched get an episode every hour and a side image every 30 min
   assert.deepEqual(subjects(await story.schedule()), ["mika:quiet"]);
 });
 
-test("schedule: originals post again only when ORIGINAL_EVERY_MIN is set", async () => {
+test("schedule: originals post beside launched characters when ORIGINAL_EVERY_MIN is set", async () => {
   const off = async () => ({ ok: false });
   const t = Date.parse("2026-01-01T12:00:00Z");
   const hf = fakeHiggsfield();
@@ -522,7 +522,7 @@ test("schedule: originals post again only when ORIGINAL_EVERY_MIN is set", async
   const story = createStory({ store, pipeline, env: { MAX_STARTS_PER_CHECK: "99", ORIGINAL_EVERY_MIN: "20", EPISODE_EVERY_MIN: "0" }, fetcher: off, now: () => new Date(t) });
   const s = (await story.schedule()).map((p) => p.meta.subject);
   assert.equal(s[0], "mika");
-  assert.equal(s.length, 7);
+  assert.equal(s.length, 3);
 });
 
 
@@ -559,11 +559,11 @@ test("a long episode: opening frame, then Kling animates the whole day from it w
   const hf = fakeHiggsfield();
   const p = createPipeline({ env: { ...env, EPISODE_SECONDS: "40" }, fetcher: hf.fetcher });
   const day = ["first light, she wakes", "morning walk", "late morning, she meets Kitsune", "noon, lunch", "afternoon, trouble", "dusk, she fixes it", "night, alone on a roof"];
-  const ep = await p.create({ kind: "episode", cast: ["arashi", "kitsune"], shots: day, lines: [{ shot: 3, speaker: "kitsune", jp: "また寝坊した？", en: "Overslept again?" }] });
+  const ep = await p.create({ kind: "episode", cast: ["hayato", "sumire"], shots: day, lines: [{ shot: 3, speaker: "sumire", jp: "また寝坊した？", en: "Overslept again?" }] });
   assert.equal(ep.state, "frame");
   assert.equal(ep.seconds, 40);
   const frame = JSON.parse(hf.calls[0].init.body);
-  assert.deepEqual(frame.image_urls, ["https://example.test/cast/arashi.jpg", "https://example.test/cast/kitsune.jpg"]);
+  assert.deepEqual(frame.image_urls, ["https://example.test/cast/hayato.jpg", "https://example.test/cast/sumire.jpg"]);
   assert.match(frame.prompt, /first light, she wakes/);
   hf.finish("job1");
   assert.equal((await p.advance(ep.id)).state, "video");
@@ -574,14 +574,14 @@ test("a long episode: opening frame, then Kling animates the whole day from it w
   assert.equal(body.resolution, "1080p");
   assert.match(body.prompt, /Shot 1 \(0s-6s\): first light/);
   assert.match(body.prompt, /Shot 7 \(34s-40s\): night/);
-  assert.match(body.prompt, /Kitsune speaks in Japanese.*また寝坊した？/);
+  assert.match(body.prompt, /Sumire speaks in Japanese.*また寝坊した？/);
   assert.match(body.prompt, /spoken aloud in Japanese/);
   hf.finish("job2");
   const done = await p.advance(ep.id);
   assert.equal(done.state, "done");
   assert.equal(done.videoUrl, "https://cdn.test/job2.mp4");
   assert.equal(done.imageUrl, "https://cdn.test/job1.png");
-  await assert.rejects(p.create({ kind: "episode", cast: ["arashi"], shots: day.slice(0, 3) }), /6 to 9/);
+  await assert.rejects(p.create({ kind: "episode", cast: ["hayato"], shots: day.slice(0, 3) }), /6 to 9/);
 });
 
 test("schedule: a launched character gets one long episode a week, after their origin, without moving the arc", async () => {
@@ -591,7 +591,7 @@ test("schedule: a launched character gets one long episode a week, after their o
   const store = { characters: new Map([["mika", { ...mika }]]), posts: [], meta: {}, save: async () => {} };
   let story;
   const pipeline = createPipeline({ env: { ...env, DAILY_SCENE_CAP: "999" }, fetcher: hf.fetcher, onChange: (p) => store.posts.unshift(...story.settle(p)) });
-  story = createStory({ store, pipeline, env: { MAX_STARTS_PER_CHECK: "99" }, fetcher: off, now: () => new Date(t) });
+  story = createStory({ store, pipeline, env: { ORIGINAL_EVERY_MIN: "0", MAX_STARTS_PER_CHECK: "99" }, fetcher: off, now: () => new Date(t) });
   const finish = async () => { for (let i = 0; i < 4; i++) { hf.finishAll(); await pipeline.advanceAll(); } };
   const subjects = (list) => list.map((p) => `${p.meta.subject}:${p.meta.side ? "side" : p.meta.beat}`);
   // The origin comes first: an episode needs a story to build on.
@@ -669,7 +669,7 @@ test("side posts rotate moods, cameras and partners; partner posts feature and b
   const off = async () => ({ ok: false });
   let t = Date.parse("2026-01-01T12:00:00Z");
   const hf = fakeHiggsfield();
-  const store = { characters: new Map([["mika", { ...mika, story: { beat: 1, traits: [], forms: [], bonds: { oni: 2 }, log: [], at: "2026-01-01T11:00:00Z" } }]]), posts: [], meta: {}, save: async () => {} };
+  const store = { characters: new Map([["mika", { ...mika, story: { beat: 1, traits: [], forms: [], bonds: { hayato: 2 }, log: [], at: "2026-01-01T11:00:00Z" } }]]), posts: [], meta: {}, save: async () => {} };
   let story;
   const pipeline = createPipeline({ env: { ...env, DAILY_SCENE_CAP: "999" }, fetcher: hf.fetcher, onChange: (p) => store.posts.unshift(...story.settle(p)) });
   story = createStory({ store, pipeline, env: {}, fetcher: off, now: () => new Date(t) });
@@ -683,8 +683,8 @@ test("side posts rotate moods, cameras and partners; partner posts feature and b
   }
   assert.deepEqual(moods, ["fight", "bond", "training"]);
   const bond = store.posts.find((p) => p.charId === "mika" && p.feat.length);
-  assert.deepEqual(bond.feat, ["oni"]);
-  assert.equal(c.story.bonds.oni, 3);
+  assert.deepEqual(bond.feat, ["hayato"]);
+  assert.equal(c.story.bonds.hayato, 3);
 });
 
 test("later seasons cut back to earlier ones and bring old opponents back", async () => {
@@ -821,7 +821,7 @@ test("pipeline charges each step to the ledger and refunds a failed one", async 
   const ledger = createLedger({ store, env: { COST_IMAGE_USD: "0.1" } });
   const hf = fakeHiggsfield();
   const pipeline = createPipeline({ env, fetcher: hf.fetcher, ledger });
-  await pipeline.create({ kind: "still", cast: ["arashi"], shots: ["a still of the captain at the helm"] });
+  await pipeline.create({ kind: "still", cast: ["hayato"], shots: ["a still of the captain at the helm"] });
   assert.equal(store.meta.spend.images, 1);
   assert.ok(store.meta.spend.hfUsd > 0);
 });
@@ -841,7 +841,7 @@ test("every few seasons the finale is a long grand showdown with video", async (
   const asked = [];
   const pipeline = createPipeline({ env: { ...env, DAILY_SCENE_CAP: "999" }, fetcher: hf.fetcher, onChange: (p) => store.posts.unshift(...story.settle(p)) });
   // Video is rationed hard (once a day), yet the grand showdown still gets it.
-  story = createStory({ store, pipeline, env: { ANTHROPIC_API_KEY: "k", VIDEO_EVERY_MIN: "1440", GRAND_EVERY_SEASONS: "2" }, fetcher: writer, now: () => new Date(), voted: async (id, season) => { asked.push([id, season]); return "kujira"; } });
+  story = createStory({ store, pipeline, env: { ANTHROPIC_API_KEY: "k", VIDEO_EVERY_MIN: "1440", GRAND_EVERY_SEASONS: "2" }, fetcher: writer, now: () => new Date(), voted: async (id, season) => { asked.push([id, season]); return "sumire"; } });
   for (let i = 0; i < 16; i++) {
     await story.tick("mika");
     for (let k = 0; k < 4; k++) { hf.finishAll(); await pipeline.advanceAll(); }
@@ -854,8 +854,8 @@ test("every few seasons the finale is a long grand showdown with video", async (
   assert.equal(finales[1].versus, "Gravel King");
   assert.equal(finales[1].title.en, "The Last Bell");
   assert.deepEqual(asked, [["mika", 1]], "only the grand finale asks for the vote");
-  assert.equal(finales[1].voted, "kujira");
-  assert.deepEqual(finales[1].feat, ["kujira"], "whoever the holders chose is in it");
+  assert.equal(finales[1].voted, "sumire");
+  assert.deepEqual(finales[1].feat, ["sumire"], "whoever the holders chose is in it");
   assert.equal(finales[0].voted, undefined);
   assert.equal(story.arcs().mika.season, 3);
 });
@@ -1010,7 +1010,7 @@ test("a launched character's first post is their art, in their own words", async
 test("a replaced copy of the service orders nothing new", async () => {
   const hf = fakeHiggsfield();
   const p = createPipeline({ env: { HF_API_KEY_ID: "a", HF_API_KEY_SECRET: "b" }, fetcher: hf.fetcher, current: async () => false });
-  await assert.rejects(p.create({ kind: "still", format: "keyart", cast: ["arashi"], shots: ["Arashi stands on the deck at dawn, wind in his scarf"] }), (e) => e.code === "replaced");
+  await assert.rejects(p.create({ kind: "still", format: "keyart", cast: ["hayato"], shots: ["Arashi stands on the deck at dawn, wind in his scarf"] }), (e) => e.code === "replaced");
   assert.equal(p.list().length, 0);
 });
 
@@ -1093,7 +1093,7 @@ test("a pause starts nothing new and spends nothing, then lifts by itself", asyn
   const pipeline = createPipeline({ env: quiet, fetcher: hf.fetcher, now });
   const p = createPreviews({ env: quiet, fetcher: hf.fetcher, now });
   const look = "A tall archer in a green cloak with a silver bow and a scar over one eye.";
-  await assert.rejects(pipeline.create({ cast: ["arashi"] }), /paused/);
+  await assert.rejects(pipeline.create({ cast: ["hayato"] }), /paused/);
   await assert.rejects(p.create({ look, visitor: "a", team: true }), /paused/);
   assert.equal(hf.calls.length, 0);
   t = Date.parse("2026-12-23T08:00:01Z");
@@ -1157,4 +1157,31 @@ test("vanity keys load from any usual JSON shape, and an address that has a coin
   const { kp } = one.take(); one.hold("L", kp); assert.equal(open().status().ready, 1);
   one.settle("L"); assert.equal(open().status().ready, 1);
   assert.ok(!sk.some((x) => said.join().includes(x)), "a secret reached the log");
+});
+
+test("the clean slate archives everything, keeps the coins working, and the Originals lead the feed", async () => {
+  const { applySlate, anyCharacter, archived } = await import("./slate.mjs");
+  const old = { id: "baek", name: "Baek", mint: "M1", keyArtUrl: "https://x/b.png", ticker: "BAEK", look: "x", story: { beat: 3 } };
+  const store = { characters: new Map([["baek", old]]), launches: new Map([["launch-1", { mint: "M1", character: { id: "baek", name: "Baek", ticker: "BAEK", bio: "b" } }]]), scenes: new Map([["s1", { id: "s1" }]]), previews: new Map(), posts: [{ id: "p1", charId: "baek", at: "2026-01-01T00:00:00Z" }], meta: { samples: { arashi: { beat: 9 } } }, save: async () => {} };
+  assert.deepEqual(applySlate(store, { env: {}, site: "https://s" }), { characters: 1, posts: 1, pieces: 1 });
+  assert.equal(store.characters.size + store.posts.length + store.scenes.size, 0);
+  assert.equal(anyCharacter(store, "baek").mint, "M1");
+  assert.deepEqual(archived(store).map((c) => c.mint), ["M1"], "fee claims still see the coin");
+  assert.equal(tokenMetadata(store, "launch-1", "https://s", "https://api").image, "https://api/m/launch-1.png", "the coin keeps its picture");
+  assert.deepEqual(Object.keys(store.meta.samples), ["hayato", "sumire"]);
+  // A later launch is not swept away by the next restart.
+  store.characters.set("new", { id: "new", name: "New" });
+  assert.equal(applySlate(store, { env: {} }), null);
+  assert.equal(store.characters.size, 1);
+  store.characters.clear();
+  // With no coins yet, both Originals post, with video.
+  const pipeline = createPipeline({ env: { ...env, DAILY_SCENE_CAP: "999" }, fetcher: fakeHiggsfield().fetcher, onChange: () => {} });
+  const story = createStory({ store, pipeline, env: { EPISODE_EVERY_MIN: "0" }, fetcher: async () => ({ ok: false }), now: () => new Date("2030-01-01T00:00:00Z") });
+  const made = await story.schedule();
+  assert.deepEqual(made.map((p) => p.meta.subject).sort(), ["hayato", "sumire"]);
+  assert.ok(made.some((p) => p.kind === "scene"));
+  // And it can all come back.
+  assert.equal(applySlate(store, { env: { SLATE_UNDO: "1" } }).undone, true);
+  assert.equal(store.characters.get("baek").mint, "M1");
+  assert.equal(store.posts.length, 1);
 });

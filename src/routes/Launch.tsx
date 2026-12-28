@@ -10,9 +10,9 @@ import { Paged } from "../components/paged";
 import { HowItWorks } from "../components/media";
 
 const STYLES = [
-  { id: "painted", label: "Painted", jp: "手描き", hint: "Soft light, lush backgrounds", example: "/cast/tsuki.jpg" },
-  { id: "adventure", label: "Adventure", jp: "冒険", hint: "Bold line, big action", example: "/cast/arashi.jpg" },
-  { id: "night", label: "Night", jp: "夜", hint: "Neon city, hard shadow", example: "/cast/oni.jpg" },
+  { id: "painted", label: "Painted", jp: "手描き", hint: "Soft light, lush backgrounds", example: "/cast/posts/sumire-quiet.jpg" },
+  { id: "adventure", label: "Adventure", jp: "冒険", hint: "Bold line, big action", example: "/cast/sumire.jpg" },
+  { id: "night", label: "Night", jp: "夜", hint: "Neon city, hard shadow", example: "/cast/hayato.jpg" },
 ] as const;
 type StyleId = (typeof STYLES)[number]["id"];
 
@@ -270,7 +270,7 @@ export default function Launch() {
       <div className="studio">
         <form className="studio-panel" onSubmit={submit} noValidate>
           <div className="studio-hero">
-            <img src="/cast/arashi-kitsune.jpg" alt="" />
+            <img src="/cast/hayato-encounter.jpg" alt="" />
             <div>
               <b>YUME STUDIO</b>
               <span>Describe a character. Get key art, a coin and an opening scene with sound.</span>

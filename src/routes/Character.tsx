@@ -51,7 +51,7 @@ export default function Character() {
   const log = [...(c.arc?.log ?? [])].reverse();
   const scenes = api.posts().filter((p) => p.charId === c.id && clipOf(p));
   // The still or page posted for each beat.
-  const pieceFor = (ep: number) => api.posts().find((p) => p.charId === c.id && p.ep === ep);
+  const pieceFor = (ep: number) => api.posts().find((p) => p.charId === c.id && p.ep === ep) ?? api.posts().find((p) => p.feat?.includes(c.id) && p.beat === c.arc?.log?.find((e) => e.ep === ep)?.kind);
 
   const rail = (
     <>

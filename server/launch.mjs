@@ -13,6 +13,7 @@
 // move anyone's funds.
 
 import { sentences } from "./bios.mjs";
+import { anyCharacter } from "./slate.mjs";
 import { createRequire } from "node:module";
 import { randomBytes } from "node:crypto";
 import { ComputeBudgetProgram, Keypair, PublicKey, TransactionMessage, VersionedTransaction } from "@solana/web3.js";
@@ -145,7 +146,7 @@ function slug(name, taken) {
 }
 
 const nameBase = (id) => id.replace(/\d+$/, "");
-const handleTaken = (store, id, reserved = []) => reserved.includes(id) || store.characters.has(id) || Object.hasOwn(store.meta?.aliases ?? {}, id);
+const handleTaken = (store, id, reserved = []) => reserved.includes(id) || Boolean(anyCharacter(store, id)) || Object.hasOwn(store.meta?.aliases ?? {}, id);
 
 /**
  * Step 1. Build the transactions for the creator's wallet to sign.
@@ -259,7 +260,7 @@ export async function confirmLaunch({ store, cfg, chain, launchId, vanity, now =
 export function tokenMetadata(store, launchId, site, api) {
   const l = store.launches.get(launchId);
   if (!l) return null;
-  const live = store.characters.get(l.character.id);
+  const live = anyCharacter(store, l.character.id);
   const page = l.character.page ?? `${site}/c/${l.character.id}`;
   return {
     name: l.character.name,

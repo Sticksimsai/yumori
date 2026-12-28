@@ -20,6 +20,7 @@ import { readFile } from "node:fs/promises";
 import { checkKey, HiggsfieldError } from "./higgsfield.mjs";
 import { createPfp } from "./pfp.mjs";
 import { createCoinStats } from "./coin.mjs";
+import { anyCharacter, applySlate, archived } from "./slate.mjs";
 import { createStats, publicStats } from "./stats.mjs";
 
 let hfKey = { ok: null, reason: "not_checked" };
@@ -48,12 +49,9 @@ import { ClipError, createClips, createClipStore } from "./clips.mjs";
 const env = process.env;
 const store = await createStore(env);
 const switches = createSwitches({ store, env });
+const slate = applySlate(store, { env, site: (env.PUBLIC_SITE_URL || "https://yumori.studio").replace(/\/$/, "") });
+if (slate || !store.meta.slated) { store.meta.slated = true; await store.save(); console.log(JSON.stringify({ event: "clean_slate", ...slate })); }
 const canonSet = applyCanon(store);
-{
-  // Baek Ryu launched without a bio and got the start of his drawing notes instead.
-  const b = store.characters.get("baekryu");
-  if (b?.bio && b.look?.startsWith(b.bio.slice(0, 60))) { b.bio = "The storm's in my hands. I'm learning when not to use it."; store.save(); }
-}
 if (canonSet) { await store.save(); console.log(JSON.stringify({ event: "canon_set", id: MASTERMIND })); }
 // LAUNCH_DISABLED=1 turns launches off (used by the private studio preview).
 const launch = env.LAUNCH_DISABLED === "1" ? { missing: ["LAUNCH_DISABLED"] } : loadLaunchConfig(env);
@@ -162,7 +160,7 @@ const owner = createTeam({ wallets: ownerWallets(env), what: "open the control r
 const bearer = (req) => (req.headers.authorization || "").replace(/^Bearer /, "");
 const stats = createStats({ store, pipeline, characters: () => [...store.characters.values()], rpcUrl: launch.config?.rpcUrl, coins, env, ledger });
 // Auto-claim: sends each coin's creator fees from its Pump vault to the treasury (permissionless; CLAIM_PAYER_KEY only pays the network fee).
-const autoclaim = createAutoClaim({ store, coins: () => [...store.characters.values()], env, rpcUrl: launch.config?.rpcUrl || studioRpc });
+const autoclaim = createAutoClaim({ store, coins: () => [...store.characters.values(), ...archived(store)], env, rpcUrl: launch.config?.rpcUrl || studioRpc });
 autoclaim.start();
 // Clippers: people cut their own clips, post them on X and are paid for real views. Closed until CLIPS_OPEN=1.
 const CLIP_BASE = ["showdown", "episode"];
@@ -270,7 +268,7 @@ setTimeout(checkSiteLinks, 8000).unref();
 setInterval(checkSiteLinks, 10 * 60_000).unref();
 
 /** A character by handle, including one they used to have. */
-const byHandle = (id) => store.characters.get(id) ?? store.characters.get(store.meta.aliases?.[id]);
+const byHandle = (id) => anyCharacter(store, id) ?? anyCharacter(store, store.meta.aliases?.[id]);
 
 function state() {
   return {
@@ -476,7 +474,7 @@ createServer(async (req, res) => {
       if (square) {
         const byLaunch = path.startsWith("/m/");
         const l = byLaunch ? store.launches.get(square[1]) : null;
-        const c = byLaunch ? (l && (store.characters.get(l.character.id) ?? l.character)) : byHandle(square[1]);
+        const c = byLaunch ? (l && (anyCharacter(store, l.character.id) ?? l.character)) : byHandle(square[1]);
         if (!c?.keyArtUrl) return send(res, 404, { error: "not_found" });
         try {
           const png = await pfp.get(c.keyArtUrl);

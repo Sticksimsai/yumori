@@ -523,7 +523,7 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
   /** Everyone who can appear: launched characters, then the example cast. */
   function roster() {
     const live = [...store.characters.values()].map((c) => ({ id: c.id, name: c.name, look: c.look, world: c.world || "their world", bio: c.bio, direction: c.direction, keyArtUrl: c.keyArtUrl, story: (c.story ??= fresh()) }));
-    const samples = Object.entries(CAST).map(([id, c]) => ({ id, ...c, bio: "", sample: true, keyArtUrl: `${pipeline.settings.site}/cast/${id}.jpg`, story: (store.meta.samples[id] ??= fresh()) }));
+    const samples = Object.entries(CAST).map(([id, c]) => ({ id, ...c, bio: c.bio ?? "", sample: true, keyArtUrl: `${pipeline.settings.site}/cast/${id}.jpg`, story: (store.meta.samples[id] ??= fresh()) }));
     return [...live, ...samples];
   }
   const entry = (c) => ({ id: c.id, name: c.name, look: c.look, world: c.world, direction: c.direction, keyArtUrl: c.sample ? undefined : c.keyArtUrl, formUrl: c.story.forms.at(-1), traits: c.story.traits });
@@ -693,6 +693,9 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
     return { ...piece, script: written.shots };
   }
 
+  /** Until the first coin launches, the Originals carry the feed: the full schedule, with video. After that they keep their own slower pace. */
+  const leading = (all) => all.every((c) => c.sample);
+
   /** Whether this season's finale is a grand showdown (every GRAND_EVERY_SEASONS seasons, or overdue). */
   const isGrand = (c, season) => {
     const every = Math.max(0, Math.round(Number(env.GRAND_EVERY_SEASONS ?? 3)));
@@ -729,7 +732,7 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
     // Video is rationed: only launched (tradeable) characters get anime scenes, at most one every
     // VIDEO_EVERY_MIN (360) minutes each. Every other scene beat is drawn as a manga page instead.
     const videoGap = Math.max(0, Number(env.VIDEO_EVERY_MIN ?? 360)) * 60_000;
-    const videoOk = !c.sample && budget().state !== "no_video" && now().getTime() - (c.story.videoAt ? Date.parse(c.story.videoAt) : 0) >= videoGap;
+    const videoOk = (!c.sample || leading(all)) && budget().state !== "no_video" && now().getTime() - (c.story.videoAt ? Date.parse(c.story.videoAt) : 0) >= videoGap;
     const shaped = (b) => (b.type === "scene" && !videoOk && !grand ? { ...b, type: "page", viaPage: true, seconds: undefined } : b);
     let shape = shaped(solo);
     const plan = await planFor(c, season, all);
@@ -852,7 +855,7 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
     const t = now().getTime();
     if (pausedUntil(env, t)) return [];
     const min = (k, d) => Math.max(0, Number(env[k] ?? d)) * 60_000;
-    const sceneGap = min("LAUNCHED_SCENE_MIN", 60), stillGap = min("LAUNCHED_STILL_MIN", 30), originalGap = min("ORIGINAL_EVERY_MIN", 0);
+    const sceneGap = min("LAUNCHED_SCENE_MIN", 60), stillGap = min("LAUNCHED_STILL_MIN", 30), originalGap = min("ORIGINAL_EVERY_MIN", 360);
     // The long Kling episode: once every EPISODE_EVERY_MIN (10080, a week) per launched character. 0 turns it off.
     const episodeGap = min("EPISODE_EVERY_MIN", 10080);
     const cap = Math.max(1, Number(env.MAX_STARTS_PER_CHECK ?? 3));
@@ -875,7 +878,7 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
     for (const c of order) {
       if (started.length >= cap) break;
       try {
-        if (c.sample) {
+        if (c.sample && !leading(all)) {
           if (originalGap > 0 && t - at(c.story.at) >= originalGap && !working(c.id, false)) started.push(await run(c, all));
         } else if (episodeGap > 0 && (b.state === "ok" || b.state === "off") && c.story.beat >= 1 && t - at(c.story.episodeAt) >= episodeGap && !working(c.id, false)) {
           started.push(await episode(c, all));

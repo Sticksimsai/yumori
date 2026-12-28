@@ -12,17 +12,17 @@ const ACTS = [
   { n: "五", t: "The story grows", d: "Beat by beat the character develops, and every beat is a different kind of piece. Other characters walk into it.", ms: 14400 },
 ];
 
-const PROMPT = "A sky-pirate captain with short storm-grey hair, brass goggles, a patched flight jacket and a long red scarf.";
+const PROMPT = "A tired pit fighter with ash-white hair, amber eyes and a torn charcoal coat. One arm is burnt black and glows like embers.";
 
-/** The reel in act five: real pieces from the example cast, one per beat, hard-cut together. */
+/** The reel in act five: real pieces from the Originals, one per beat, hard-cut together. */
 const REEL: { beat: BeatKind; who: string; video?: string; img: string; page?: boolean }[] = [
-  { beat: "origin", who: "arashi", video: "/cast/arashi.mp4#t=1.5", img: "/cast/arashi.jpg" },
-  { beat: "quiet", who: "oni", img: "/cast/posts/oni-ramen.jpg" },
-  { beat: "encounter", who: "arashi", video: "/cast/arashi-kitsune.mp4#t=4", img: "/cast/arashi-kitsune.jpg" },
-  { beat: "flashback", who: "arashi", video: "/cast/arashi-flashback.mp4#t=3", img: "/cast/arashi-flashback.jpg" },
-  { beat: "setback", who: "kitsune", img: "/cast/posts/kitsune-setback.jpg", page: true },
-  { beat: "training", who: "tsuki", video: "/cast/tsuki-training.mp4#t=4.4", img: "/cast/tsuki-training.jpg" },
-  { beat: "change", who: "kitsune", img: "/cast/posts/kitsune-form2.jpg" },
+  { beat: "origin", who: "hayato", video: "/cast/hayato.mp4#t=7", img: "/cast/hayato.jpg" },
+  { beat: "quiet", who: "sumire", img: "/cast/posts/sumire-quiet.jpg" },
+  { beat: "encounter", who: "hayato", video: "/cast/hayato-encounter.mp4#t=7", img: "/cast/hayato-encounter.jpg" },
+  { beat: "flashback", who: "hayato", video: "/cast/hayato-flashback.mp4#t=2", img: "/cast/hayato-flashback.jpg" },
+  { beat: "setback", who: "sumire", img: "/cast/posts/sumire-setback.jpg", page: true },
+  { beat: "training", who: "hayato", video: "/cast/hayato-training.mp4#t=2", img: "/cast/hayato-training.jpg" },
+  { beat: "change", who: "hayato", img: "/cast/posts/hayato-change.jpg" },
 ];
 const CUT_MS = 1700;
 
@@ -40,7 +40,7 @@ function Describe({ still }: { still: boolean }) {
   const done = n >= PROMPT.length;
   return (
     <div className="hw-act hw-a1">
-      <span className="hw-ghost kj" aria-hidden="true">嵐</span>
+      <span className="hw-ghost kj" aria-hidden="true">隼</span>
       <div className="hw-prompt">
         <span className="hw-lbl"><i>1</i>Describe your character</span>
         <p>{PROMPT.slice(0, n)}{!done && <span className="hw-caret" />}</p>
@@ -57,7 +57,7 @@ function PickLook() {
     <div className="hw-act hw-a2">
       {looks.map(([en, jp, k], i) => (
         <div key={k} className={`hw-look ${k}${i === 1 ? " pick" : ""}`} style={{ "--i": i } as CSSProperties}>
-          <span className="hw-look-art"><img src="/cast/arashi.jpg" alt="" /><i className="hw-shim" /><b className="hw-check" aria-hidden="true">✓</b></span>
+          <span className="hw-look-art"><img src="/cast/hayato.jpg" alt="" /><i className="hw-shim" /><b className="hw-check" aria-hidden="true">✓</b></span>
           <span className="hw-look-name">{en} <span className="kj">{jp}</span></span>
         </div>
       ))}
@@ -67,7 +67,7 @@ function PickLook() {
 }
 
 function Launch() {
-  const a = api.character("arashi");
+  const a = api.character("hayato");
   return (
     <div className="hw-act hw-a3">
       <div className="hw-pair">
@@ -75,7 +75,7 @@ function Launch() {
         <span className="hw-link"><i /></span>
         <span className="hw-coin c2 num sol">SOL</span>
       </div>
-      <div className="hw-tickers num"><span>$ARASHI</span><span className="mu">launched on</span><span className="lime">Pump.fun</span></div>
+      <div className="hw-tickers num"><span>$HAYATO</span><span className="mu">launched on</span><span className="lime">Pump.fun</span></div>
       <div className="hw-flow">
         <span className="hw-node">Every trade</span>
         <span className="hw-pipe"><i /><i /><i /><b className="num">fees</b></span>
@@ -93,7 +93,7 @@ function Launch() {
 }
 
 function MangaToAnime({ still }: { still: boolean }) {
-  const m = media("arashi");
+  const m = media("hayato");
   return (
     <div className="hw-act hw-a4">
       <img className="hw-page" src={m.manga} alt="" />

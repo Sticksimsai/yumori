@@ -165,3 +165,4 @@
 .ex-h + .post.is-reply::before { display: none; }
 @media (max-width: 767px) { .sx-hero-figs { grid-template-columns: 1fr 1fr; gap: 0; } .sx-fig b { font-size: 26px; } .ex-top .tab { font-size: 14px; } }
 .pr-p img { object-position: center 25%; } .pr-p.n1 img { height: 240px; object-position: center 15%; } .pr-p.n2 img { height: 150px; } @media (max-width: 767px) { .pr-p.n1 img { height: 170px; } .pr-p.n2 img { height: 110px; } }
+.srs-c { flex: 1 0 122px; } .srs-c > img { object-position: center 25%; }

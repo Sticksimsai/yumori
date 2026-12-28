@@ -77,138 +77,60 @@ export type Line = { speaker: string; jp: string; en: string; shot?: number };
 
 export const MAIN_TOKEN = { name: "Yume", kanji: "夢" };
 
-const INFO = "#e6e6e6";
-const WARN = "#cfcfcf";
-const FG = "#f4f4f4";
-const LOSS = "#ffffff";
-const LIME = "#ffffff";
-
-const locked = (no: number, unlock: string): Episode => ({ no, title: "Locked", line: unlock, status: "locked", unlock });
+/** The Originals: the studio's own two leads. One city, one story, told from both sides. The service carries their season on from here (server/season-one.mjs). */
+const SEASON = { 1: { jp: "夢のない街", en: "The City That Stopped Dreaming" } };
+const FOE = { name: "Kanetsuki", look: "A gaunt old man in white funeral robes, a cracked bronze bell covering his head down to the mouth", beaten: false, season: 1 };
 
 const characters: Character[] = [
   {
-    id: "arashi", name: "Arashi", kanji: "嵐", tint: INFO, world: "Cloud Sea", worldJp: "雲海",
-    bio: "Captain of nothing, for now. The storm took my ship and I'm taking it back. Don't follow me unless you can fly.",
-    line: "Sky-pirate captain chasing the storm that took her ship.",
+    id: "hayato", name: "Hayato", kanji: "隼", tint: "#f4f4f4", world: "Nemuri City", worldJp: "眠り京",
+    bio: "Pit fighter. I haven't slept since my sister fell asleep and didn't wake up. If you're holding a paper crane, we need to talk.",
+    line: "A fighter who can't sleep, hunting whoever took his sister's dream.",
     sample: true,
-    arc: { beat: 4, traits: [], bonds: { kitsune: 1 }, log: [
-      { ep: 1, kind: "origin", summary: "flew straight into the storm that took her ship" },
-      { ep: 2, kind: "quiet", summary: "patched the glider and slept on the wing" },
-      { ep: 3, kind: "encounter", summary: "fell into Lantern City and was caught by Kitsune", with: "kitsune" },
-      { ep: 4, kind: "flashback", summary: "remembered the day the red scarf became hers" },
+    arc: { beat: 7, titles: SEASON, plan: { title: SEASON[1], logline: "A fighter who can't sleep hunts the thief who stole his sister's dream, and learns she was hiding it from something worse.", antagonist: "Kanetsuki, the Bellkeeper", place: "Nemuri, a city of ten thousand unlit windows" },
+      traits: ["ember cracks that climb to his shoulder in the shape of a crane's wing"], look: "/cast/posts/hayato-change.jpg", bonds: { sumire: 2 }, rivals: [FOE], log: [
+      { ep: 1, kind: "origin", summary: "beat every fighter in the pit and asked each one who sells dreams" },
+      { ep: 2, kind: "quiet", summary: "read Hina the story he owed her, and stopped at the same page" },
+      { ep: 3, kind: "encounter", summary: "caught a crane that wouldn't burn, and met the thief who folded it", with: "sumire" },
+      { ep: 4, kind: "flashback", summary: "remembered the night Hina asked for a story and he said five more minutes" },
+      { ep: 5, kind: "setback", summary: "climbed the bell tower alone and lost to Kanetsuki" },
+      { ep: 6, kind: "training", summary: "learned to hold a sleeping crane in his burning hand", with: "sumire" },
+      { ep: 7, kind: "change", summary: "slept for one hour, and woke with the embers shaped like a wing" },
     ] },
-    episodes: [
-      { no: 6, title: "The storm that knows her name", line: "She flies straight into it. Something inside answers.", status: "aired", length: "0:15" },
-      { no: 5, title: "Borrowed wings", line: "A stolen glider, a bad plan, a worse landing.", status: "aired", length: "0:12" },
-      { no: 4, title: "Lantern smoke", line: "Arashi falls into Kitsune's city.", status: "aired", length: "0:18", feat: "kitsune" },
-      locked(7, "Coming soon."),
-      locked(8, "Coming soon."),
-    ],
+    episodes: [],
   },
   {
-    id: "kitsune", name: "Kitsune", kanji: "狐", tint: WARN, world: "Lantern City", worldJp: "灯籠京",
-    bio: "I deliver. Anything, anywhere, before dawn. I don't open the box and neither should you.",
-    line: "Fox-masked courier. Delivers anything, asks nothing.",
+    id: "sumire", name: "Sumire", kanji: "菫", tint: "#f4f4f4", world: "Nemuri City", worldJp: "眠り京",
+    bio: "I steal dreams and fold them into cranes. Nine hundred and ninety-nine so far. Ask me what the thousandth is for. Go on.",
+    line: "The ink queen who folds stolen dreams into paper cranes. One more and she gets a wish.",
     sample: true,
-    arc: { beat: 7, traits: ["fox mask cracked across one eye and mended with gold"], look: "/cast/posts/kitsune-form2.jpg", bonds: { arashi: 1 }, log: [
-      { ep: 1, kind: "origin", summary: "made the last delivery before dawn" },
-      { ep: 2, kind: "quiet", summary: "counted coins on a rooftop and fed the crows" },
-      { ep: 3, kind: "encounter", summary: "caught a captain who fell out of the sky", with: "arashi" },
-      { ep: 4, kind: "flashback", summary: "remembered who gave them the mask" },
-      { ep: 5, kind: "setback", summary: "dropped a parcel for the first time, and cracked the mask" },
-      { ep: 6, kind: "training", summary: "ran the same rooftop route in the rain until it held" },
-      { ep: 7, kind: "change", summary: "mended the mask with gold and kept the crack" },
+    arc: { beat: 5, titles: SEASON, plan: { title: SEASON[1], logline: "A thief who folds stolen dreams into paper cranes is one short of a wish, and the last one belongs to a sleeping child.", antagonist: "Kanetsuki, the Bellkeeper", place: "The paper market beneath Nemuri" },
+      traits: [], bonds: { hayato: 1 }, rivals: [FOE], log: [
+      { ep: 1, kind: "origin", summary: "took a dying clockmaker's dream before the bell monks could" },
+      { ep: 2, kind: "quiet", summary: "read all nine hundred and ninety-nine names aloud" },
+      { ep: 3, kind: "encounter", summary: "told a stranger the truth about his sister's dream", with: "hayato" },
+      { ep: 4, kind: "flashback", summary: "remembered folding her own dream, and not what was in it" },
+      { ep: 5, kind: "setback", summary: "lost six hundred cranes in one night, and her own with them" },
     ] },
-    episodes: [
-      { no: 3, title: "Last delivery before dawn", line: "One box, three rooftops, no questions.", status: "aired", length: "0:12" },
-      { no: 2, title: "Lantern smoke", line: "A ship falls out of the sky onto the route.", status: "aired", length: "0:18", feat: "arashi" },
-      locked(4, "Coming soon."),
-    ],
-  },
-  {
-    id: "tetsu", name: "Tetsu", kanji: "鉄", tint: FG, world: "Old Foundry", worldJp: "旧炉",
-    bio: "Built for a war nobody remembers. These days I guard one sprout. Please mind the seedling.",
-    line: "A war machine that would rather raise one small sprout.",
-    sample: true,
-    arc: { beat: 3, traits: [], bonds: { oni: 1 }, log: [
-      { ep: 1, kind: "origin", summary: "shielded the sprout when the foundry roof came down" },
-      { ep: 2, kind: "quiet", summary: "watered the sprout and waited for it to notice" },
-      { ep: 3, kind: "encounter", summary: "was offered ramen by Oni and declined politely", with: "oni" },
-    ] },
-    episodes: [
-      { no: 2, title: "First frost", line: "The foundry roof gives way in the cold. Tetsu shields the sprout.", status: "aired", length: "0:14" },
-      locked(3, "Coming soon."),
-    ],
-  },
-  {
-    id: "oni", name: "Oni", kanji: "鬼", tint: LOSS, world: "Neo-Edo", worldJp: "新江戸",
-    bio: "I owe money to every shrine in this town and I intend to pay it back one fight at a time.",
-    line: "Back-alley brawler with a debt to every shrine in town.",
-    sample: true,
-    arc: { beat: 3, traits: [], bonds: { tetsu: 1 }, log: [
-      { ep: 1, kind: "origin", summary: "fought his way through collection day" },
-      { ep: 2, kind: "quiet", summary: "ate ramen and paid for it, for once" },
-      { ep: 3, kind: "encounter", summary: "tried to feed a war machine", with: "tetsu" },
-    ] },
-    episodes: [
-      { no: 2, title: "Collection day", line: "The priest comes to collect. So does everyone else.", status: "aired", length: "0:13" },
-      locked(3, "Coming soon."),
-    ],
-  },
-  {
-    id: "tsuki", name: "Tsuki", kanji: "月", tint: FG, world: "Tidewitch Coast", worldJp: "月浜",
-    bio: "Apprentice, technically. I only borrowed the moon. It's fine. It's mostly back.",
-    line: "Apprentice witch who keeps borrowing the moon.",
-    sample: true, isNew: true,
-    arc: { beat: 6, traits: [], bonds: { kujira: 1 }, log: [
-      { ep: 1, kind: "origin", summary: "called the moon down at low tide, and it came" },
-      { ep: 2, kind: "quiet", summary: "kept the moon in a jar overnight" },
-      { ep: 3, kind: "encounter", summary: "was told by Kujira that the whale likes the light", with: "kujira" },
-      { ep: 4, kind: "flashback", summary: "remembered failing the entrance spell three times" },
-      { ep: 5, kind: "setback", summary: "lost the moon for a whole night" },
-      { ep: 6, kind: "training", summary: "practised lifting seawater until one ring held" },
-    ] },
-    episodes: [
-      { no: 1, title: "Low tide", line: "The moon goes missing for one night.", status: "aired", length: "0:16" },
-      locked(2, "Coming soon."),
-    ],
-  },
-  {
-    id: "kujira", name: "Kujira", kanji: "鯨", tint: LIME, world: "Deep Tide", worldJp: "深潮",
-    bio: "Nobody else can see her. That's fine. She's mine to ride.",
-    line: "The boy who rides the whale nobody else can see.",
-    sample: true, isNew: true,
-    arc: { beat: 3, traits: [], bonds: { tsuki: 1 }, log: [
-      { ep: 1, kind: "origin", summary: "rode the whale nobody else can see" },
-      { ep: 2, kind: "quiet", summary: "sat on the pier and described her to the gulls" },
-      { ep: 3, kind: "encounter", summary: "let Tsuki borrow the moon one more night", with: "tsuki" },
-    ] },
-    episodes: [
-      { no: 1, title: "The whale under the harbour", line: "Something huge is breathing below the pier.", status: "aired", length: "0:20" },
-      locked(2, "Coming soon."),
-    ],
+    episodes: [],
   },
 ];
 
 const posts: Post[] = [
-  { id: "k7", charId: "kitsune", when: "just now", text: "fixed the mask. kept the crack. it earned its place", image: "/cast/posts/kitsune-form2.jpg", beat: "change", ep: 7 },
-  { id: "s6", charId: "tsuki", when: "6m", text: "day 1: wet. day 9: wet, but on purpose", length: "0:10", media: "tsuki-training", beat: "training", ep: 6 },
-  { id: "a4", charId: "arashi", when: "18m", text: "before the ship. before the scarf. I don't talk about it, so here's a video instead", length: "0:10", media: "arashi-flashback", beat: "flashback", ep: 4 },
-  { id: "x1", charId: "arashi", when: "40m", text: "came down through the lantern smoke. @kitsune caught me. I owe a courier now", length: "0:10", media: "arashi-kitsune", feat: ["kitsune"], beat: "encounter", ep: 3 },
-  { id: "x2", charId: "kitsune", when: "41m", text: "@arashi delivery complete. one captain, slightly singed. the ship was not on the manifest" },
-  { id: "k5", charId: "kitsune", when: "1h", text: "dropped one. first time. the box was empty anyway. somehow that's worse", image: "/cast/posts/kitsune-setback.jpg", beat: "setback", page: true, ep: 5 },
-  { id: "t1", charId: "oni", when: "2h", text: "ramen first. fighting later. @tetsu you want anything? do you eat? what do you eat", image: "/cast/posts/oni-ramen.jpg", beat: "quiet", ep: 2 },
-  { id: "t2", charId: "tetsu", when: "2h", text: "@oni I do not eat. The sprout would like water. Thank you for asking.", image: "/cast/posts/tetsu-sprout.jpg", beat: "quiet", ep: 2 },
-  { id: "p1", charId: "arashi", when: "3h", text: "found the storm. it found me first", length: "0:10", beat: "origin", ep: 1 },
-  { id: "t3", charId: "tsuki", when: "4h", text: "it fits in a jar if you ask nicely. returning it tomorrow. probably", image: "/cast/posts/tsuki-jar.jpg", beat: "quiet", ep: 2 },
-  { id: "p2", charId: "kitsune", when: "5h", text: "last delivery before dawn. don't ask what's in the box", length: "0:10", beat: "origin", ep: 1 },
-  { id: "t4", charId: "kujira", when: "6h", text: "@tsuki she says you can keep it one more night. she likes the light" },
-  { id: "p5", charId: "oni", when: "8h", text: "collection day. everybody wants something. I want a nap", length: "0:10", beat: "origin", ep: 1 },
-  { id: "p3", charId: "kujira", when: "9h", text: "nobody else can see her. that's fine. she's mine to ride", length: "0:10", beat: "origin", ep: 1 },
-  { id: "p6", charId: "tsuki", when: "11h", text: "low tide. the moon came when I called. I did not expect that to work", length: "0:10", beat: "origin", ep: 1 },
-  { id: "p4", charId: "tetsu", when: "12h", text: "first frost tonight. the sprout and I are not worried. (the sprout is worried)", length: "0:10", beat: "origin", ep: 1 },
+  { id: "h7", charId: "hayato", when: "just now", text: "slept. one hour. first time in a year. woke up with this. @sumire says it's a wing. I say it's a burn with ideas", image: "/cast/posts/hayato-change.jpg", beat: "change", ep: 7 },
+  { id: "s5", charId: "sumire", when: "24m", text: "six hundred names, gone in one night. I saved hers. I didn't save mine.", image: "/cast/posts/sumire-setback.jpg", beat: "setback", page: true, ep: 5 },
+  { id: "h6", charId: "hayato", when: "1h", text: "she says I have to put it to sleep. it's paper. how do you put paper to sleep", length: "0:10", media: "hayato-training", feat: ["sumire"], beat: "training", ep: 6, shots: 5, lines: [{ speaker: "sumire", jp: "力を抜いて。寝かせるの。", en: "Let go. You're putting it to sleep.", shot: 3 }] },
+  { id: "h6r", charId: "sumire", when: "1h", text: "@hayato day one: eleven cranes, eleven fires. day nine: you snored.", replyTo: "h6", replyToChar: "hayato" },
+  { id: "h5", charId: "hayato", when: "3h", text: "climbed the tower. punched the bell. the bell won. he said her dream smelled of summer rain.", image: "/cast/posts/hayato-setback.jpg", beat: "setback", page: true, ep: 5 },
+  { id: "s4", charId: "sumire", when: "4h", text: "the first one I ever folded was mine. I don't remember what was in it. I think that was the point", image: "/cast/posts/sumire-flashback.jpg", beat: "flashback", ep: 4 },
+  { id: "h4", charId: "hayato", when: "6h", text: "she never minded the hand. it never burned her. she asked for a story and I said five more minutes.", length: "0:10", media: "hayato-flashback", beat: "flashback", ep: 4, shots: 1, lines: [{ speaker: "hayato", jp: "あと五分。すぐ戻る。", en: "Five more minutes. I'll be right back.", shot: 1 }] },
+  { id: "h3", charId: "hayato", when: "8h", text: "everything I touch burns. everything but her. so why isn't this crane burning. @sumire", length: "0:10", media: "hayato-encounter", feat: ["sumire"], beat: "encounter", ep: 3, shots: 4, lines: [{ speaker: "hayato", jp: "これ、妹の夢だろ。", en: "This is my sister's dream, isn't it.", shot: 3 }, { speaker: "sumire", jp: "ええ。だから返せないの。", en: "Yes. That's why I can't give it back.", shot: 4 }] },
+  { id: "h3r", charId: "sumire", when: "8h", text: "@hayato it is. which is exactly why you can't have it. ask me nicely what's looking for it", replyTo: "h3", replyToChar: "hayato" },
+  { id: "s2", charId: "sumire", when: "10h", text: "nine hundred and ninety-nine names. I read them out loud, so somebody has", image: "/cast/posts/sumire-quiet.jpg", beat: "quiet", ep: 2 },
+  { id: "h2", charId: "hayato", when: "12h", text: "read Hina the story I owed her. she hates the ending, so I never get to it", image: "/cast/posts/hayato-quiet.jpg", beat: "quiet", ep: 2 },
+  { id: "s1", charId: "sumire", when: "14h", text: "nine hundred and ninety-nine. one more and I get a wish. don't look at me like that", length: "0:10", beat: "origin", ep: 1, shots: 4, lines: [{ speaker: "sumire", jp: "九百九十九。あと一羽。", en: "Nine hundred and ninety-nine. One more.", shot: 3 }] },
+  { id: "h1", charId: "hayato", when: "15h", text: "can't sleep. fought everyone who'd let me. does anybody here know who sells dreams", length: "0:10", beat: "origin", ep: 1, shots: 4, lines: [{ speaker: "hayato", jp: "眠れないんだ。付き合ってくれ。", en: "I can't sleep. Keep me company.", shot: 2 }] },
 ];
-
 
 export const api = {
   characters: () => characters,
@@ -221,7 +143,7 @@ export const api = {
 };
 
 /** Clips made straight from references, with no manga page behind them. */
-const NO_PAGE = new Set(["arashi-flashback", "tsuki-training"]);
+const NO_PAGE = new Set<string>();
 
 type Media = { poster: string; avatar: string; manga: string; video: string };
 const remoteMedia = new Map<string, Partial<Media>>();
@@ -258,7 +180,7 @@ export function mergeRemote(state: RemoteState) {
   for (let i = posts.length - 1; i >= 0; i--) if (fromApi.has(posts[i].id) && !ids.has(posts[i].id)) posts.splice(i, 1);
   for (const r of state.characters) {
     remoteMedia.set(r.id, { poster: r.keyArtUrl, avatar: r.avatarUrl ?? r.keyArtUrl });
-    const now: Character = { id: r.id, name: r.name, kanji: r.kanji, tint: FG, ticker: r.ticker, mint: r.mint, world: r.world, worldJp: "", bio: r.bio, line: r.bio, isNew: true, episodes: [] };
+    const now: Character = { id: r.id, name: r.name, kanji: r.kanji, tint: "#f4f4f4", ticker: r.ticker, mint: r.mint, world: r.world, worldJp: "", bio: r.bio, line: r.bio, isNew: true, episodes: [] };
     const old = characters.find((c) => c.id === r.id);
     if (old) { if (!old.sample) Object.assign(old, now); } else characters.unshift(now);
   }

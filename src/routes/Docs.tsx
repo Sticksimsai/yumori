@@ -172,7 +172,7 @@ export default function Docs() {
   const p = { ...TERMS, ...(live ?? {}) } as typeof TERMS;
   const yume = config?.studio === "open" ? "Open" : config?.studio ? "Paused" : "Soon";
   const clipping = p.open ? "Open" : p.early ? "Open for clips" : "Opening soon";
-  const art = media("arashi");
+  const art = media("hayato");
   const bar = useRef<HTMLElement>(null);
   // On phones the contents are a strip of chips: keep the current one in view.
   useEffect(() => {
@@ -208,10 +208,10 @@ export default function Docs() {
             <p>Yume is an AI anime studio. Our original series airs all day. You can watch it, cut it into clips, direct scenes of your own, or bring in a character and let their story run.</p>
           </div>
           <div className="dx-ways">
-            <a href="#watch"><LoopVideo id="run" /><span><i className="dx-pill live">Airing</i><b>Watch</b><small>Follow the characters as their seasons unfold</small></span></a>
+            <a href="#watch"><LoopVideo id="steam" /><span><i className="dx-pill live">Airing</i><b>Watch</b><small>Follow the characters as their seasons unfold</small></span></a>
             <a href="#yume"><Shot src="powerup" /><span><i className={`dx-pill${config?.studio === "open" ? " live" : ""}`}>{yume}</i><b>Direct</b><small>Build your own scene, shot by shot</small></span></a>
-            <a href="#clip"><LoopVideo id="strike" /><span><i className={`dx-pill${p.open || p.early ? " live" : ""}`}>{clipping}</i><b>Clip</b><small>Cut the best moments and earn from views</small></span></a>
-            <a href="#launch"><LoopVideo id="bloom" /><span>{config && <i className={`dx-pill${config.launch.live ? " live" : ""}`}>{config.launch.live ? "Open" : "Closed"}</i>}<b>Launch</b><small>Describe a character and give them a coin</small></span></a>
+            <a href="#clip"><LoopVideo id="punch" /><span><i className={`dx-pill${p.open || p.early ? " live" : ""}`}>{clipping}</i><b>Clip</b><small>Cut the best moments and earn from views</small></span></a>
+            <a href="#launch"><LoopVideo id="sky" /><span>{config && <i className={`dx-pill${config.launch.live ? " live" : ""}`}>{config.launch.live ? "Open" : "Closed"}</i>}<b>Launch</b><small>Describe a character and give them a coin</small></span></a>
           </div>
         </section>
 
@@ -281,10 +281,10 @@ export default function Docs() {
           lead={<>Make short clips from our episodes, post them on X, and get paid in USDC for real views. {p.open ? "Sign in with X to submit your first clip." : p.early ? "You can clip and post now. View counting and payouts start later, so save each link on the Clip page." : "The editor is open now. Submitting clips and payouts open soon."}</>}>
           <ol className="dx-steps">
             {([
-              ["stare", "Find a moment", "Open any full episode or showdown and scrub to the part people will stop for."],
+              ["eyes", "Find a moment", "Open any full episode or showdown and scrub to the part people will stop for."],
               ["punch", "Cut it", "Go tall for phones, square or wide. Add a hook and pick a subtitle style. Subtitles always fit the frame."],
-              ["finish", "Post it on X", `From your own account, tagging @${p.handle} and the character's hashtag, with #ad in the post.`],
-              ["here", p.early ? "Save the link" : "Submit the link", p.early ? `Within 48 hours. When counting starts, submit it and we count views for ${p.holdDays} days.` : `Within 48 hours. We count views for ${p.holdDays} days, then a person reviews the clip.`],
+              ["glow", "Post it on X", `From your own account, tagging @${p.handle} and the character's hashtag, with #ad in the post.`],
+              ["asleep", p.early ? "Save the link" : "Submit the link", p.early ? `Within 48 hours. When counting starts, submit it and we count views for ${p.holdDays} days.` : `Within 48 hours. We count views for ${p.holdDays} days, then a person reviews the clip.`],
             ] as const).map(([v, t, d], i) => (
               <li key={t}><span className="dx-step-v"><LoopVideo id={v} /></span><i className="num">{i + 1}</i><b>{t}</b><span>{d}</span></li>
             ))}

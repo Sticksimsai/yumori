@@ -83,7 +83,7 @@ function Home({ p, me, go, edit }: { p: Program; me: Me | null; go: (t: Tab, who
       </ClipWall>
       <div className="clip-tools">
         <button onClick={() => edit()}>
-          <span className="tool-pic t-edit" aria-hidden="true"><i>{pics.map((s) => <img key={s.id} src={s.poster} alt="" />)}</i><b /><em /><u><LoopVideo id="shelter" /></u></span>
+          <span className="tool-pic t-edit" aria-hidden="true"><i>{pics.map((s) => <img key={s.id} src={s.poster} alt="" />)}</i><b /><em /><u><LoopVideo id="hold" /></u></span>
           <b>Clip editor</b><span>Trim an episode, frame it for phones and pick a subtitle style.</span>
         </button>
         <button onClick={() => go("footage")}>

@@ -1,26 +1,16 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Icon } from "../components/ui";
 
-const K = "ep-kurayami-s4-finale", B = "ep-baek-s4-finale";
-/** Short, small, silent loops cut from the two season finales. `at` is where the moment starts in the clean episode, `x` how it was framed. */
+/** Short, small, silent loops cut from the Originals' season. `src` names the full episode a loop came from, once there is one to clip. */
 type Loop = { id: string; src: string; at: number; x: number; what: string };
+const loop = (id: string, what: string): Loop => ({ id, src: "", at: 0, x: 0.5, what });
 const ALL: Loop[] = [
-  { id: "again", src: B, at: 2, x: 0.74, what: "Back again, boy?" },
-  { id: "shelter", src: K, at: 21.5, x: 0.33, what: "Darkness doesn't steal" },
-  { id: "light", src: K, at: 3.75, x: 0.42, what: "Light is for sale" },
-  { id: "run", src: B, at: 4.95, x: 0.52, what: "Baek Ryu runs in" },
-  { id: "strike", src: B, at: 31.3, x: 0.42, what: "The one-finger strike" },
-  { id: "bloom", src: K, at: 36, x: 0.5, what: "The flowers light up" },
-  { id: "stare", src: K, at: 9.1, x: 0.2, what: "Kurayami's stare" },
-  { id: "strength", src: B, at: 36.2, x: 0.5, what: "Strength isn't about destroying" },
-  { id: "control", src: B, at: 21.6, x: 0.5, what: "Not power, control" },
-  { id: "shatter", src: K, at: 32.2, x: 0.75, what: "The jars shatter" },
-  { id: "here", src: K, at: 28.1, x: 0.42, what: "I'm here" },
-  { id: "punch", src: B, at: 7.6, x: 0.32, what: "The punch lands" },
-  { id: "fire", src: K, at: 7.5, x: 0.45, what: "The fire attack" },
-  { id: "finish", src: B, at: 34.2, x: 0.5, what: "Why won't you finish me?" },
+  loop("pit", "The fighting pit"), loop("steam", "Hayato walks in"), loop("eyes", "He opens his eyes"), loop("punch", "The punch lands"),
+  loop("thread", "Drawing out a dream"), loop("fold", "The last fold"), loop("glow", "Nine hundred and ninety-nine"), loop("ink", "The ink wave"),
+  loop("catch", "It doesn't burn"), loop("land", "Sumire lands"), loop("hold", "My sister's dream"), loop("sky", "A sky full of cranes"),
+  loop("story", "Five more minutes"), loop("puff", "Another crane gone"), loop("asleep", "Asleep in his hand"),
 ];
-const COLS = [["again", "shelter", "run"], ["light", "strike", "bloom"], ["punch", "stare", "strength"], ["control", "shatter", "here"], ["fire", "finish", "light"], ["bloom", "run", "stare"]];
+const COLS = [["eyes", "fold", "steam"], ["sky", "punch", "story"], ["glow", "hold", "ink"], ["thread", "catch", "puff"], ["land", "asleep", "pit"], ["punch", "sky", "eyes"]];
 const LOOPS = COLS.map((c) => c.map((id) => ALL.find((l) => l.id === id)!));
 export type Moment = { id: string; at: number; x: number };
 const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;

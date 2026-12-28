@@ -99,10 +99,10 @@ test("a post's page carries its own tags once, with its words made safe", () => 
 });
 
 test("grand showdowns are listed with who could fight in them", () => {
-  const look = "x", c = (id, beat, grands) => [id, { id, name: id, look, world: "w", mint: MINT, keyArtUrl: "https://x/y.jpg", story: { beat, traits: [], forms: [], bonds: { oni: id === "a" ? 5 : 0 }, log: [], grands } }];
+  const look = "x", c = (id, beat, grands) => [id, { id, name: id, look, world: "w", mint: MINT, keyArtUrl: "https://x/y.jpg", story: { beat, traits: [], forms: [], bonds: { hayato: id === "a" ? 5 : 0 }, log: [], grands } }];
   const store = { characters: new Map([c("a", 86, 1), c("b", 3)]), meta: {}, posts: [], save: async () => {} };
   const g = createStory({ store, pipeline: { settings: { site: "https://s" } }, env: {} }).grands();
   assert.deepEqual(g.map((x) => [x.id, x.season, x.left]), [["a", 12, 9], ["b", 3, 20]]);
-  assert.equal(g[0].usual, "oni");
+  assert.equal(g[0].usual, "hayato");
   assert.ok(!g[0].options.includes("a") && !g[0].options.includes("alonsum"));
 });

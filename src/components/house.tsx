@@ -38,7 +38,7 @@ export function Composer() {
 export function SeriesRow() {
   const posts = api.posts();
   const list = api.characters().map((c) => {
-    const p = posts.find((x) => x.charId === c.id && (x.media || (x.image && !x.page)));
+    const p = posts.find((x) => x.charId === c.id && x.beat !== "flashback" && (x.media || (x.image && !x.page)));
     const s = seasonsOf(c.id).pop();
     return { c, src: p?.media ? media(p.media).poster : p?.image ?? media(c.id).poster, to: s ? `/watch/${c.id}?s=${s.no}` : `/c/${c.id}`, note: s ? `Season ${s.no}` : c.world };
   });

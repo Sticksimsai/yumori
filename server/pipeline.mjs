@@ -6,20 +6,14 @@
 //   episode: opening frame -> a long Kling episode (a whole day, Japanese dialogue)
 // Each step is one paid Higgsfield job, so every step is idempotent and capped.
 
+import { ORIGINALS as CAST } from "./season-one.mjs";
 import { pausedUntil } from "./pause.mjs";
 import { randomUUID } from "node:crypto";
 import { EPISODE_MODEL, HiggsfieldError, SCENE_MODEL, status, submit } from "./higgsfield.mjs";
 import { checkShots, episodePrompt, keyArtPrompt, mangaPrompt, scenePrompt, stillPrompt } from "./prompts.mjs";
 
-/** The example cast. Their key art ships with the site. */
-export const CAST = {
-  arashi: { name: "Arashi", world: "Cloud Sea", look: "a young woman sky-pirate captain with short storm-grey hair, brass goggles on her forehead, a patched brown leather flight jacket and a long red scarf." },
-  kitsune: { name: "Kitsune", world: "Lantern Ward", look: "a lean courier in a white fox mask with red markings, a dark indigo hooded cloak and a wrapped parcel strapped to the back." },
-  tetsu: { name: "Tetsu", world: "Rust Garden", look: "a towering battle-scarred mech in angular grey and rust plate armour with a crested helmet and a single glowing blue visor slit." },
-  oni: { name: "Oni", world: "Neon Yokocho", look: "a powerfully built young brawler with two short red horns, wild black hair, a torn black kimono jacket, bandaged fists and one glowing red eye." },
-  tsuki: { name: "Tsuki", world: "Tide Moon", look: "a young witch with long silver hair, a large dark blue pointed hat with a crescent charm and a dark travelling cloak, barefoot." },
-  kujira: { name: "Kujira", world: "Deep Sky", look: "a small boy in a bright yellow raincoat riding a colossal spirit whale made of translucent glowing blue light." },
-};
+/** The Originals: the studio's own cast. Their key art ships with the site. */
+export { ORIGINALS as CAST } from "./season-one.mjs";
 
 const ACTIVE = new Set(["keyart", "manga", "video", "still", "frame"]);
 const KINDS = new Set(["scene", "page", "still", "episode"]);

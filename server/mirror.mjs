@@ -26,7 +26,7 @@ function* strings(node, seen = new Set()) {
 
 export function createMirror({ store, media, fetcher = fetch, env = process.env, busy = () => false, log = console, extra = null }) {
   const enabled = Boolean(media) && env.MIRROR_MEDIA !== "0";
-  const roots = () => [store.characters, store.launches, store.posts, store.scenes, store.previews, ...(extra?.roots() ?? [])];
+  const roots = () => [store.characters, store.launches, store.posts, store.scenes, store.previews, store.meta?.archive?.characters ?? {}, ...(extra?.roots() ?? [])];
   const all = () => roots().flatMap((r) => [...strings(r)]);
   const tries = new Map();
   let working = false, copied = 0, lastError = null;
