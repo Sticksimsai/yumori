@@ -1,4 +1,4 @@
-// Yumori clippers: people cut their own clips from full episodes, post them on X and are paid for real views.
+// Yume clippers: people cut their own clips from full episodes, post them on X and are paid for real views.
 //
 //   sign in     Privy (X only). The post must come from exactly the X account that signed in.
 //   submit      the post is read from X and checked against every rule; a post that breaks one is not accepted.
@@ -234,7 +234,7 @@ export function createClips({ env = process.env, db, fetcher = fetch, now = () =
     const res = await fetcher(`https://api.privy.io/v1/users/${encodeURIComponent(did)}`, { headers: { "privy-app-id": appId, Authorization: `Basic ${Buffer.from(`${appId}:${secret}`).toString("base64")}` }, signal: AbortSignal.timeout(15_000) });
     if (!res.ok) throw new ClipError("sign_in_offline", 502, "Couldn't read your X account. Try again.");
     const x = ((await res.json()).linked_accounts ?? []).find((a) => a.type === "twitter_oauth");
-    if (!x?.subject || !/^\d+$/.test(x.subject)) throw new ClipError("no_x_account", 403, "Sign in with X to clip for Yumori.");
+    if (!x?.subject || !/^\d+$/.test(x.subject)) throw new ClipError("no_x_account", 403, "Sign in with X to clip for Yume.");
     const id = `x${x.subject}`, me = (d.clippers[id] ??= { id, joinedAt: now(), wallet: null, strikes: 0 });
     me.x = { id: x.subject, username: x.username, name: x.name ?? x.username, avatar: x.profile_picture_url ?? null };
     const handle = String(x.username ?? "").toLowerCase();
@@ -251,7 +251,7 @@ export function createClips({ env = process.env, db, fetcher = fetch, now = () =
     const row = token && d.sessions[createHash("sha256").update(String(token)).digest("hex")];
     const c = row && row.exp > now() ? d.clippers[row.id] : null;
     if (!c) throw new ClipError("sign_in", 401, "Sign in with X first.");
-    if (admin && !isAdmin(c)) throw new ClipError("not_allowed", 403, "This page is for the Yumori team.");
+    if (admin && !isAdmin(c)) throw new ClipError("not_allowed", 403, "This page is for the Yume team.");
     return c;
   }
   async function signOut(token) { delete d.sessions[createHash("sha256").update(String(token ?? "")).digest("hex")]; await db.save(); return { ok: true }; }

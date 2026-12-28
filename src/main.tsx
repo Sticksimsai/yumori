@@ -12,6 +12,7 @@ import Docs from "./routes/Docs";
 import Stats from "./routes/Stats";
 import PostPage from "./routes/PostPage";
 import { useFanAccount } from "./lib/fans";
+import "./yume.css";
 const Watch = lazy(() => import("./routes/Watch"));
 const Alerts = lazy(() => import("./routes/Alerts"));
 const Clip = lazy(() => import("./routes/Clip"));

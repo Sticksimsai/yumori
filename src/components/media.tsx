@@ -123,7 +123,7 @@ export function HeroCta() {
         <span className="cta-flash" />
       </div>
       <div className="cta-copy">
-        <span className="cta-kicker num">{MAIN_TOKEN.kanji} YUMORI PRESENTS</span>
+        <span className="cta-kicker num">{MAIN_TOKEN.kanji} YUME PRESENTS</span>
         <h2 id="cta-title" className="cta-title kj">
           <span><i>Every coin is a character.</i></span>
           <span><i>Every character is a world.</i></span>
@@ -164,7 +164,7 @@ function ShareButton({ p, name }: { p: Post; name: string }) {
   const { config } = useRemote();
   // Posts from the service carry their own picture through its link until the site can serve that itself.
   const url = p.at && config?.postLinks ? `${config.postLinks}${p.id}` : `${window.location.origin}/p/${p.id}`, beat = beatOf(p.beat);
-  const text = p.title ? `${name}: ${p.title.en}` : `${name}${beat ? `, ${beat.en.toLowerCase()}` : ""} on Yumori`;
+  const text = p.title ? `${name}: ${p.title.en}` : `${name}${beat ? `, ${beat.en.toLowerCase()}` : ""} on Yume`;
   const share = () => {
     if (window.matchMedia("(hover: none)").matches && navigator.share) navigator.share({ title: text, url }).catch(() => {});
     else window.open(`https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`, "_blank", "noopener,noreferrer");
@@ -219,7 +219,7 @@ export function PostCard({ p }: { p: Post }) {
           {p.media && media(p.media).video && <a className="act" {...savePost(p, media(p.media).video)} aria-label="Download"><Icon name="download" size={16} /><span>Download</span></a>}
           {c.mint
             ? <a href={`https://pump.fun/coin/${c.mint}`} target="_blank" rel="noopener noreferrer" className="btn pill right act-trade">Trade<b> ${c.ticker}</b></a>
-            : <span className="sample right">Yumori Originals</span>}
+            : <span className="sample right">Yume Originals</span>}
         </div>
       </div>
     </article>

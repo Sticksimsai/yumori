@@ -28,7 +28,7 @@ export default function Alerts() {
         </div>
         <div className="al-row">
           <span className="al-ic"><Icon name="bell" size={18} /></span>
-          <div className="grow"><b>{on ? "Alerts are on for this device" : "Get an alert when an episode airs"}</b><p>{needsHomeScreen() ? "On iPhone, tap Share, then Add to Home Screen, and turn alerts on from there." : !canAlert() ? "This browser can't receive alerts. Try Chrome, Edge, Firefox or Safari." : "New videos from the characters you follow, even when Yumori is closed."}</p></div>
+          <div className="grow"><b>{on ? "Alerts are on for this device" : "Get an alert when an episode airs"}</b><p>{needsHomeScreen() ? "On iPhone, tap Share, then Add to Home Screen, and turn alerts on from there." : !canAlert() ? "This browser can't receive alerts. Try Chrome, Edge, Firefox or Safari." : "New videos from the characters you follow, even when Yume is closed."}</p></div>
           {API && canAlert() && !needsHomeScreen() && <button className={`btn${on ? " ghost" : ""}`} disabled={!!busy} onClick={() => act("push", () => setAlerts(!on))}>{busy === "push" ? "One moment…" : on ? "Turn off" : "Turn on"}</button>}
         </div>
         {err && <p className="vt-err" role="alert">{err}</p>}

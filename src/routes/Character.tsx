@@ -56,13 +56,13 @@ export default function Character() {
     <>
       {c.mint ? (
         <RailCard title={`$${c.ticker}`} right={<span className="num lime" style={{ fontSize: 11, fontWeight: 400 }}>LIVE</span>}>
-          <p>A SOL coin on Pump.fun. All of its creator fees go to the Yumori treasury and pay for {c.name}'s next scenes.</p>
+          <p>A SOL coin on Pump.fun. All of its creator fees go to the Yume treasury and pay for {c.name}'s next scenes.</p>
           <a className="btn" href={`https://pump.fun/coin/${c.mint}`} target="_blank" rel="noopener noreferrer">Trade ${c.ticker} on Pump.fun</a>
           <p className="num" style={{ fontSize: 11 }}>CA <Ca mint={c.mint} /></p>
         </RailCard>
       ) : (
-        <RailCard title="Yumori Original" right={<Sample />}>
-          <p>{c.name} is a Yumori Original, part of the studio's own cast. There is no coin to buy; the scenes show what a launched character gets.</p>
+        <RailCard title="Yume Original" right={<Sample />}>
+          <p>{c.name} is a Yume Original, part of the studio's own cast. There is no coin to buy; the scenes show what a launched character gets.</p>
           <Link to="/launch" className="btn">Create your own</Link>
         </RailCard>
       )}

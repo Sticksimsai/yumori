@@ -11,9 +11,9 @@ const BEAT = { origin: "Origin", quiet: "Quiet day", encounter: "Encounter", fla
 
 /** The words on the card and in the tags. */
 export function wording(p, name) {
-  const kicker = p.debut ? "Debut" : p.grand ? "Grand showdown" : [p.ep && p.beat !== "episode" ? `Episode ${p.ep}` : "", BEAT[p.beat] ?? ""].filter(Boolean).join("  ·  ") || "Yumori";
+  const kicker = p.debut ? "Debut" : p.grand ? "Grand showdown" : [p.ep && p.beat !== "episode" ? `Episode ${p.ep}` : "", BEAT[p.beat] ?? ""].filter(Boolean).join("  ·  ") || "Yume";
   const title = p.title?.en ?? name;
-  return { kicker, title, sub: p.versus ? (/ vs /i.test(p.versus) ? p.versus : `${name} vs ${p.versus}`) : p.title ? name : "", heading: p.title ? `${name}: ${p.title.en}` : `${name}${p.ep ? `, episode ${p.ep}` : ""} on Yumori`, text: cut(p.text, 180) };
+  return { kicker, title, sub: p.versus ? (/ vs /i.test(p.versus) ? p.versus : `${name} vs ${p.versus}`) : p.title ? name : "", heading: p.title ? `${name}: ${p.title.en}` : `${name}${p.ep ? `, episode ${p.ep}` : ""} on Yume`, text: cut(p.text, 180) };
 }
 
 export function createShare({ load, max = 40 }) {
@@ -31,11 +31,11 @@ export function createShare({ load, max = 40 }) {
     const base = await sharp(src).resize(W, H, { fit: "cover", position: p.page ? "top" : "centre" }).toBuffer();
     const bold = ["Inter Display Bold", "InterDisplay-Bold.otf"];
     const title = await words(cut(t.title, 60), ...bold, 64, "#ffffff", 900);
-    const kicker = await words(t.kicker.toUpperCase(), ...bold, 24, "#c2f433");
+    const kicker = await words(t.kicker.toUpperCase(), ...bold, 24, "#ffffff");
     const sub = t.sub ? await words(cut(t.sub, 60), ...bold, 30, "#d6d6d2") : null;
-    const brand = await words("Yumori", ...bold, 34, "#ffffff");
-    const logo = await words("夢森", "Noto Sans JP Black", "NotoSansJP-Black-subset.otf", 34, "#c2f433");
-    const shade = Buffer.from(`<svg width="${W}" height="${H}"><defs><linearGradient id="a" x1="0" y1="0" x2="0" y2="1"><stop offset=".35" stop-color="#090a0c" stop-opacity="0"/><stop offset="1" stop-color="#090a0c" stop-opacity=".94"/></linearGradient><linearGradient id="b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#090a0c" stop-opacity=".6"/><stop offset=".2" stop-color="#090a0c" stop-opacity="0"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#a)"/><rect width="100%" height="100%" fill="url(#b)"/>${p.video ? `<circle cx="1112" cy="542" r="40" fill="#c2f433"/><path d="M1100 522v40l33-20z" fill="#1a2306"/>` : ""}</svg>`);
+    const brand = await words("YUME", ...bold, 34, "#ffffff");
+    const logo = await words("夢", "Noto Sans JP Black", "NotoSansJP-Black-subset.otf", 34, "#ffffff");
+    const shade = Buffer.from(`<svg width="${W}" height="${H}"><defs><linearGradient id="a" x1="0" y1="0" x2="0" y2="1"><stop offset=".35" stop-color="#000000" stop-opacity="0"/><stop offset="1" stop-color="#000000" stop-opacity=".94"/></linearGradient><linearGradient id="b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000000" stop-opacity=".6"/><stop offset=".2" stop-color="#000000" stop-opacity="0"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#a)"/><rect width="100%" height="100%" fill="url(#b)"/>${p.video ? `<circle cx="1112" cy="542" r="40" fill="#ffffff"/><path d="M1100 522v40l33-20z" fill="#1a2306"/>` : ""}</svg>`);
     let y = H - 48;
     const at = [];
     if (sub) { y -= sub.h; at.push({ input: sub.input, left: 56, top: y }); y -= 18; }
@@ -62,11 +62,11 @@ export function createShare({ load, max = 40 }) {
 export function tags(p, name, image) {
   const t = wording(p, name);
   const m = (k, v, by = "property") => `<meta ${by}="${k}" content="${esc(v)}" />`;
-  return [`<title>${esc(t.heading)}</title>`, m("description", t.text, "name"), m("og:type", p.video ? "video.other" : "article"), m("og:site_name", "Yumori"), m("og:title", t.heading), m("og:description", t.text), m("og:image", image), m("og:image:width", W), m("og:image:height", H), m("twitter:card", "summary_large_image", "name"), m("twitter:site", "@YumoriStudios", "name"), m("twitter:title", t.heading, "name"), m("twitter:description", t.text, "name"), m("twitter:image", image, "name")].join("\n    ");
+  return [`<title>${esc(t.heading)}</title>`, m("description", t.text, "name"), m("og:type", p.video ? "video.other" : "article"), m("og:site_name", "Yume"), m("og:title", t.heading), m("og:description", t.text), m("og:image", image), m("og:image:width", W), m("og:image:height", H), m("twitter:card", "summary_large_image", "name"), m("twitter:site", "@YumoriStudios", "name"), m("twitter:title", t.heading, "name"), m("twitter:description", t.text, "name"), m("twitter:image", image, "name")].join("\n    ");
 }
 
 /** The site's own page with this post's tags in place of the general ones, for links on the site's address. */
 export const dress = (html, head) => html.replace(/<title>[\s\S]*?<\/title>/i, "").replace(/\s*<meta\s[^>]*?(?:name|property)="(?:description|og:[^"]*|twitter:[^"]*)"[^>]*>/gi, "").replace(/<head>/i, `<head>\n    <meta charset="utf-8" />\n    <meta name="yumori-post" content="1" />\n    ${head}`);
 
 /** Without the site's page at hand: the tags, and a way through to the post. */
-export const door = (head, to) => `<!doctype html><html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />${head}<script>location.replace(${JSON.stringify(to).replace(/</g, "\\u003c")})</script></head><body style="background:#090a0c;color:#efeeea;font-family:sans-serif;padding:40px"><a style="color:#c2f433" href="${esc(to)}">Open the post on Yumori</a></body></html>`;
+export const door = (head, to) => `<!doctype html><html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />${head}<script>location.replace(${JSON.stringify(to).replace(/</g, "\\u003c")})</script></head><body style="background:#000000;color:#efeeea;font-family:sans-serif;padding:40px"><a style="color:#ffffff" href="${esc(to)}">Open the post on Yume</a></body></html>`;

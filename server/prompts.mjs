@@ -1,4 +1,4 @@
-// How Yumori content is drawn. A piece is a list of shots plus a "format": the
+// How Yume content is drawn. A piece is a list of shots plus a "format": the
 // film grammar it is cut in. Different story beats use different formats, so a
 // character's feed is not the same four-shot action scene every time.
 

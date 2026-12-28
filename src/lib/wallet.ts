@@ -5,10 +5,10 @@ import type { SolanaSignAndSendTransactionFeature } from "@solana/wallet-standar
 import bs58 from "bs58";
 
 // The browser wallet is used for exactly two things: showing who is connected,
-// and signing the launch transactions the Yumori service built. The wallet shows
+// and signing the launch transactions the Yume service built. The wallet shows
 // each transaction before it signs. No key ever reaches this code.
 //
-// Connecting goes through Yumori's own popup (components/wallet-modal.tsx): it lists
+// Connecting goes through Yume's own popup (components/wallet-modal.tsx): it lists
 // every Solana wallet the browser announces through the Wallet Standard, with the
 // name and icon each wallet supplies about itself.
 
@@ -134,7 +134,7 @@ export async function signAndSend(transactions: string[], onStep?: (i: number) =
 
 export const short = (a: string) => `${a.slice(0, 4)}…${a.slice(-4)}`;
 
-/** Sign a plain-text message (used to sign in to Yumori Studio). Returns the signature in base58. */
+/** Sign a plain-text message (used to sign in to Yume Studio). Returns the signature in base58. */
 export async function signMessage(message: string) {
   if (!current) throw new Error("Connect your wallet first.");
   const feature = current.wallet.features["solana:signMessage"] as

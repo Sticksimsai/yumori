@@ -1,4 +1,4 @@
-// Yumori Studio: a director's tool for anime, paid per shot in USDC.
+// Yume Studio: a director's tool for anime, paid per shot in USDC.
 //
 // Accounts are Solana wallets. A wallet signs in by signing a one-time message,
 // deposits USDC to the treasury on-chain, and the verified amount becomes its
@@ -492,7 +492,7 @@ export function createStudio({ env = process.env, db, fetcher = fetch, now = () 
     if (!BASE58.test(String(wallet))) throw new StudioError("bad_wallet");
     const t = now().getTime();
     if (asked.size > 5000) for (const [k, v] of asked) if (v.exp < t || asked.size > 10_000) asked.delete(k);
-    const message = `Sign in to Yumori Studio\n\nWallet: ${wallet}\nNonce: ${randomBytes(12).toString("hex")}\nIssued: ${now().toISOString()}\n\nThis request will not trigger a transaction or cost anything.`;
+    const message = `Sign in to Yume Studio\n\nWallet: ${wallet}\nNonce: ${randomBytes(12).toString("hex")}\nIssued: ${now().toISOString()}\n\nThis request will not trigger a transaction or cost anything.`;
     asked.set(message, { wallet, exp: t + 10 * 60_000 });
     return { message };
   }
@@ -794,7 +794,7 @@ export function createStudio({ env = process.env, db, fetcher = fetch, now = () 
   function shotFile(wallet, id) {
     const s = d.shots[id];
     if (!s || s.wallet !== wallet || s.state !== "done") throw new StudioError("not_found", 404);
-    return { url: s.videoUrl, media: s.videoUrl.match(/\/media\/([A-Za-z0-9_-]+\.mp4)/)?.[1], name: `yumori-shot-${id.slice(0, 6)}.mp4` };
+    return { url: s.videoUrl, media: s.videoUrl.match(/\/media\/([A-Za-z0-9_-]+\.mp4)/)?.[1], name: `yume-shot-${id.slice(0, 6)}.mp4` };
   }
 
   // Deposits
@@ -884,7 +884,7 @@ export function createStudio({ env = process.env, db, fetcher = fetch, now = () 
   d.holder ??= { snap: null, claims: {} };
   const TOKEN_PROGRAMS = ["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"];
   function holderCfg() {
-    // STUDIO_HOLDER_MINTS is the $YUMORI platform coin's CA (comma-separate to add more). Unset, holder credit is off.
+    // STUDIO_HOLDER_MINTS is the $YUME platform coin's CA (comma-separate to add more). Unset, holder credit is off.
     const mints = (env.STUDIO_HOLDER_MINTS ? env.STUDIO_HOLDER_MINTS.split(",") : holderMints()).map((m) => String(m).trim()).filter((m) => BASE58.test(m));
     const n = (k, def) => (Number.isFinite(Number(env[k])) && env[k] !== "" && env[k] != null ? Number(env[k]) : def);
     return {
@@ -951,9 +951,9 @@ export function createStudio({ env = process.env, db, fetcher = fetch, now = () 
     const micro = Math.round(h.credit * 100) * 10_000;
     if (spent() + micro > h.budget * MICRO) throw new StudioError("holder_budget_done", 410, "all holder credit has been claimed");
     const snap = await snapshot(h);
-    if (!snap.wallets[wallet]) throw new StudioError("not_holder", 403, `this wallet wasn't holding ${h.min.toLocaleString("en-US")}+ $YUMORI at the snapshot`);
+    if (!snap.wallets[wallet]) throw new StudioError("not_holder", 403, `this wallet wasn't holding ${h.min.toLocaleString("en-US")}+ $YUME at the snapshot`);
     const now_ = await heldNow(wallet, h);
-    if (now_ < h.min) throw new StudioError("not_holding", 403, `hold at least ${h.min.toLocaleString("en-US")} $YUMORI to claim`);
+    if (now_ < h.min) throw new StudioError("not_holding", 403, `hold at least ${h.min.toLocaleString("en-US")} $YUME to claim`);
     // Again, now that the waiting is over: two requests at once must not both get it.
     if (d.holder.claims[wallet]) throw new StudioError("already_claimed", 409, "this wallet already claimed its holder credit");
     if (spent() + micro > h.budget * MICRO) throw new StudioError("holder_budget_done", 410, "all holder credit has been claimed");

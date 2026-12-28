@@ -1,5 +1,5 @@
 // Sample data. Every figure here is invented for layout and must stay labelled
-// "Yumori Originals" in the UI. The UI reads only through `api` below, so a real backend
+// "Yume Originals" in the UI. The UI reads only through `api` below, so a real backend
 // (Pump.fun launches, scene jobs, on-chain prices) can replace it later
 // without touching the screens.
 
@@ -75,13 +75,13 @@ export type Post = { id: string; charId: string; when: string; text: string; ep?
 /** A spoken line in a scene: Japanese as voiced, English subtitle. */
 export type Line = { speaker: string; jp: string; en: string; shot?: number };
 
-export const MAIN_TOKEN = { name: "Yumori", kanji: "夢森" };
+export const MAIN_TOKEN = { name: "Yume", kanji: "夢" };
 
-const INFO = "#6fb6e6";
-const WARN = "#f2b84b";
-const FG = "#efeeea";
-const LOSS = "#f0625a";
-const LIME = "#c2f433";
+const INFO = "#e6e6e6";
+const WARN = "#cfcfcf";
+const FG = "#f4f4f4";
+const LOSS = "#ffffff";
+const LIME = "#ffffff";
 
 const locked = (no: number, unlock: string): Episode => ({ no, title: "Locked", line: unlock, status: "locked", unlock });
 
@@ -258,7 +258,7 @@ export function mergeRemote(state: RemoteState) {
   for (let i = posts.length - 1; i >= 0; i--) if (fromApi.has(posts[i].id) && !ids.has(posts[i].id)) posts.splice(i, 1);
   for (const r of state.characters) {
     remoteMedia.set(r.id, { poster: r.keyArtUrl, avatar: r.avatarUrl ?? r.keyArtUrl });
-    const now: Character = { id: r.id, name: r.name, kanji: r.kanji, tint: r.tint, ticker: r.ticker, mint: r.mint, world: r.world, worldJp: "", bio: r.bio, line: r.bio, isNew: true, episodes: [] };
+    const now: Character = { id: r.id, name: r.name, kanji: r.kanji, tint: FG, ticker: r.ticker, mint: r.mint, world: r.world, worldJp: "", bio: r.bio, line: r.bio, isNew: true, episodes: [] };
     const old = characters.find((c) => c.id === r.id);
     if (old) { if (!old.sample) Object.assign(old, now); } else characters.unshift(now);
   }

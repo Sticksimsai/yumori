@@ -19,7 +19,7 @@ const CHAPTERS = [
   { id: "faq", k: "問", t: "Questions" },
 ] as const;
 
-/** What a shot costs in YUME 1.0. The studio itself always shows the final price before you pay. */
+/** What a shot costs in the studio. The studio itself always shows the final price before you pay. */
 const PRICE = { perSecond: { "480p": 0.2, "720p": 0.4, "1080p": 0.8 }, frame: 0.35, voice: 0.35 } as const;
 type Res = keyof typeof PRICE.perSecond;
 const LENGTHS = [4, 5, 8, 10, 15] as const;
@@ -39,18 +39,18 @@ const LAUNCH = [
 const MONEY = [
   { k: "取引", t: "A trade", d: "Someone buys or sells the character's coin." },
   { k: "手数料", t: "The fee", d: "Pump.fun pays a creator fee on it." },
-  { k: "金庫", t: "The treasury", d: "All of that fee goes to Yumori's treasury wallet." },
+  { k: "金庫", t: "The treasury", d: "All of that fee goes to Yume's treasury wallet." },
   { k: "放送", t: "More anime", d: "The treasury funds the next piece of their story." },
 ];
 
 const FAQ: { group: string; items: { q: string; a: string }[] }[] = [
   { group: "The series", items: [
-    { q: "Is this made with AI?", a: "Yes. Yumori writes and directs the stories, and AI draws, animates and voices them." },
-    { q: "Why do some characters have no coin?", a: "They are Yumori Originals, the studio's own cast. There is nothing to buy. They turn up in other characters' stories." },
+    { q: "Is this made with AI?", a: "Yes. Yume writes and directs the stories, and AI draws, animates and voices them." },
+    { q: "Why do some characters have no coin?", a: "They are Yume Originals, the studio's own cast. There is nothing to buy. They turn up in other characters' stories." },
     { q: "Can I download episodes?", a: "Yes. Finished videos have a Download button on the post, with or without subtitles." },
   ] },
   { group: "The studio", items: [
-    { q: "Do I need a coin to use YUME 1.0?", a: "No. You need a Solana wallet and some USDC to top up." },
+    { q: "Do I need a coin to use the studio?", a: "No. You need a Solana wallet and some USDC to top up." },
     { q: "What if a shot fails?", a: "You get that shot's price back as studio credit, with the reason it failed." },
   ] },
   { group: "Clipping", items: [
@@ -60,7 +60,7 @@ const FAQ: { group: string; items: { q: string; a: string }[] }[] = [
   ] },
   { group: "Coins", items: [
     { q: "Do creators pay for the anime?", a: "No. A creator pays the Solana network cost of making the coin, plus a dev buy if they choose one." },
-    { q: "Can the fee route change after launch?", a: "No. It is locked during launch, and Yumori won't list a coin whose route isn't locked to the treasury." },
+    { q: "Can the fee route change after launch?", a: "No. It is locked during launch, and Yume won't list a coin whose route isn't locked to the treasury." },
     { q: "Does holding a coin give me a share of the fees?", a: "No. Creator fees go to the treasury. A character coin is not a share of anything, and its price can go to zero." },
   ] },
 ];
@@ -190,7 +190,7 @@ export default function Docs() {
           <li><span>Character launches</span>{config ? <i className={`dx-pill${config.launch.live ? " live" : ""}`}>{config.launch.live ? "Open" : "Closed"}</i> : <i className="dx-pill">Checking</i>}</li>
           <li><span>Clip editor</span><i className="dx-pill live">Open</i></li>
           <li><span>Clip payouts</span><i className={`dx-pill${p.open ? " live" : ""}`}>{p.open ? "Open" : "Opening soon"}</i></li>
-          <li><span>YUME 1.0 studio</span><i className={`dx-pill${config?.studio === "open" ? " live" : ""}`}>{yume}</i></li>
+          <li><span>Studio</span><i className={`dx-pill${config?.studio === "open" ? " live" : ""}`}>{yume}</i></li>
         </ul>
       </RailCard>
     </div>
@@ -205,7 +205,7 @@ export default function Docs() {
           <div className="docs-how"><HowItWorks /></div>
           <div className="dx-hero">
             <h2>One line in. <em>Anime out.</em></h2>
-            <p>Yumori is an AI anime studio. Our original series airs all day. You can watch it, cut it into clips, direct scenes of your own, or bring in a character and let their story run.</p>
+            <p>Yume is an AI anime studio. Our original series airs all day. You can watch it, cut it into clips, direct scenes of your own, or bring in a character and let their story run.</p>
           </div>
           <div className="dx-ways">
             <a href="#watch"><LoopVideo id="run" /><span><i className="dx-pill live">Airing</i><b>Watch</b><small>Follow the characters as their seasons unfold</small></span></a>
@@ -234,7 +234,7 @@ export default function Docs() {
           <h3 id="vote">Holders pick who fights</h3>
           <p>Before each grand showdown, people holding that character's coin vote on who fights in it. Each coin is one vote, from 10,000 up to 20 million per wallet. Voting closes when the finale is made, and every wallet's coins are counted again at that moment, so coins that were sold don't count. If nobody votes, their closest ally joins them.</p>
           <h3 id="follow">Follow and get alerts</h3>
-          <p>Follow a character and their new episodes collect under <Link className="tl" to="/alerts">Alerts</Link>. Sign one message to save your follows to your wallet, and turn on alerts to hear about new videos when Yumori is closed.</p>
+          <p>Follow a character and their new episodes collect under <Link className="tl" to="/alerts">Alerts</Link>. Sign one message to save your follows to your wallet, and turn on alerts to hear about new videos when Yume is closed.</p>
           <h3 id="pipeline">From manga to anime</h3>
           <div className="m2a" aria-hidden="true">
             <img src={art.manga} alt="" />
@@ -247,7 +247,7 @@ export default function Docs() {
           <Crossovers />
         </Chapter>
 
-        <Chapter id="yume" status={config?.studio === "open" ? "Open" : config?.studio ? "Paused" : "Coming soon"} title="YUME 1.0, the studio"
+        <Chapter id="yume" status={config?.studio === "open" ? "Open" : config?.studio ? "Paused" : "Coming soon"} title="The studio"
           lead="Our own way of directing, opened up. You don't need a coin, and you don't need to write long prompts. You make choices a director would make, one shot at a time.">
           <div className="dx-feats">
             <figure><Shot src="showdown" /><figcaption><b>Start from a directed shot</b><span>Showdowns, power-ups, rooftop chases, quiet confessions in the rain. Pick one and make it yours.</span></figcaption></figure>
@@ -274,7 +274,7 @@ export default function Docs() {
               </tbody>
             </table>
           </div>
-          <p className="dx-call"><b>$5 for $YUMORI holders.</b> Wallets holding 1,000,000 or more $YUMORI at the snapshot can claim $5 of studio credit, once. This starts after the $YUMORI coin launches.</p>
+          <p className="dx-call"><b>$5 for $YUME holders.</b> Wallets holding 1,000,000 or more $YUME at the snapshot can claim $5 of studio credit, once. This starts after the $YUME coin launches.</p>
         </Chapter>
 
         <Chapter id="clip" status={clipping} live={p.open || p.early} title="Cut the best moments, earn from the views"
@@ -333,12 +333,12 @@ export default function Docs() {
                 <tr><td>Where it trades</td><td>Pump.fun, in SOL</td><td>No</td></tr>
                 <tr><td>Dev buy</td><td>0 to 10 SOL</td><td>You choose at launch</td></tr>
                 <tr><td>Creator fee</td><td>About 0.3% before it graduates</td><td>Set by Pump.fun</td></tr>
-                <tr><td>Who gets that fee</td><td>Yumori treasury, all of it</td><td>No, locked</td></tr>
+                <tr><td>Who gets that fee</td><td>Yume treasury, all of it</td><td>No, locked</td></tr>
                 <tr><td>What it's used for</td><td>New anime and clip payouts</td><td>Our promise, not code</td></tr>
               </tbody>
             </table>
           </div>
-          <p className="dx-call"><b>About that last row.</b> The treasury is an ordinary wallet that Yumori controls. The other settings are checked on chain, but how the treasury is spent rests on us.</p>
+          <p className="dx-call"><b>About that last row.</b> The treasury is an ordinary wallet that Yume controls. The other settings are checked on chain, but how the treasury is spent rests on us.</p>
         </Chapter>
 
         <Chapter id="guards" title="What protects you">

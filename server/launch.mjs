@@ -1,7 +1,7 @@
-// Character coin launch on pump.fun, preset by Yumori:
+// Character coin launch on pump.fun, preset by Yume:
 //   - a plain SOL coin (no custom pair),
 //   - an optional dev buy by the creator in the same transaction as the create,
-//   - every creator fee routed to the Yumori treasury wallet and locked there.
+//   - every creator fee routed to the Yume treasury wallet and locked there.
 //     The treasury pays Higgsfield for the scenes. On SOL coins pump.fun sets
 //     the creator fee rate itself; the route sends all of it to the treasury.
 //
@@ -26,7 +26,7 @@ const pump = createRequire(import.meta.url)("@pump-fun/pump-sdk");
 export const PRESET = { treasuryShareBps: 10_000, maxDevBuySol: 10 };
 const LAMPORTS = 1_000_000_000;
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
-const TINTS = ["#6fb6e6", "#f2b84b", "#f0625a", "#c2f433", "#efeeea", "#b79cff"];
+const TINTS = ["#ffffff"];
 
 export class LaunchError extends Error {
   constructor(code, status = 409, detail) {

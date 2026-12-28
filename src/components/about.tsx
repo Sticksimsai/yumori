@@ -12,7 +12,7 @@ const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("
 
 const LOOP = [
   { k: "取", t: "Trades", d: "People trade a character's coin on Pump.fun." },
-  { k: "料", t: "Creator fees", d: "Routed to the Yumori treasury, locked at launch." },
+  { k: "料", t: "Creator fees", d: "Routed to the Yume treasury, locked at launch." },
   { k: "画", t: "The studio", d: "The treasury puts them into new art and anime." },
   { k: "話", t: "New episodes", d: "More story, more attention, more trades." },
 ];

@@ -25,7 +25,7 @@ test("signing in: only the wallet's own fresh signature works, and tokens can't 
   assert.equal(fans.auth(a.token), a.id);
   const { message } = fans.hello(a.id);
   assert.throws(() => fans.session(a.id, message, b.sign(message)), /bad_signature/);
-  assert.throws(() => fans.session(a.id, message.replace("Yumori", "Yumorl"), a.sign(message)), /bad_signature/);
+  assert.throws(() => fans.session(a.id, message.replace("Yume", "Yumorl"), a.sign(message)), /bad_signature/);
   assert.throws(() => fans.auth(a.token.replace(a.id, b.id)), /sign_in/);
   later(11 * 60_000);
   assert.throws(() => fans.session(a.id, message, a.sign(message)), /bad_signature/);
@@ -91,10 +91,10 @@ test("alerts go once, to followers only, about new videos only, and dead browser
 
 test("a post's page carries its own tags once, with its words made safe", () => {
   const p = { id: "x", text: 'he said "hi" <b>', beat: "encounter", ep: 83, video: "v" };
-  const html = dress('<html><head><meta charset="utf-8" /><title>Yumori</title><meta\n name="description"\n content="old"\n/><meta property="og:image" content="old.jpg" /></head><body><div id="root"></div></body></html>', tags(p, "Baek Ryu", "https://a/share/x.jpg"));
+  const html = dress('<html><head><meta charset="utf-8" /><title>Yume</title><meta\n name="description"\n content="old"\n/><meta property="og:image" content="old.jpg" /></head><body><div id="root"></div></body></html>', tags(p, "Baek Ryu", "https://a/share/x.jpg"));
   assert.equal(html.match(/og:image"/g).length, 1);
   assert.ok(!html.includes("old"));
-  assert.ok(html.includes("Baek Ryu, episode 83 on Yumori") && html.includes("&quot;hi&quot; &lt;b&gt;") && html.includes('id="root"'));
+  assert.ok(html.includes("Baek Ryu, episode 83 on Yume") && html.includes("&quot;hi&quot; &lt;b&gt;") && html.includes('id="root"'));
   assert.equal(wording({ beat: "showdown", grand: true, title: { en: "T" }, versus: "A & B vs C" }, "A").sub, "A & B vs C");
 });
 

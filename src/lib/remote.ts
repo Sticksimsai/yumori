@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { mergeRemote, type RemoteState } from "./data";
 
-/** Base URL of the Yumori service. Unset means the site runs on the example cast alone. */
+/** Base URL of the Yume service. Unset means the site runs on the example cast alone. */
 export const API = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, "") ?? "";
 
 /** `fresh`: the service has answered in this visit, so what is shown is not just what was kept from the last one. */

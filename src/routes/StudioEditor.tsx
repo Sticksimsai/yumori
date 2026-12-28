@@ -1,4 +1,4 @@
-// Yumori Studio editor: a timeline editor for anime scenes, laid out like a video editor.
+// Yume Studio editor: a timeline editor for anime scenes, laid out like a video editor.
 // Left: an icon rail that expands and opens a drawer of presets, looks, cast, media and audio.
 // Centre: the monitor and the clip inspector. Bottom: the timeline, with a track for shots, references,
 // dialogue and narration. Every clip is one shot; generating a clip orders that shot, and the finished
@@ -126,7 +126,7 @@ export default function StudioEditor() {
   const fileIn = useRef<HTMLInputElement>(null);
   const phone = usePhone();
 
-  useEffect(() => { document.title = "YUME 1.0 · Yumori"; studioApi.config().then(setCfg).catch((e) => setCfgErr(e.message)); }, []);
+  useEffect(() => { document.title = "Yume Studio"; studioApi.config().then(setCfg).catch((e) => setCfgErr(e.message)); }, []);
   // Pictures already on the server are kept by their address; ones not uploaded yet are dropped only if the browser has no room.
   useEffect(() => {
     const slim = (all: boolean) => JSON.stringify({ ...project, clips: project.clips.map((c) => ({ ...c, refs: c.refs.filter((r) => all || !r.pending).map(({ data: _d, ...r }) => r) })) });
@@ -858,7 +858,7 @@ export default function StudioEditor() {
                 {sel.s.cast.map((id) => <span key={id} className="ed-ref cast"><img src={cfg.cast.find((c) => c.id === id)?.avatar} alt="" /><button aria-label={`Remove ${castName(id)}`} onClick={() => setCast(sel.key, sel.s.cast.filter((x) => x !== id))}>×</button></span>)}
                 {sel.refs.length < 4 && <button className="ed-ref add" onClick={() => setPanel("media")}>+ <small>Image</small></button>}
                 {sel.s.cast.length < 3 && <button className="ed-ref add" onClick={() => setPanel("cast")}>+ <small>Cast</small></button>}
-                {!sel.refs.length && !sel.s.cast.length && <span className="ed-refs-h">{sel && !sel.s.cast.length && !sel.refs.length ? <b style={{ color: "#f0b44a" }}>Needed: add a character or reference image before generating.</b> : "Add characters and reference images, or drop them here."}</span>}
+                {!sel.refs.length && !sel.s.cast.length && <span className="ed-refs-h">{sel && !sel.s.cast.length && !sel.refs.length ? <b style={{ color: "#fff" }}>Needed: add a character or reference image before generating.</b> : "Add characters and reference images, or drop them here."}</span>}
               </div>
               <div className="ed-len"><span>Length</span>{DURATIONS.map((d) => <button key={d} className={sel.s.duration === d ? "on" : ""} disabled={d > 15 && project.resolution !== "1080p"} title={d > 15 && project.resolution !== "1080p" ? "30-second takes need 1080p" : undefined} onClick={() => setS("duration", d)}>{d}s</button>)}</div>
               <div className="ed-card">
@@ -1060,9 +1060,9 @@ function Tour({ step, setStep, onStarter, setPanel }: { step: number; setStep: (
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape") done(); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, []);
 
   if (!cur) return (
-    <div className="ed-tour-scrim" role="dialog" aria-modal="true" aria-label="Welcome to YUME 1.0">
+    <div className="ed-tour-scrim" role="dialog" aria-modal="true" aria-label="Welcome to Yume Studio">
       <div className="ed-welcome">
-        <span className="kj">夢 YUME 1.0 · 夢森</span>
+        <span className="kj">夢 YUME STUDIO</span>
         <h2>Make an anime scene in three steps</h2>
         <ol className="ed-how">
           <li><b>Pick shots</b><span>Drag scene presets onto the timeline. Each one is a directed shot.</span></li>

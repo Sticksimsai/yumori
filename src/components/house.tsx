@@ -1,4 +1,4 @@
-// Yumori Studios, the house: the homepage hero, the three divisions (studio, series, launchpad)
+// Yume, the house: the homepage hero, the three divisions (studio, series, launchpad)
 // and the slate of series in production. The cast shown here is the studio's first slate; every
 // new launch adds another series to it.
 import { useEffect, useRef, useState, type CSSProperties } from "react";
@@ -55,10 +55,10 @@ export function StudioHero() {
       <div className="hs-hero-shade" aria-hidden="true" />
       <div className="hs-hero-copy">
         <h2 id="hs-title" className="hs-title" aria-label="Your vision. Your story. Your anime.">Your <Typer /></h2>
-        <p className="hs-sub">Stop prompting. Start directing. Yumori turns one line into a fully directed anime scene, with camera, cuts and voice set shot by shot.</p>
+        <p className="hs-sub">Stop prompting. Start directing. Yume turns one line into a fully directed anime scene, with camera, cuts and voice set shot by shot.</p>
         <div className="hs-ctas">
           <Link to="/launch" className="btn hs-btn"><Icon name="plus" size={16} />Launch a series</Link>
-          {studio ? <Link to="/studio" className="btn ghost hs-btn"><Icon name="film" size={16} />Open the studio</Link> : <span className="hs-soon" aria-disabled="true">YUME 1.0 · coming soon</span>}
+          {studio ? <Link to="/studio" className="btn ghost hs-btn"><Icon name="film" size={16} />Open the studio</Link> : <span className="hs-soon" aria-disabled="true">Studio · coming soon</span>}
         </div>
       </div>
     </section>
@@ -66,7 +66,7 @@ export function StudioHero() {
 }
 
 const DIVISIONS: { to: string; n: string; jp: string; en: string; line: string; video: string; poster: string; cta: string; soon?: boolean }[] = [
-  { to: "/studio", n: "01", jp: "夢", en: "YUME 1.0", line: "Our anime studio: direct your own scenes with presets, camera, cuts and narration, rendered into one film.", video: "/studio/scenes/showdown.mp4", poster: "/studio/scenes/showdown.jpg", cta: "Open YUME 1.0", soon: true },
+  { to: "/studio", n: "01", jp: "制作", en: "Studio", line: "Direct your own scenes with presets, camera, cuts and narration, rendered into one film.", video: "/studio/scenes/showdown.mp4", poster: "/studio/scenes/showdown.jpg", cta: "Open the studio", soon: true },
   { to: "/explore", n: "02", jp: "作品", en: "The Series", line: "Every character gets a running series: manga pages, stills and a weekly showdown.", video: "/studio/scenes/powerup.mp4", poster: "/studio/scenes/powerup.jpg", cta: "Browse the slate" },
   { to: "/launch", n: "03", jp: "デビュー", en: "Debuts", line: "Create a character and debut it as its own coin on Pump.fun. Its creator fees pay for every new episode.", video: "/studio/scenes/reveal.mp4", poster: "/studio/scenes/reveal.jpg", cta: "Debut a character" },
 ];
@@ -108,8 +108,8 @@ function tiles(): Tile[] {
     const tag = p.highlight ? (p.kicker ?? "Finale") : p.page ? "Manga · 原稿" : p.media ? "Scene · 映像" : "Still · 一枚";
     add({ src, who: c.name, tag, tint: c.tint, to: `/c/${c.id}` });
   }
-  add({ src: "/episodes/baek-s4-finale.jpg", who: "Baek Ryu", tag: "Season 4 · Finale", tint: "#6fb6e6", to: "/" });
-  add({ src: "/episodes/kurayami-s4-finale.jpg", who: "Kurayami", tag: "Season 4 · Finale", tint: "#e24b4b", to: "/" });
+  add({ src: "/episodes/baek-s4-finale.jpg", who: "Baek Ryu", tag: "Season 4 · Finale", tint: "#ffffff", to: "/" });
+  add({ src: "/episodes/kurayami-s4-finale.jpg", who: "Kurayami", tag: "Season 4 · Finale", tint: "#ffffff", to: "/" });
   for (const c of api.characters()) {
     add({ src: media(c.id).manga, who: c.name, tag: "Manga · 原稿", tint: c.tint, to: `/c/${c.id}` });
     add({ src: media(c.id).poster, who: c.name, tag: `Season ${seasonOf(c)} · Key art`, tint: c.tint, to: `/c/${c.id}` });

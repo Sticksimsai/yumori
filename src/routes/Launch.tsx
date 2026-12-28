@@ -130,7 +130,7 @@ function WallTile({ it, big }: { it: Item; big?: boolean }) {
         <Avatar c={it.c} size={22} />
         {it.feat?.map((f) => <Avatar key={f.id} c={f} size={22} />)}
         <b>{it.c.name}</b>
-        {it.c.sample ? <i>Yumori Originals</i> : it.c.ticker ? <i className="lime">${it.c.ticker}</i> : null}
+        {it.c.sample ? <i>Yume Originals</i> : it.c.ticker ? <i className="lime">${it.c.ticker}</i> : null}
       </span>
     </Link>
   );
@@ -271,14 +271,14 @@ export default function Launch() {
           <div className="studio-hero">
             <img src="/cast/arashi-kitsune.jpg" alt="" />
             <div>
-              <b>YUMORI STUDIO</b>
+              <b>YUME STUDIO</b>
               <span>Describe a character. Get key art, a coin and an opening scene with sound.</span>
             </div>
           </div>
 
           <div className="studio-model">
             <span className="studio-model-mark kj" aria-hidden="true">夢</span>
-            <div><span>Drawn by</span><b>Yumori Studio · anime</b></div>
+            <div><span>Drawn by</span><b>Yume Studio · anime</b></div>
           </div>
 
           <section className="studio-box">

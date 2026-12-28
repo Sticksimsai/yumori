@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { closeWalletModal, connectedWallet, connectWith, disconnect, lastWallet, short, useWallet, useWalletModal, watchWallets, type WalletOption } from "../lib/wallet";
 
-// Yumori's own wallet popup. Lists the Solana wallets the browser announces (each
+// Yume's own wallet popup. Lists the Solana wallets the browser announces (each
 // wallet supplies its own name and icon), connects the one picked, and shows the
 // connected account with copy and disconnect.
 
@@ -68,13 +68,13 @@ export function WalletModal() {
     <div className="wm-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}>
       <div className="wm" role="dialog" aria-modal="true" aria-labelledby="wm-title" ref={panel}>
         <span className="wm-glow" aria-hidden="true" />
-        <span className="wm-kanji kj" aria-hidden="true">夢森</span>
+        <span className="wm-kanji kj" aria-hidden="true">夢</span>
         <button type="button" className="wm-x" onClick={close} aria-label="Close">×</button>
 
         <header className="wm-head">
           <span className="wm-mark kj" aria-hidden="true">夢</span>
           <div>
-            <span className="wm-eyebrow num">YUMORI STUDIOS · ウォレット</span>
+            <span className="wm-eyebrow num">YUME · ウォレット</span>
             <h2 id="wm-title">{acct ? "Your wallet" : "Connect a wallet"}</h2>
           </div>
         </header>
@@ -125,7 +125,7 @@ export function WalletModal() {
         )}
 
         <footer className="wm-foot">
-          <span><i className="wm-lock" aria-hidden="true" />Yumori never sees your keys. Your wallet shows every transaction before you sign.</span>
+          <span><i className="wm-lock" aria-hidden="true" />Yume never sees your keys. Your wallet shows every transaction before you sign.</span>
           <span className="num">Solana mainnet · Pump.fun</span>
         </footer>
       </div>

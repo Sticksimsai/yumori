@@ -1,4 +1,4 @@
-// Finishes a showdown or long episode the way a studio would before it airs: the Yumori logo, a title card
+// Finishes a showdown or long episode the way a studio would before it airs: the Yume logo, a title card
 // and burned-in English subtitles. Subtitles sit on the voices actually heard: a small speech detector
 // (Silero VAD, MIT) finds when someone speaks, and the script's lines are laid onto those moments in order.
 //
@@ -159,7 +159,7 @@ export function cardAss({ kicker, title = {}, versus, ticker }, len) {
     at("Jp", 484, jp, `\\fs${jpSize}`),
     at("En", 616, en, `\\fs${enSize}`),
     at("Vs", 738, safe(versus).toUpperCase().replace(/ VS /g, "   vs   ")),
-    at("Vs", 794, `{\\fnNoto Sans CJK JP Black\\fs26\\c&H766E6E&\\fsp0}${ticker ? `$${safe(ticker)}  ·  ` : ""}夢森`),
+    at("Vs", 794, `{\\fnNoto Sans CJK JP Black\\fs26\\c&H766E6E&\\fsp0}${ticker ? `$${safe(ticker)}  ·  ` : ""}夢`),
   ].filter(Boolean).join("\n") + "\n";
 }
 

@@ -35,7 +35,7 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`${API}/v1/clips${path}`, { method: body === undefined ? "GET" : "POST", headers: { ...(body === undefined ? {} : { "content-type": "application/json" }), ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
-  } catch { throw new ApiError("offline", "Can't reach Yumori right now. Check your connection and try again."); }
+  } catch { throw new ApiError("offline", "Can't reach Yume right now. Check your connection and try again."); }
   const json = await res.json().catch(() => ({}));
   if (res.status === 401 && json.error === "sign_in") keep(null);
   if (json.error === "rules") throw new RulesError(json.detail, json.rules ?? []);

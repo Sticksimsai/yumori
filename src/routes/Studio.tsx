@@ -1,4 +1,4 @@
-// Yumori Studio: a director's tool for anime. Hidden route (/studio), not in the nav yet.
+// Yume Studio: a director's tool for anime. Hidden route (/studio), not in the nav yet.
 // Layout follows the generator pattern people already know: settings on the left, results on the right.
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link } from "react-router-dom";
@@ -124,7 +124,7 @@ export default function Studio() {
     const text = presetPrompt(p, s.cast.map((id) => cfg?.cast.find((c) => c.id === id)?.name ?? id));
     if (text !== s.prompt) { setPresetText(text); setS((x) => ({ ...x, prompt: text })); }
   }, [s.cast, preset, presetText, s.prompt, cfg]);
-  useEffect(() => { document.title = "Yumori Studio"; studioApi.config().then(setCfg).catch((e) => setCfgErr(e.message)); }, []);
+  useEffect(() => { document.title = "Yume Studio"; studioApi.config().then(setCfg).catch((e) => setCfgErr(e.message)); }, []);
   const load = useCallback((m: Me) => {
     setMe(m);
     setShots(Object.fromEntries(m.shots.map((x) => [x.id, x])));
@@ -235,7 +235,7 @@ export default function Studio() {
   return (
     <div className="st">
       <header className="st-top">
-        <Link to="/" className="st-logo"><b>Yumori</b><span>Studio</span></Link>
+        <Link to="/" className="st-logo"><b>Yume</b><span>Studio</span></Link>
         <nav className="st-nav">
           <button className={view === "create" ? "on" : ""} onClick={() => setView("create")}>Create</button>
           <button className={view === "scene" ? "on" : ""} onClick={() => setView("scene")}>Scene <span className="num">{sceneShots.length}</span></button>
@@ -256,7 +256,7 @@ export default function Studio() {
         <div className="st-panel-scroll">
           <button className="st-model" onClick={() => openLib("styles")}>
             <span className="st-model-ic" />
-            <span><b>Yumori Anime</b><small>{label(O.styles, s.style)} · {s.resolution} · {s.duration}s</small></span>
+            <span><b>Yume Anime</b><small>{label(O.styles, s.style)} · {s.resolution} · {s.duration}s</small></span>
             <i className="st-chev" />
           </button>
 
@@ -625,7 +625,7 @@ export function HolderClaim({ me, onDone }: { me: Me; onDone: (usd: number) => v
       <span className="st-holder-k kj">夢</span>
       <div className="st-holder-t">
         <b>{state === "done" ? "Holder credit claimed" : `Holders get ${fmt(h.credit ?? 5)} free`}</b>
-        <span>{state === "done" ? (msg || `${fmt(h.claimedUsd || h.credit || 5)} was added to this wallet.`) : msg || `For wallets that held ${(h.min ?? 0).toLocaleString("en-US")}+ $YUMORI at the snapshot. Once per wallet.`}</span>
+        <span>{state === "done" ? (msg || `${fmt(h.claimedUsd || h.credit || 5)} was added to this wallet.`) : msg || `For wallets that held ${(h.min ?? 0).toLocaleString("en-US")}+ $YUME at the snapshot. Once per wallet.`}</span>
       </div>
       {state !== "done" && <button className="st-gen" onClick={claim} disabled={state === "busy"}>{state === "busy" ? "Checking…" : "Claim"}</button>}
     </div>
@@ -649,7 +649,7 @@ export function Funds({ cfg, me, onClose, onDone }: { cfg: StudioConfig; me: Me;
         <HolderClaim me={me} onDone={onDone} />
         <div className="st-k">Add funds · USDC on Solana</div>
         <h2>Pay per shot. No subscription.</h2>
-        <p className="mu">Studio credit <b className="num" style={{ color: "var(--fg)" }}>{fmt(me.usd)}</b>. Send USDC from your wallet to the Yumori treasury and it is added to your studio credit as soon as the transfer confirms. Your wallet itself is only charged when you add funds.</p>
+        <p className="mu">Studio credit <b className="num" style={{ color: "var(--fg)" }}>{fmt(me.usd)}</b>. Send USDC from your wallet to the Yume treasury and it is added to your studio credit as soon as the transfer confirms. Your wallet itself is only charged when you add funds.</p>
         <div className="st-seg st-amt">{[10, 25, 50, 100].map((a) => <button key={a} className={amt === a ? "on" : ""} onClick={() => setAmt(a)}>${a}</button>)}</div>
         <label className="st-amt-in">Custom <input type="number" min={p.minDeposit} max={p.maxDeposit} value={amt} onChange={(e) => setAmt(Math.max(0, Number(e.target.value)))} /> USDC</label>
         <p className="mu num" style={{ fontSize: 12 }}>≈ {shotsFor} five-second 720p shots · treasury {cfg.treasury.slice(0, 4)}…{cfg.treasury.slice(-4)}</p>

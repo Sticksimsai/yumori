@@ -1,4 +1,4 @@
-// Yumori Studio tests: offline, with a fake Higgsfield and a fake chain.
+// Yume Studio tests: offline, with a fake Higgsfield and a fake chain.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign as edSign } from "node:crypto";

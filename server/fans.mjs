@@ -41,7 +41,7 @@ export function createFans({ db, chain = null, ballots = () => [], posts = () =>
   const same = (a, b) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
   // ── Signing in. Nothing is remembered between the message and the signature, so a restart in between is harmless. ──
-  const textFor = (wallet, at) => `Yumori: save who I follow, vote and get alerts\n\nWallet: ${wallet}\nTime: ${at}\nNonce: ${mac(`msg|${wallet}|${at}`).slice(0, 24)}\n\nThis will not trigger a transaction or cost anything.`;
+  const textFor = (wallet, at) => `Yume: save who I follow, vote and get alerts\n\nWallet: ${wallet}\nTime: ${at}\nNonce: ${mac(`msg|${wallet}|${at}`).slice(0, 24)}\n\nThis will not trigger a transaction or cost anything.`;
   function hello(wallet) {
     if (!B58.test(wallet ?? "")) throw new FanError("bad_wallet", 400, "That isn't a Solana wallet address.");
     return { message: textFor(wallet, new Date(now()).toISOString()) };

@@ -1,4 +1,4 @@
-// Yumori service. Public: site state, launch prepare/confirm, token metadata.
+// Yume service. Public: site state, launch prepare/confirm, token metadata.
 // Admin (Bearer ADMIN_TOKEN): start a scene by hand, or tick the autoposter.
 //
 //   GET  /health
@@ -114,7 +114,7 @@ const site = pipeline.settings.site;
 const apiOrigin = (process.env.PUBLIC_API_URL || "").replace(/\/$/, "");
 const pfp = createPfp();
 const coins = createCoinStats({ rpcUrl: launch.config?.rpcUrl });
-// Yumori Studio: pay-per-shot anime director, at /studio on the site.
+// Yume Studio: pay-per-shot anime director, at /studio on the site.
 const studioDb = await createStudioStore(env, null, store.current);
 let ffmpegPath = null;
 try { ffmpegPath = (await import("ffmpeg-static")).default; } catch { /* exports stay off without ffmpeg */ }
@@ -204,7 +204,7 @@ const shorter = (len, by) => { const m = by && String(len ?? "").match(/^(\d+):(
 const slug = (v) => String(v ?? "").toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
 function fileName(p, clean) {
   const c = store.characters.get(p.charId)?.name ?? CAST[p.charId]?.name ?? p.charId;
-  return `${["yumori", slug(c), slug(p.title?.en) || [slug(p.beat), p.ep && `ep-${p.ep}`].filter(Boolean).join("-") || p.id.slice(0, 8), clean && "clean"].filter(Boolean).join("-")}.mp4`;
+  return `${["yume", slug(c), slug(p.title?.en) || [slug(p.beat), p.ep && `ep-${p.ep}`].filter(Boolean).join("-") || p.id.slice(0, 8), clean && "clean"].filter(Boolean).join("-")}.mp4`;
 }
 /** GET /download/<post id>.mp4 (?clean=1 for the version without the intro and subtitles). */
 async function download(id, clean, req, res) {
@@ -386,7 +386,7 @@ createServer(async (req, res) => {
     const page = (req.method === "GET" || req.method === "HEAD") && path.match(/^\/p\/([A-Za-z0-9_-]{1,80})$/);
     if (page) {
       const p = findPost(page[1]), to = `${homeOf()}/p/${page[1]}`, name = p && nameOf(p.charId);
-      const head = p ? tags(p, name, `${apiOrigin}/share/${p.id}.jpg`) : "<title>Yumori</title>";
+      const head = p ? tags(p, name, `${apiOrigin}/share/${p.id}.jpg`) : "<title>Yume</title>";
       const html = await shellPage();
       // On our own address the page moves on to the site; through the site's address it simply is the site.
       const body = html ? dress(html, `${head}\n    <script>if(location.origin!==${JSON.stringify(homeOf())}&&location.host===${JSON.stringify(apiOrigin.replace(/^https?:\/\//, ""))})location.replace(${JSON.stringify(to)})</script>`) : door(head, to);

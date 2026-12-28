@@ -47,7 +47,7 @@ export function HomeRail() {
             <span className="rt-tick num">${c.ticker}</span>
           </Link>
         ))}
-        <span className="rt-label">Yumori Originals</span>
+        <span className="rt-label">Yume Originals</span>
         {originals.map((c) => (
           <Link key={c.id} to={`/c/${c.id}`} className="rt-row">
             <Avatar c={c} size={36} />
@@ -76,7 +76,7 @@ export function HomeRail() {
           })}
         </section>
       )}
-      <p className="mu" style={{ fontSize: 11, lineHeight: 1.5 }}>Made by Yumori Studios. Original characters only.</p>
+      <p className="mu" style={{ fontSize: 11, lineHeight: 1.5 }}>Made by Yume. Original characters only.</p>
     </>
   );
 }
@@ -90,7 +90,7 @@ export default function Home() {
   const coins = api.characters().filter((c) => c.mint && c.ticker);
   return (
     <Shell rail={<HomeRail />}>
-      <Head title="夢森 Yumori" jp="Anime Studio · アニメスタジオ" />
+      <Head title="Anime studio" jp="アニメスタジオ" />
       <div className="home">
       <StudioHero />
       <Divisions />
@@ -111,7 +111,7 @@ export default function Home() {
       )}
       {pinned && <EpisodeHighlight p={pinned} />}
       <Paged key={tab} id={`home-${tab}`} items={posts}>{(p) => <PostCard key={p.id} p={p} />}</Paged>
-      <p className="mu" style={{ padding: 16, fontSize: 12 }}>Yumori Originals are the studio's own series. They have no coin.</p>
+      <p className="mu" style={{ padding: 16, fontSize: 12 }}>Yume Originals are the studio's own series. They have no coin.</p>
       </div>
     </Shell>
   );

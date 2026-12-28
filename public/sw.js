@@ -4,7 +4,7 @@ self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener("push", (e) => {
   let d = {};
   try { d = e.data.json(); } catch { /* a bare ping */ }
-  e.waitUntil(self.registration.showNotification(d.title || "New episode on Yumori", { body: d.body || "", icon: d.icon || "/brand/icon-192.png", badge: "/brand/icon-192.png", image: d.image, tag: d.tag, data: { url: d.url } }));
+  e.waitUntil(self.registration.showNotification(d.title || "New episode on Yume", { body: d.body || "", icon: d.icon || "/brand/icon-192.png", badge: "/brand/icon-192.png", image: d.image, tag: d.tag, data: { url: d.url } }));
 });
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();

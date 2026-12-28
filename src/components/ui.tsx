@@ -37,11 +37,11 @@ export function Icon({ name, size = 18 }: { name: keyof typeof paths; size?: num
 
 export function Logo() {
   return (
-    <span className="logo" role="img" aria-label="Yumori">
+    <span className="logo" role="img" aria-label="Yume">
       <span className="lg-k" aria-hidden="true">{MAIN_TOKEN.kanji}</span>
       <span className="lg-w" aria-hidden="true">
-        <span className="lg-a">YUMORI</span>
-        <span className="lg-b">ユモリ</span>
+        <span className="lg-a">YUME</span>
+        <span className="lg-b">ユメ</span>
         <span className="lg-bar" />
       </span>
     </span>
@@ -104,11 +104,11 @@ export function RichText({ text }: { text: string }) {
   );
 }
 
-export const Sample = () => <span className="sample">Yumori Originals</span>;
+export const Sample = () => <span className="sample">Yume Originals</span>;
 
 export function Head({ title, jp, back, children }: { title: string; jp?: string; back?: boolean; children?: ReactNode }) {
   // The browser tab, history and shared links say which page this is.
-  useEffect(() => { document.title = /yumori/i.test(title) ? "Yumori 夢森 · AI anime studio" : `${title} · Yumori`; }, [title]);
+  useEffect(() => { document.title = title === "Anime studio" ? "Yume 夢 · AI anime studio" : `${title} · Yume`; }, [title]);
   return (
     <header className="head">
       {back && (
@@ -154,19 +154,19 @@ export function WalletButton() {
   );
 }
 
-/** The studio's own mark: YUME 1.0, the anime studio, over spinning focus lines. */
+/** The studio's own mark, over spinning focus lines. */
 export function PoweredBy() {
   const open = Boolean(useRemote().config?.studio);
   return (
-    <Link className="pwr" to={open ? "/studio" : "/docs#yume"} aria-label={`YUME 1.0, Yumori's anime studio${open ? "" : ", coming soon"}`}>
+    <Link className="pwr" to={open ? "/studio" : "/docs#yume"} aria-label={`The Yume anime studio${open ? "" : ", coming soon"}`}>
       <span className="pwr-tile" aria-hidden="true">
         <span className="pwr-burst" />
         <span className="pwr-kanji kj">夢</span>
         <span className="pwr-flash" />
       </span>
       <span className="pwr-text">
-        <span className="pwr-by">Anime studio</span>
-        <span className="pwr-name">YUME 1.0</span>
+        <span className="pwr-by">Direct a scene</span>
+        <span className="pwr-name">Yume Studio</span>
       </span>
       <span className="pwr-soon">{open ? "OPEN" : "SOON"}</span>
     </Link>
@@ -175,7 +175,7 @@ export function PoweredBy() {
 
 const nav = [
   { to: "/", icon: "home", en: "Home", jp: "ホーム" },
-  { to: "/studio", icon: "film", en: "YUME 1.0", jp: "夢" },
+  { to: "/studio", icon: "film", en: "Studio", jp: "制作" },
   { to: "/explore", icon: "search", en: "Explore", jp: "探索" },
   { to: "/alerts", icon: "bell", en: "Alerts", jp: "通知" },
   { to: "/clip", icon: "cut", en: "Clip", jp: "切抜" },
@@ -245,7 +245,7 @@ export function Shell({ children, rail, wide }: { children: ReactNode; rail?: Re
           <WalletButton />
           <XLink />
           <PoweredBy />
-          <p>Original anime, directed shot by shot. Made in-house at Yumori Studios.</p>
+          <p>Original anime, directed shot by shot. Made in-house at Yume.</p>
         </div>
       </aside>
       <main className="canvas">

@@ -1,4 +1,4 @@
-// Cuts a clip out of Yumori episodes in the browser: nothing is uploaded. Every frame goes through the same draw()
+// Cuts a clip out of Yume episodes in the browser: nothing is uploaded. Every frame goes through the same draw()
 // for the preview and the finished file, so what you see is what you get. The footage carries no subtitles of its
 // own: they're drawn here, wrapped to whatever shape the clip is.
 import type { Cue, Source } from "./clips";
@@ -60,7 +60,7 @@ function subtitle(g: Ctx, W: number, H: number, cue: Cue, t: number, look: Look)
     const w = g.measureText(text).width; if (w > width) { size *= width / w; g.font = `800 ${size}px ${HEAVY}`; }
     g.textAlign = "left";
     let x = W / 2 - g.measureText(text).width / 2; const gap = g.measureText(" ").width;
-    group.forEach((word, i) => { outlined(g, word, x, y, size, first + i === k ? "#c2f433" : "#fff", 0.24); x += g.measureText(word).width + gap; });
+    group.forEach((word, i) => { outlined(g, word, x, y, size, first + i === k ? "#fff" : "#fff", 0.24); x += g.measureText(word).width + gap; });
     return;
   }
   const { lines, size } = fit(g, cue.en, look.subs === "minimal" ? 500 : 700, look.subs === "minimal" ? base * 0.8 : base, look.subs === "box" ? width * 0.94 : width, 3);
@@ -68,11 +68,11 @@ function subtitle(g: Ctx, W: number, H: number, cue: Cue, t: number, look: Look)
   if (look.subs === "box") return plate(g, lines, W / 2, top, size, "rgba(9,10,12,.86)", "#fff");
   if (look.subs === "minimal") { g.shadowColor = "rgba(0,0,0,.95)"; g.shadowBlur = size * 0.3; g.fillStyle = "#fff"; for (let k = 0; k < 2; k++) lines.forEach((l, i) => g.fillText(l, W / 2, top + i * lh)); g.shadowBlur = 0; g.shadowColor = "transparent"; return; }
   lines.forEach((l, i) => outlined(g, l, W / 2, top + i * lh, size, "#fff"));
-  if (cue.who) { const s = Math.round(size * 0.5); g.font = `700 ${s}px ${FONT}`; outlined(g, cue.who.toUpperCase(), W / 2, top - size * 0.95, s, "#c2f433", 0.24); }
+  if (cue.who) { const s = Math.round(size * 0.5); g.font = `700 ${s}px ${FONT}`; outlined(g, cue.who.toUpperCase(), W / 2, top - size * 0.95, s, "#fff", 0.24); }
 }
 
 let tiny: HTMLCanvasElement | null = null;
-/** One frame: the picture framed for the shape, the line being spoken, the hook, and a small Yumori mark. `t` is the time in the episode, `at` in the clip. */
+/** One frame: the picture framed for the shape, the line being spoken, the hook, and a small Yume mark. `t` is the time in the episode, `at` in the clip. */
 export function draw(g: Ctx, W: number, H: number, img: CanvasImageSource, w: number, h: number, cut: Frame, look: Look, cue: Cue | undefined, t: number, at: number) {
   g.fillStyle = "#000"; g.fillRect(0, 0, W, H); g.imageSmoothingQuality = "high";
   if (w && h && cut.whole) {
@@ -97,7 +97,7 @@ export function draw(g: Ctx, W: number, H: number, img: CanvasImageSource, w: nu
   }
   g.font = `700 ${Math.round(26 * u)}px ${FONT}`; g.textAlign = "right"; g.textBaseline = "alphabetic";
   g.shadowColor = "rgba(0,0,0,.8)"; g.shadowBlur = 8 * u; g.fillStyle = "rgba(255,255,255,.82)";
-  g.fillText("夢森 yumori.studio", W - 28 * u, 48 * u); g.shadowBlur = 0; g.shadowColor = "transparent";
+  g.fillText("夢 yumori.studio", W - 28 * u, 48 * u); g.shadowBlur = 0; g.shadowColor = "transparent";
 }
 /** The sheet of small frames made for each episode: 6 across, 5 down, spread evenly over its length. */
 export const SHEET = { across: 6, down: 5, n: 30, w: 256, h: 144 };

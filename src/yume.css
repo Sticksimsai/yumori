@@ -1,0 +1,45 @@
+/* Yume: black, white and ink. Loaded last; it carries what makes the brand look like itself. The anime stays in colour. */
+
+/* The mark: 夢 stamped in a white square, then the name. */
+.logo { gap: 11px; }
+.logo .lg-k { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 2px; background: #fff; color: #000; font-size: 23px; }
+.logo .lg-a { font-size: 23px; letter-spacing: .05em; }
+.logo .lg-b { font-size: 22px; color: #fff; }
+
+/* Menu: the page you are on is printed in reverse. */
+.nav-item { border-radius: 2px; }
+.nav-item::before { display: none; }
+.nav-item:hover { transform: none; background: #141414; }
+.nav-item:hover .nav-ic { transform: none; }
+.nav-item.active, .nav-item.active:hover { background: #fff; color: #000; border-color: #fff; }
+.nav-item.active .nav-ic, .nav-item.active:hover .nav-ic { background: none; color: #000; }
+.nav-item.active .jp { color: #000; border-color: transparent; }
+.nav-item.active .nav-n { background: #000; color: #fff; }
+.side-cta, .hs-btn { box-shadow: none; }
+.side-cta::after { display: none; }
+.btn:not(.ghost):hover { filter: none; background: #d9d9d9; }
+
+/* Headlines in the display face, ruled off like a manga index. */
+.hs-title, .hs-h h3, .wv-t { font-family: var(--display); font-weight: 400; letter-spacing: 0; }
+.hs-title { line-height: 1.12; }
+.hs-title em { color: transparent; -webkit-text-stroke: 1.6px #fff; }
+.hs-h { padding-bottom: 10px; border-bottom: 1px solid var(--fg); }
+.hs-h h3 { font-size: 19px; }
+.hs-h .kj { color: var(--mu); }
+
+/* The hero runs edge to edge. Studio footage is printed in black and white and comes into colour under the cursor. */
+.hs-hero { margin: 0; border: 0; border-bottom: 1px solid var(--bd); border-radius: 0; }
+.hs-hero-v, .hs-div-m { filter: grayscale(1) contrast(1.08); transition: filter .5s; }
+@media (hover: hover) { .hs-hero:hover .hs-hero-v, .hs-div:hover .hs-div-m { filter: none; } }
+
+/* The display face is for large type only: at small sizes its kanji fill in, so labels use the text face. */
+.kj, .nav-item .jp, .side-lbl .kj { font-family: var(--sans); font-weight: 700; }
+.cta-title.kj, .wm-kanji.kj { font-family: var(--display); font-weight: 400; }
+.logo .lg-k, .pwr-kanji.kj { font-family: var(--sans); font-weight: 900; }
+.logo .lg-k { padding-bottom: 2px; }
+.pwr { gap: 8px; }
+.pwr-by { letter-spacing: .03em; }
+.pwr-soon { margin-right: 2px; padding: 2px 5px; letter-spacing: .06em; }
+.avatar { font-family: var(--sans); font-weight: 900; }
+.hs-hl .hs-h, .hs-feed-h { padding: 0 0 10px; margin-inline: 16px; }
+.btn.white, .btn.pill { border-radius: 2px; }

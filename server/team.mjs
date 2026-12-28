@@ -13,7 +13,7 @@ export function createTeam({ wallets = TEAM_WALLETS, now = () => Date.now(), wha
   /** A message to sign, or null for a wallet that is not on the list. */
   function message(wallet) {
     if (!wallets.includes(wallet)) return null;
-    const text = `Yumori: ${what}\n\nWallet: ${wallet}\nNonce: ${randomBytes(12).toString("hex")}\n\nThis will not trigger a transaction or cost anything.`;
+    const text = `Yume: ${what}\n\nWallet: ${wallet}\nNonce: ${randomBytes(12).toString("hex")}\n\nThis will not trigger a transaction or cost anything.`;
     asked.set(wallet, { text, exp: now() + 10 * 60_000 });
     return text;
   }

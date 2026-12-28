@@ -1,4 +1,4 @@
-// The numbers behind /stats: what Yumori has made, what it cost on the
+// The numbers behind /stats: what Yume has made, what it cost on the
 // Higgsfield API, and what the coins have earned for the treasury.
 //
 // Spend is an estimate from Higgsfield's published API rates, counted per

@@ -10,7 +10,7 @@ const lengthOf = (s: Source) => { const m = s.length?.match(/^(\d+):(\d+)$/); re
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 const MIN = 0.5;
 const newCut = (s: Source, from = s.start ?? 0, to = from + 8): Cut => ({ key: crypto.randomUUID(), source: s, from, to, x: 0.5, y: 0.5, zoom: 1, whole: false });
-const SUBS: [SubStyle, string][] = [["yumori", "Yumori"], ["pop", "Pop"], ["box", "Box"], ["minimal", "Minimal"], ["off", "None"]];
+const SUBS: [SubStyle, string][] = [["yumori", "Yume"], ["pop", "Pop"], ["box", "Box"], ["minimal", "Minimal"], ["off", "None"]];
 const SHAPES: [Shape, string][] = [["9:16", "Tall"], ["1:1", "Square"], ["16:9", "Wide"]];
 
 /** Small pictures along the episode: from its ready-made sheet when there is one, otherwise taken from the video itself. */

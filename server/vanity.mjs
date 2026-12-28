@@ -1,4 +1,4 @@
-// Vanity mint addresses: every coin launched on Yumori gets a mint address ending in the same few
+// Vanity mint addresses: every coin launched on Yume gets a mint address ending in the same few
 // characters (VANITY_SUFFIX, "mori" by default), the way pump.fun's own coins end in "pump".
 //
 // Finding one means generating ed25519 keys until a public key ends right, which takes minutes, so a

@@ -91,7 +91,7 @@ function Home({ p, me, go, edit }: { p: Program; me: Me | null; go: (t: Tab, who
           <b>Clean footage</b><span>Download full episodes without subtitles and cut them in your own app.</span>
         </button>
         <button onClick={() => go("earn")}>
-          <span className="tool-pic t-track" aria-hidden="true"><svg viewBox="0 0 200 90" preserveAspectRatio="none"><path d="M0 84 C40 80 50 62 80 58 S130 40 150 26 S185 10 200 6 V90 H0Z" fill="rgba(194,244,51,.14)" /><path d="M0 84 C40 80 50 62 80 58 S130 40 150 26 S185 10 200 6" fill="none" stroke="var(--p)" strokeWidth="2.5" vectorEffect="non-scaling-stroke" /></svg></span>
+          <span className="tool-pic t-track" aria-hidden="true"><svg viewBox="0 0 200 90" preserveAspectRatio="none"><path d="M0 84 C40 80 50 62 80 58 S130 40 150 26 S185 10 200 6 V90 H0Z" fill="rgba(255,255,255,.1)" /><path d="M0 84 C40 80 50 62 80 58 S130 40 150 26 S185 10 200 6" fill="none" stroke="var(--p)" strokeWidth="2.5" vectorEffect="non-scaling-stroke" /></svg></span>
           <b>My clips</b><span>{p.early ? "Save the links to clips you've posted, so they can be counted." : me ? `${me.clips.length} ${me.clips.length === 1 ? "clip" : "clips"} submitted. See views and earnings.` : "Submit your post, then follow its views and what it earns."}</span>
         </button>
       </div>

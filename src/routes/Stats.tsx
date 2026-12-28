@@ -190,7 +190,7 @@ export default function Stats() {
         <div className="sx">
           <section className="sx-hero">
             <div className="sx-hero-top">
-              <span className="sx-eyebrow"><i className="sx-live" />夢森 YUMORI · LIVE LEDGER</span>
+              <span className="sx-eyebrow"><i className="sx-live" />夢 YUME · LIVE LEDGER</span>
               <span className="sx-upd num">updated {new Date(s.updatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
             </div>
             <h2 className="sx-title">Everything we make, counted live.</h2>

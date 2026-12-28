@@ -1,4 +1,4 @@
-// Client for Yumori Studio. Sign-in is a signed message; the API returns a
+// Client for Yume Studio. Sign-in is a signed message; the API returns a
 // bearer token kept in localStorage for that wallet.
 import { API, get, post } from "./remote";
 import { connectedWallet, connectWallet, signAndSend, signMessage } from "./wallet";
@@ -100,7 +100,7 @@ export const studioApi = {
   config: () => get<StudioConfig>("/v1/studio/config"),
   /** Connect if needed, then sign in with a signed message (once per wallet, per week). */
   async signIn() {
-    const wallet = connectedWallet()?.address ?? (await connectWallet("Connect a wallet to use Yumori Studio."));
+    const wallet = connectedWallet()?.address ?? (await connectWallet("Connect a wallet to use Yume Studio."));
     if (!token()) await freshSession(wallet);
     return authed<Me>("/v1/studio/me");
   },
@@ -119,7 +119,7 @@ export const studioApi = {
   cancel: (id: string) => authed<Shot>(`/v1/studio/shots/${id}/cancel`, {}),
   shotUrl: (id: string) => `${API}/v1/studio/shots/${id}/file.mp4?token=${encodeURIComponent(token() ?? "")}`,
   exportUrl: (id: string) => `${API}/v1/studio/scenes/${id}/export.mp4?token=${encodeURIComponent(token() ?? "")}`,
-  /** Holder credit: free studio balance for wallets that held a Yumori coin at the snapshot. Once per wallet. */
+  /** Holder credit: free studio balance for wallets that held a Yume coin at the snapshot. Once per wallet. */
   claimHolder: () => authed<{ usd: number; credited: number }>("/v1/studio/holder/claim", {}),
   async deposit(usd: number) {
     const { transaction } = await authed<{ transaction: string }>("/v1/studio/deposit/prepare", { usd });
