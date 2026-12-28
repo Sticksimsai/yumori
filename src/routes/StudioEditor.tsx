@@ -5,7 +5,7 @@
 // clips are joined with their transitions into one film.
 import { Crane } from "../components/crane";
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import "../studio.css";
 import "../studio-editor.css";
 import { DEFAULT_SHOT, lengthFor, priceOf, SCENE_PRESETS, presetPrompt, studioApi, type Line, type Me, type Opt, type Scene, type ScenePreset, type Shot, type ShotSettings, type StudioConfig } from "../lib/studio";
@@ -187,6 +187,9 @@ export default function StudioEditor() {
 
   const patch = (key: string, f: (c: Clip) => Clip) => setProject((p) => ({ ...p, clips: p.clips.map((c) => (c.key === key ? f(c) : c)) }));
   const setS = <K extends keyof ShotSettings>(k: K, v: ShotSettings[K]) => sel && patch(sel.key, (c) => ({ ...c, s: { ...c.s, [k]: v }, shotId: undefined }));
+  // A line written in the box on the homepage fills the first shot, if the project is still empty.
+  const say = useLocation().state?.say as string | undefined;
+  useEffect(() => { if (say && project.clips.length === 1 && !project.clips[0].s.prompt.trim()) setS("prompt", say); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const castName = (id: string) => cfg?.cast.find((c) => c.id === id)?.name ?? id;
   const applyPreset = (key: string, p: ScenePreset) => patch(key, (c) => ({
     ...c, preset: p.id, shotId: undefined,

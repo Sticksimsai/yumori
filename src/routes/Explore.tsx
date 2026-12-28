@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { api, beatOf, type Character } from "../lib/data";
 import { Avatar, Head, Icon, RailCard, Sample, Shell, Tick } from "../components/ui";
 import { Scene, Still } from "../components/media";
@@ -14,7 +14,7 @@ type FilterKey = keyof typeof filters;
 
 export default function Explore() {
   const [f, setF] = useState<FilterKey>("all");
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState<string>(useLocation().state?.q ?? "");
   const needle = q.trim().toLowerCase();
   const list = api.characters()
     .filter(filters[f].test)

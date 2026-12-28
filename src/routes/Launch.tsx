@@ -1,6 +1,6 @@
 import { Crane } from "../components/crane";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { api, media, type Character } from "../lib/data";
 import { API, ApiError, get, post, refreshRemote, useRemote } from "../lib/remote";
 import { postTeam } from "../lib/team";
@@ -169,7 +169,7 @@ export default function Launch() {
   const live = Boolean(API && config?.launch.live);
   const artOn = Boolean(API && config?.scenes);
 
-  const [look, setLook] = useState("");
+  const [look, setLook] = useState<string>(useLocation().state?.say ?? "");
   const [rounds, setRounds] = useState<Round[]>([]);
   const [pick, setPick] = useState<StyleId | null>(null);
   const [drawing, setDrawing] = useState(false);

@@ -158,53 +158,40 @@ const nav = [
 
 const X_URL = "https://x.com/YumoriStudios";
 
-/** The page frame: a bar across the top, the page, and a footer. `top` runs the full width of the window. */
-export function Shell({ children, rail, wide, top }: { children: ReactNode; rail?: ReactNode; wide?: boolean; top?: ReactNode }) {
+/** The page frame: menu, page, side column. */
+export function Shell({ children, rail, wide }: { children: ReactNode; rail?: ReactNode; wide?: boolean }) {
   // Clip joins the menu once clipping is open.
   const { config } = useRemote(), unread = useUnread();
   const items = nav.filter((n) => n.to !== "/clip" || config?.clips).map((n) => ({ ...n, soon: n.to === "/studio" && !config?.studio }));
+  const badge = unread > 0 && <i className="nav-n num">{unread > 9 ? "9+" : unread}</i>;
   return (
-    <div className="page">
-      <header className="tb">
-        <div className="tb-in">
-          <Link to="/" className="brand" aria-label="Yume, home"><Logo /></Link>
-          <nav aria-label="Main navigation" className="tb-nav">
-            {items.filter((n) => n.to !== "/" && n.to !== "/alerts").map((n) => n.soon
-              ? <span key={n.to} className="tb-a soon" aria-disabled="true">{n.en}<small>Soon</small></span>
-              : <NavLink key={n.to} to={n.to} className={({ isActive }) => `tb-a${isActive ? " active" : ""}`}>{n.en}</NavLink>)}
-          </nav>
-          <div className="tb-r">
-            <Link to="/alerts" className="tb-bell" aria-label={unread ? `Alerts, ${unread} new` : "Alerts"}><Icon name="bell" size={20} />{unread > 0 && <i className="num">{unread > 9 ? "9+" : unread}</i>}</Link>
-            <WalletButton />
-            <Link to="/launch" className="btn tb-cta">Create character</Link>
-          </div>
-        </div>
+    <div className={`shell${wide ? " wide" : ""}`}>
+      <header className="side">
+        <Link to="/" className="brand" aria-label="Yume, home"><Crane size={36} fold /></Link>
+        <nav aria-label="Main navigation" className="side-nav">
+          {items.map((n) => n.soon ? (
+            <span key={n.to} className="nav-item soon" aria-disabled="true"><span className="nav-ic"><Icon name={n.icon} size={26} /></span><span className="nav-t">{n.en}<small>Soon</small></span></span>
+          ) : (
+            <NavLink key={n.to} to={n.to} end aria-label={n.to === "/alerts" && unread ? `Alerts, ${unread} new` : n.en} className={({ isActive }) => `nav-item${isActive ? " active" : ""}`}>
+              <span className="nav-ic"><Icon name={n.icon} size={26} />{n.to === "/alerts" && badge}</span><span className="nav-t">{n.en}</span>
+            </NavLink>
+          ))}
+        </nav>
+        <Link to="/launch" className="btn side-cta" aria-label="Create character"><Icon name="plus" size={20} /><span>Create</span></Link>
+        <div className="side-foot"><WalletButton /></div>
       </header>
-      {top}
-      <div className={`shell${wide ? " wide" : ""}${rail ? " has-rail" : ""}`}>
-        <main className="canvas">{children}</main>
-        {rail && <aside className="rail">{rail}</aside>}
-      </div>
-      <footer className="ft">
-        <div className="ft-in">
-          <div className="ft-lead"><Crane size={64} /><p>Original anime, directed shot by shot.<br />Made in-house at Yume.</p></div>
-          <nav aria-label="Footer" className="ft-cols">
-            <div><b>Watch</b><Link to="/">Now airing</Link><Link to="/explore">Explore</Link><Link to="/alerts">Alerts</Link></div>
-            <div><b>Make</b><Link to="/launch">Create character</Link>{config?.studio && <Link to="/studio">Studio</Link>}{config?.clips && <Link to="/clip">Clip</Link>}</div>
-            <div><b>Yume</b><Link to="/docs">Docs</Link><Link to="/stats">Stats</Link><a href={X_URL} target="_blank" rel="noreferrer">X (Twitter)</a></div>
-          </nav>
-        </div>
-        <span className="ft-word" aria-hidden="true">YUME</span>
-      </footer>
+      <main className="canvas">
+        <div className="mobile-brand"><Link to="/" aria-label="Yume, home"><Crane size={30} /></Link><span><Link to="/alerts" className="mb-bell" aria-label={unread ? `Alerts, ${unread} new` : "Alerts"}><Icon name="bell" size={22} />{badge}</Link><WalletButton /></span></div>
+        {children}
+      </main>
+      {rail && <aside className="rail">{rail}<p className="rail-ft"><Link to="/docs">Docs</Link><Link to="/stats">Stats</Link><a href={X_URL} target="_blank" rel="noreferrer">X</a><span>Original characters only</span><span>Yume 2026</span></p></aside>}
       <WalletModal />
       <nav className="mobile-nav" aria-label="Mobile navigation">
         {items.filter((n) => !n.soon && n.to !== "/alerts").map((n) => (
-          <NavLink key={n.to} to={n.to} end aria-label={n.en} className={({ isActive }) => (isActive ? "active" : "")}>
-            <Icon name={n.icon} size={22} />
-          </NavLink>
+          <NavLink key={n.to} to={n.to} end aria-label={n.en} className={({ isActive }) => (isActive ? "active" : "")}><Icon name={n.icon} size={24} /></NavLink>
         ))}
-        <Link to="/launch" aria-label="Create character" className="create"><Icon name="plus" size={20} /></Link>
       </nav>
+      <Link to="/launch" aria-label="Create character" className="fab"><Icon name="plus" size={24} /></Link>
     </div>
   );
 }
