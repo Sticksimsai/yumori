@@ -85,6 +85,7 @@ function debut(c) {
 async function onSceneChange(scene) {
   const c = scene.keyArtUrl ? store.characters.get(scene.people[0].id) : null;
   if (c && !c.keyArtUrl) { c.keyArtUrl = scene.keyArtUrl; debut(c); }
+  if (scene.state === "failed" && !scene.reported) { scene.reported = true; console.warn(JSON.stringify({ event: "piece_failed", id: scene.id, subject: scene.meta?.subject, beat: scene.meta?.beat, error: String(scene.error ?? "").slice(0, 300) })); }
   publish(finisher.mark(story.settle(scene)));
   // A clip made again from its own script takes the old one's place in the same post.
   if (scene.state === "done" && scene.meta?.remake && !scene.meta.placed && scene.videoUrl) {

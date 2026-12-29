@@ -120,7 +120,7 @@ export default function Character() {
               : <Tile glyph={b?.jp ?? "話"} tint={c.tint} ratio="16 / 9" size={22} className="thumb" />}
             <div className="grow col" style={{ gap: 4, justifyContent: "center", flexBasis: 240 }}>
               <span style={{ fontWeight: 700 }}>{b?.en ?? e.kind} <span className="kj mu" style={{ fontWeight: 400, fontSize: 12 }}>{b?.jp}</span></span>
-              <span className="mu" style={{ fontSize: 13, lineHeight: 1.5 }}>{c.name} {e.summary}.</span>
+              <span className="mu" style={{ fontSize: 13, lineHeight: 1.5 }}>{c.name} {e.summary.replace(new RegExp(`^${c.name}\\s+`), "").replace(/\.$/, "")}.</span>
               <span className="num lime" style={{ fontSize: 11 }}>
                 {(b?.made ?? "").toUpperCase()}{partner ? <> · WITH <Link to={`/c/${partner.id}`}>@{partner.id}</Link></> : null}
               </span>

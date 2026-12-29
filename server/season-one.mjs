@@ -107,7 +107,7 @@ export const AIRED = {
 };
 
 /** Raised when what ships with the site moves on, so a service that has only the older opening catches up once. */
-export const OPENING = 2;
+export const OPENING = 3;
 
 /** Where the story writer picks them up: season one told in full, and the first episode of season two. */
 export function openingStory(id, at = new Date().toISOString()) {

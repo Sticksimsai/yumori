@@ -37,7 +37,11 @@ export function applySlate(store, { env = process.env } = {}) {
   for (const id of Object.keys(ORIGINALS)) {
     const s = meta.samples[id];
     // Season one ended on the site itself: a story still inside it moves on to where the site is.
-    if (!s || ((s.opening ?? 1) < OPENING && (s.beat ?? 0) < 8)) meta.samples[id] = openingStory(id, new Date(Date.now() - 6 * 3_600_000).toISOString()); // so the next episode is due now
+    if (!s || ((s.opening ?? 1) < OPENING && (s.beat ?? 0) < 12)) {
+      // Anything posted past the site's own episodes came from the older opening.
+      for (let i = store.posts.length - 1; i >= 0; i--) if (store.posts[i].charId === id) store.posts.splice(i, 1);
+      meta.samples[id] = openingStory(id, new Date(Date.now() - 6 * 3_600_000).toISOString()); // so the next episode is due now
+    }
   }
   for (const id of Object.keys(meta.samples)) if (!ORIGINALS[id]) delete meta.samples[id];
   return out;

@@ -1210,7 +1210,7 @@ test("every season is drawn its own way and opens on its own picture", async () 
 
   const plan = { title: { jp: "新しい", en: "New" }, logline: "He joins a crew.", goal: "g", antagonist: { name: "Zed", look: "tall" }, place: "a station", beats: Object.fromEntries(ARC.map((b) => [b.kind, "x"])), starts_believing: "a", ends_knowing: "b", ends_with: "c", outfit: "a green pilot suit", opening_line: "off we go" };
   const asked = [];
-  const fetcher = async (_u, init) => { const body = JSON.parse(init.body); asked.push(body); return body.tools?.[0]?.name === "plan_season" ? { ok: true, status: 200, json: async () => ({ content: [{ type: "tool_use", input: plan }], usage: {} }) } : { ok: false, status: 500, text: async () => "" }; };
+  const fetcher = async (_u, init) => { const body = JSON.parse(init.body); asked.push(body); return body.tools?.[0]?.name === "plan_season" ? { ok: true, status: 200, json: async () => ({ content: [{ type: "tool_use", input: plan }], usage: {} }) } : { ok: true, status: 200, json: async () => ({ content: [{ type: "tool_use", input: { setting: "a dock", shots: ["one", "two", "three", "four"], sound: "x", caption: "first day aboard", summary: "joined the crew" } }], usage: {} }) }; };
   const hf = fakeHiggsfield(), store = { characters: new Map(), posts: [], meta: { samples: { hayato: { ...openingStory("hayato"), beat: 16 }, sumire: openingStory("sumire") } }, save: async () => {} };
   let story;
   const pipeline = createPipeline({ env: { ...env, DAILY_SCENE_CAP: "999" }, fetcher: hf.fetcher, onChange: (p) => store.posts.unshift(...story.settle(p)) });
@@ -1229,4 +1229,22 @@ test("every season is drawn its own way and opens on its own picture", async () 
   assert.equal(next.meta.beat, "origin");
   assert.ok(sent().includes(style.page.slice(1)) && sent().includes("green pilot suit"));
   assert.equal(story.arcs().hayato.styles[3].genre, style.genre);
+});
+
+test("the Originals' second season airs from its own script and never falls back to a stock scene", async () => {
+  const { SCRIPT } = await import("./season-two-script.mjs");
+  const { openingStory } = await import("./season-one.mjs");
+  const hf = fakeHiggsfield(), store = { characters: new Map(), posts: [], meta: { samples: { hayato: openingStory("hayato", "2026-01-01T00:00:00Z"), sumire: openingStory("sumire", "2026-01-01T00:00:00Z") } }, save: async () => {} };
+  let story, clock = Date.parse("2026-02-01T00:00:00Z");
+  const pipeline = createPipeline({ env: { ...env, DAILY_SCENE_CAP: "999" }, fetcher: hf.fetcher, onChange: (p) => store.posts.unshift(...story.settle(p)) });
+  story = createStory({ store, pipeline, env: { ANTHROPIC_API_KEY: "k" }, fetcher: async () => ({ ok: false, status: 400, text: async () => "credit" }), now: () => new Date(clock) });
+  for (let i = 0; i < 80; i++) { await story.schedule(); for (let k = 0; k < 4; k++) { hf.finishAll(); await pipeline.advanceAll(); } clock += 60 * 60_000; }
+  for (const id of ["hayato", "sumire"]) {
+    const mine = store.posts.filter((p) => p.charId === id).reverse(), s = store.meta.samples[id];
+    assert.equal(s.beat, 16, `${id} stops at the end of the season while the writer is out`);
+    assert.deepEqual(mine.filter((p) => p.beat).map((p) => p.text), ["quiet", "encounter", "flashback", "setback", "training", "change", "showdown"].map((k) => SCRIPT[id].beats[k].caption));
+    assert.deepEqual(mine.filter((p) => !p.beat).map((p) => p.text), SCRIPT[id].side.map((x) => x.caption));
+    assert.equal(s.traits.length, 1);
+  }
+  assert.doesNotMatch(JSON.stringify(SCRIPT.sumire), /hayato|hina|nemuri/i);
 });

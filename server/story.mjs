@@ -16,6 +16,7 @@ import { MASTERMIND, canonFor, facesMastermind, mastermindIn, partnersFor, visit
 import { HiggsfieldError } from "./higgsfield.mjs";
 import { CAST } from "./pipeline.mjs";
 import { FORMATS } from "./prompts.mjs";
+import { SCRIPT } from "./season-two-script.mjs";
 import { HOUSE, card, pickStyle, styleOf } from "./styles.mjs";
 
 export const ARC = [
@@ -775,7 +776,15 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
     const continuity = plan && fullContinuity ? { ...fullContinuity, instruction: beat.kind === "origin" && fullContinuity.instruction ? fullContinuity.instruction : undefined } : fullContinuity;
     const replies = all.flatMap((o) => o.story.replies ?? []);
     const guest = grand ? null : visitorFor(c, all, season, beat.kind);
-    const written = await writeOrRetry({ env, fetcher, ledger, character: subject, partner, beat: shape, trait, log: c.story.log, recent, replies, continuity, plan, avoid, canon: canonFor(c, all, { grand, season, kind: beat.kind }), guest, used: usedFor(c, beat.kind, all) });
+    const ready = scripted(c, season)?.beats[beat.kind];
+    // The first partner to join changes the scene, so a script written for one is only used alone.
+    const written = ready && !partner && !grand ? { lines: [], ...ready } : await writeOrRetry({ env, fetcher, ledger, character: subject, partner, beat: shape, trait, log: c.story.log, recent, replies, continuity, plan, avoid, canon: canonFor(c, all, { grand, season, kind: beat.kind }), guest, used: usedFor(c, beat.kind, all) });
+    // An Original past its first season waits for the writer: a stock scene would not belong to the season.
+    if (!written && c.sample && season > 0) {
+      c.story.waitUntil = new Date(now().getTime() + 30 * 60_000).toISOString();
+      await store.save();
+      throw new HiggsfieldError("writer_out", "the story writer did not answer; trying again in half an hour");
+    }
     if (beat.evolves && written?.newLook) trait = written.newLook;
     if (written?.bible && !c.story.bible) c.story.bible = written.bible;
     // A grand showdown needs a written battle of six or more shots; without one it airs as a normal finale.
@@ -838,25 +847,31 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
     const light = LIGHTS[(n * 5 + hash(c.id + "l")) % LIGHTS.length];
     const beat = { ...MOMENT, format: kind.format, direction: kind.direction, camera: `${camera}, ${light}` };
     const season = Math.floor(c.story.beat / ARC.length);
+    const ready = scripted(c, season)?.side[c.story.sideN ?? 0];
     const plan = await planFor(c, season, all);
     const continuity = kind.mood === "fight" && !plan ? continuityFor(c, "fight", season) : undefined;
-    const written = await writeOrRetry({ env, fetcher, ledger, character: subject, partner, beat, log: c.story.log, recent, replies: all.flatMap((o) => o.story.replies ?? []), continuity, plan, avoid: avoidFor(c), canon: canonFor(c, all, { season, kind: kind.mood }) });
+    const written = ready ?? await writeOrRetry({ env, fetcher, ledger, character: subject, partner, beat, log: c.story.log, recent, replies: all.flatMap((o) => o.story.replies ?? []), continuity, plan, avoid: avoidFor(c), canon: canonFor(c, all, { season, kind: kind.mood }) });
     if (written?.bible && !c.story.bible) c.story.bible = written.bible;
+    if (ready) c.story.sideN = (c.story.sideN ?? 0) + 1;
+    if (!written && c.sample && season > 0) { c.story.momentAt = now().toISOString(); await store.save(); return null; } // nothing to say this time
     const brief = written ?? pick(MOOD_TEMPLATES[kind.mood] ?? TEMPLATES.quiet, hash(c.id) + n)(subject, partner);
     const piece = await pipeline.create({
       kind: "still",
       format: kind.format,
       style: styleFor(c, season, all),
       look: `${camera}, ${light}`,
-      cast: named(brief.shots.slice(0, 1), [c, partner].filter(Boolean), all).map((x) => entry(x)),
+      cast: named(brief.shots.slice(0, 1), [c, ready ? null : partner].filter(Boolean), all).map((x) => entry(x)),
       shots: brief.shots.slice(0, 1),
-      meta: { subject: c.id, beat: "moment", mood: kind.mood, side: true, season, foe: brief.foe, others: brief.others, ep: Math.max(1, c.story.beat), caption: brief.caption, summary: brief.summary, setting: brief.setting, partner: partner?.id, reply: brief.reply },
+      meta: { subject: c.id, beat: "moment", mood: kind.mood, side: true, season, foe: brief.foe, others: brief.others, ep: Math.max(1, c.story.beat), caption: brief.caption, summary: brief.summary, setting: brief.setting, partner: ready ? undefined : partner?.id, reply: brief.reply },
     });
     c.story.momentN = n + 1;
     c.story.momentAt = now().toISOString();
     await store.save();
     return piece;
   }
+
+  /** What is already written for this character's season: the Originals' second season airs from its own script. */
+  const scripted = (c, season) => (c.sample && season === 1 ? SCRIPT[c.id] : undefined);
 
   /** The weekly long episode for one launched character. Shares the day with their closest ally if they have one. */
   async function episode(c, all = roster()) {
@@ -924,6 +939,7 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
       try {
         if (c.sample) {
           // The Originals keep their own steady pace: an episode, and a side picture in between.
+          if (t < at(c.story.waitUntil)) continue;
           if (originalGap > 0 && t - at(c.story.at) >= originalGap && !working(c.id, false)) started.push(await run(c, all));
           else if (originalGap > 0 && originalStill > 0 && t - Math.max(at(c.story.at), at(c.story.momentAt)) >= originalStill && !working(c.id, true) && !working(c.id, false)) started.push(await moment(c, all));
         } else if (episodeGap > 0 && (b.state === "ok" || b.state === "off") && c.story.beat >= 1 && t - at(c.story.episodeAt) >= episodeGap && !working(c.id, false)) {
@@ -938,7 +954,7 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
         console.error("schedule_failed", c.id, e instanceof Error ? e.message : e);
       }
     }
-    return started;
+    return started.filter(Boolean);
   }
 
   /** Advance whoever has waited longest (or one named character). Launched characters go before the example cast. */
