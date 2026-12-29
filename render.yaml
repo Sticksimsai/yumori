@@ -18,7 +18,7 @@ services:
     healthCheckPath: /health
     envVars:
       - key: PUBLIC_SITE_URL
-        value: https://yumori.onrender.com
+        value: https://yumestudios.xyz
       - key: PUBLIC_API_URL
         value: https://yumori-api.onrender.com
       # Set in the dashboard, never in git:

@@ -21,7 +21,7 @@ const STUCK_MS = 60 * 60_000; // a job that has not finished in an hour is treat
 const waiting = (s) => s === "queued" || s === "in_progress";
 
 export function createPipeline({ env = process.env, fetcher = fetch, now = () => new Date(), scenes = new Map(), onChange = () => {}, ledger = null, current = async () => true } = {}) {
-  const site = (env.PUBLIC_SITE_URL || "https://yumori.onrender.com").replace(/\/$/, "");
+  const site = (env.PUBLIC_SITE_URL || "https://yumestudios.xyz").replace(/\/$/, "");
   const imageModel = env.HF_IMAGE_MODEL || "marketing-studio/image";
   const resolution = ["480p", "720p", "1080p"].includes(env.SCENE_RESOLUTION) ? env.SCENE_RESOLUTION : "1080p";
   const seconds = Math.min(45, Math.max(2, Number(env.SCENE_SECONDS) || 10));

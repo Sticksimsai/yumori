@@ -46,7 +46,7 @@ export function loadLaunchConfig(env = process.env) {
   if (!rpcUrl) missing.push("SOLANA_RPC_URL");
   if (!/^https:\/\//.test(env.PUBLIC_API_URL ?? "")) missing.push("PUBLIC_API_URL");
   if (missing.length) return { missing };
-  return { config: { rpcUrl, treasury: env.TREASURY_WALLET, apiOrigin: env.PUBLIC_API_URL.replace(/\/$/, ""), siteOrigin: (env.PUBLIC_SITE_URL || "https://yumori.studio").replace(/\/$/, "") } };
+  return { config: { rpcUrl, treasury: env.TREASURY_WALLET, apiOrigin: env.PUBLIC_API_URL.replace(/\/$/, ""), siteOrigin: (env.PUBLIC_SITE_URL || "https://yumestudios.xyz").replace(/\/$/, "") } };
 }
 
 /** Everything the chain must show for a launch to count. Pure, so it is easy to test. */
@@ -199,7 +199,7 @@ export async function prepareLaunch({ store, cfg, chain, input, keyArt, reserved
   character.id = slug(character.name, taken);
   character.tint = TINTS[store.characters.size % TINTS.length];
   // The coin's website is fixed here, at creation: always this character's own page, never a link from the request.
-  character.page = `${cfg.siteOrigin ?? "https://yumori.studio"}/c/${character.id}`;
+  character.page = `${cfg.siteOrigin ?? "https://yumestudios.xyz"}/c/${character.id}`;
 
   const devBuy = parseDevBuy(input.devBuySol);
   const meta = { mint: mintKp.publicKey, name: character.name, symbol: character.ticker, uri: `${cfg.apiOrigin}/m/${id}.json`, creator: owner, user: owner, mayhemMode: false };

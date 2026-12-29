@@ -176,7 +176,7 @@ export function createFans({ db, chain = null, ballots = () => [], posts = () =>
         const body = JSON.stringify({ title: p.grand ? `Grand showdown: ${p.title?.en ?? c.name}` : p.title?.en ? `${c.name}: ${p.title.en}` : `${c.name}: new episode`, body: String(p.text ?? "").slice(0, 140), url: `/p/${p.id}`, icon: origin ? `${origin}/pfp/${p.charId}.png` : undefined, image: origin ? `${origin}/share/${p.id}.jpg` : undefined, tag: p.id });
         const to = Object.entries(d.push).filter(([w]) => d.follows[w]?.includes(p.charId)).flatMap(([w, subs]) => subs.map((s) => [w, s]));
         for (let i = 0; i < to.length; i += 10) await Promise.all(to.slice(i, i + 10).map(async ([w, s]) => {
-          try { await send(s, body, { TTL: 86_400, timeout: 10_000, vapidDetails: { subject: site.startsWith("https:") ? site : "https://yumori.studio", publicKey: d.vapid.publicKey, privateKey: d.vapid.privateKey } }); sent++; }
+          try { await send(s, body, { TTL: 86_400, timeout: 10_000, vapidDetails: { subject: site.startsWith("https:") ? site : "https://yumestudios.xyz", publicKey: d.vapid.publicKey, privateKey: d.vapid.privateKey } }); sent++; }
           catch (e) { if (e?.statusCode === 404 || e?.statusCode === 410) { gone++; d.push[w] = (d.push[w] ?? []).filter((x) => x.endpoint !== s.endpoint); if (!d.push[w].length) delete d.push[w]; } }
         }));
       }

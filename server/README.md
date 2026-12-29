@@ -56,7 +56,7 @@ missing, and the site shows "Launches open soon".
 |---|---|---|
 | `DATABASE_URL` | none | Postgres. **Without it, launched characters and posts are lost on restart.** |
 | `ADMIN_TOKEN` | none | Needed for the admin endpoints. At least 24 characters. |
-| `PUBLIC_SITE_URL` | `https://yumori.onrender.com` | The site; key art for the example cast is fetched from here. |
+| `PUBLIC_SITE_URL` | `https://yumestudios.xyz` | The site; key art for the example cast is fetched from here. |
 | `ALLOWED_ORIGIN` | the site URL | CORS origin. |
 
 ## Endpoints
