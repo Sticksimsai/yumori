@@ -36,7 +36,7 @@ import { connect, rpcStatus } from "./rpc.mjs";
 import { createStore } from "./store.mjs";
 import { createStudio, createStudioStore, StudioError, streamFile } from "./studio.mjs";
 import { loadEpisodes, withEpisodes } from "./episodes.mjs";
-import { createFinisher, onAir } from "./finish.mjs";
+import { createFinisher, onAir, stillFrame } from "./finish.mjs";
 import { createMedia } from "./media.mjs";
 import { createMirror } from "./mirror.mjs";
 import { applyCanon, MASTERMIND, RETIRED_POSTS } from "./canon.mjs";
@@ -138,7 +138,7 @@ for (const s of store.scenes.values()) {
 }
 finisher.start();
 // The art service deletes its files after a week: keep our own copy of everything and point the data at it.
-const mirror = createMirror({ store, media: apiOrigin && mediaStore && store.durable ? mediaStore : null, env, busy: () => finisher.busy(),
+const mirror = createMirror({ store, media: apiOrigin && mediaStore && store.durable ? mediaStore : null, env, busy: () => finisher.busy(), still: ffmpegPath ? (src, out) => stillFrame(ffmpegPath, src, out) : null,
   // Studio shots and frames too: people paid for them.
   extra: { roots: () => [studioDb.data.shots, studioDb.data.scenes], save: () => studioDb.save() } });
 setTimeout(() => mirror.start(), 20_000).unref();

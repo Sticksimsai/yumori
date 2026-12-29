@@ -35,3 +35,18 @@ test("right after a deploy, any stretch of a video comes straight from the datab
     assert.equal((await fetch(`${url}/nope.mp4`)).status, 404);
   } finally { srv.close(); srv.closeAllConnections?.(); }
 });
+
+test("a posted video gets a thumbnail from itself, once, and again if the video is replaced", async () => {
+  const { createMirror } = await import("./mirror.mjs");
+  const put = [], posts = [{ id: "a", video: "https://api/media/abc.mp4?v=1", poster: "/cast/old.jpg" }, { id: "b", image: "https://api/media/x.jpg" }];
+  const store = { characters: new Map(), launches: [], posts, scenes: new Map(), previews: new Map(), meta: {}, save: async () => {} };
+  const media = { local: async (n) => ({ path: `/tmp/${n}` }), put: async (n) => { put.push(n); return `https://api/media/${n}?v=${put.length}`; } };
+  const m = createMirror({ store, media, still: async () => {}, log: { log() {}, warn() {}, error() {} } });
+  await m.tick(); await m.tick();
+  assert.deepEqual(put, ["abc-t.jpg"]);
+  assert.equal(posts[0].poster, "https://api/media/abc-t.jpg?v=1");
+  assert.ok(m.inUse().has("abc-t.jpg"));
+  posts[0].video = "https://api/media/def.mp4?v=2";
+  await m.tick();
+  assert.equal(posts[0].poster, "https://api/media/def-t.jpg?v=2");
+});

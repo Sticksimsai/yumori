@@ -187,6 +187,12 @@ export async function timeVideo({ ffmpeg, source, work, lines = [], shots }) {
 }
 const tidy = (cues) => cues.map(({ start, end, en, who }) => ({ start: Math.round(start * 100) / 100, end: Math.round(end * 100) / 100, en, who }));
 
+/** One frame from just past the middle of a video, clear of any logo or title at the start. */
+export async function stillFrame(ffmpeg, src, out) {
+  const seconds = secondsOf((await run(ffmpeg, ["-hide_banner", "-i", src]).catch((e) => ({ err: e.stderr ?? "" }))).err) || 2;
+  await run(ffmpeg, ["-v", "error", "-y", "-threads", "1", "-ss", (seconds * 0.55).toFixed(2), "-i", src, "-an", "-frames:v", "1", "-vf", "scale=1280:-2", "-q:v", "3", out]);
+}
+
 /**
  * What the clip editor works with. First "edit": a sheet of 30 small frames for the timeline and a light 540p copy to
  * scrub through. Then "clean": a full-size copy at a sensible bitrate for the finished clip. The originals run past 100 MB.

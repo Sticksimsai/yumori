@@ -24,7 +24,7 @@ function* strings(node, seen = new Set()) {
   }
 }
 
-export function createMirror({ store, media, fetcher = fetch, env = process.env, busy = () => false, log = console, extra = null }) {
+export function createMirror({ store, media, fetcher = fetch, env = process.env, busy = () => false, log = console, extra = null, still = null }) {
   const enabled = Boolean(media) && env.MIRROR_MEDIA !== "0";
   const roots = () => [store.characters, store.launches, store.posts, store.scenes, store.previews, store.meta?.archive?.characters ?? {}, ...(extra?.roots() ?? [])];
   const all = () => roots().flatMap((r) => [...strings(r)]);
@@ -61,10 +61,30 @@ export function createMirror({ store, media, fetcher = fetch, env = process.env,
     } finally { await rm(tmp, { force: true }).catch(() => {}); }
   }
 
+  /** A video's thumbnail is a frame of that video, so a new season's episodes don't show the character's first key art. */
+  async function thumb() {
+    if (!still) return null;
+    const p = store.posts.find((x) => x.video && x.thumbOf !== x.video && /\/media\/[A-Za-z0-9_-]+\.mp4/.test(x.video) && (tries.get(`t:${x.video}`) ?? 0) < 3);
+    if (!p) return null;
+    working = true;
+    const video = p.video, name = video.match(/\/media\/([A-Za-z0-9_-]+)\.mp4/)[1], tmp = join(tmpdir(), `yumori-thumb-${randomUUID()}.jpg`);
+    tries.set(`t:${video}`, (tries.get(`t:${video}`) ?? 0) + 1);
+    try {
+      const f = await media.local(`${name}.mp4`);
+      if (!f) return null;
+      await still(f.path, tmp);
+      const url = await media.put(`${name}-t.jpg`, tmp);
+      if (p.video === video) { p.poster = url; p.thumbOf = video; await store.save(); }
+      log.log(JSON.stringify({ event: "thumbnail_made", post: p.id }));
+      return { url };
+    } catch (e) { log.error("thumbnail_failed", p.id, `${e instanceof Error ? e.message : e}`.slice(0, 160)); return null; }
+    finally { working = false; await rm(tmp, { force: true }).catch(() => {}); }
+  }
+
   async function tick() {
     if (!enabled || working || busy()) return null;
     const [url] = pending();
-    if (!url) return null;
+    if (!url) return thumb();
     working = true;
     tries.set(url, (tries.get(url) ?? 0) + 1);
     try {
