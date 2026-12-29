@@ -108,7 +108,7 @@ export function createPipeline({ env = process.env, fetcher = fetch, now = () =>
     const checked = checkShots(shots, kind === "still" ? "keyart" : kind === "episode" ? (format === "grand" ? "grand" : "episode") : format); // validates before anything is billed
 
     const today = now().toISOString().slice(0, 10);
-    const madeToday = [...scenes.values()].filter((s) => s.createdAt.slice(0, 10) === today).length;
+    const madeToday = [...scenes.values()].filter((s) => s.createdAt.slice(0, 10) === today && !(s.state === "failed" && /credit balance|insufficient|top up/i.test(s.error ?? ""))).length;
     if (madeToday >= dailyCap) throw new HiggsfieldError("daily_cap", `already made ${madeToday} pieces today`);
 
     // Last stop before money is spent: a copy of the service that has been replaced orders nothing new.

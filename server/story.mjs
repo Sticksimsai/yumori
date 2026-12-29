@@ -852,7 +852,8 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
     const continuity = kind.mood === "fight" && !plan ? continuityFor(c, "fight", season) : undefined;
     const written = ready ?? await writeOrRetry({ env, fetcher, ledger, character: subject, partner, beat, log: c.story.log, recent, replies: all.flatMap((o) => o.story.replies ?? []), continuity, plan, avoid: avoidFor(c), canon: canonFor(c, all, { season, kind: kind.mood }) });
     if (written?.bible && !c.story.bible) c.story.bible = written.bible;
-    if (ready) c.story.sideN = (c.story.sideN ?? 0) + 1;
+    const sideNo = ready ? c.story.sideN ?? 0 : undefined;
+    if (ready) c.story.sideN = sideNo + 1;
     if (!written && c.sample && season > 0) { c.story.momentAt = now().toISOString(); await store.save(); return null; } // nothing to say this time
     const brief = written ?? pick(MOOD_TEMPLATES[kind.mood] ?? TEMPLATES.quiet, hash(c.id) + n)(subject, partner);
     const piece = await pipeline.create({
@@ -862,7 +863,7 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
       look: `${camera}, ${light}`,
       cast: named(brief.shots.slice(0, 1), [c, ready ? null : partner].filter(Boolean), all).map((x) => entry(x)),
       shots: brief.shots.slice(0, 1),
-      meta: { subject: c.id, beat: "moment", mood: kind.mood, side: true, season, foe: brief.foe, others: brief.others, ep: Math.max(1, c.story.beat), caption: brief.caption, summary: brief.summary, setting: brief.setting, partner: ready ? undefined : partner?.id, reply: brief.reply },
+      meta: { subject: c.id, beat: "moment", mood: kind.mood, side: true, sideNo, season, foe: brief.foe, others: brief.others, ep: Math.max(1, c.story.beat), caption: brief.caption, summary: brief.summary, setting: brief.setting, partner: ready ? undefined : partner?.id, reply: brief.reply },
     });
     c.story.momentN = n + 1;
     c.story.momentAt = now().toISOString();
@@ -985,13 +986,16 @@ export function createStory({ store, pipeline, env = process.env, fetcher = fetc
     const c = all.find((x) => x.id === m.subject);
     if (!c) return [];
     const s = c.story;
-    if (piece.state === "failed" && m.side) return [];
     // Out of credits is not the beat's fault: retry it when the balance is back, never skip it.
     if (piece.state === "failed" && /credit balance|insufficient|top up/i.test(piece.error ?? "")) {
       store.meta.creditsOutAt = now().toISOString();
       if (m.beat === "episode") s.episodeAt = undefined; // try the episode again once credits are back
+      // The Originals have the next piece written already: it goes out as soon as there is credit, not hours later.
+      if (c.sample && m.side) { s.momentAt = undefined; if (m.sideNo !== undefined) s.sideN = m.sideNo; }
+      else if (c.sample) s.at = undefined;
       return [];
     }
+    if (piece.state === "failed" && m.side) return [];
     if (m.beat === "season") {
       if (piece.state === "failed" || !piece.imageUrl) { (s.openers ??= {})[m.season] = (s.openers?.[m.season] ?? 0) + 1; return []; }
       (s.looks ??= {})[m.season] = { url: piece.imageUrl, outfit: m.outfit };

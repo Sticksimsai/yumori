@@ -1248,3 +1248,20 @@ test("the Originals' second season airs from its own script and never falls back
   }
   assert.doesNotMatch(JSON.stringify(SCRIPT.sumire), /hayato|hina|nemuri/i);
 });
+
+test("when the art account runs dry the Originals pick up where they were as soon as it is topped up", async () => {
+  const { openingStory } = await import("./season-one.mjs");
+  const { SCRIPT } = await import("./season-two-script.mjs");
+  const store = { characters: new Map(), posts: [], meta: { samples: { hayato: openingStory("hayato", "2026-01-01T00:00:00Z"), sumire: openingStory("sumire", "2026-01-01T00:00:00Z") } }, save: async () => {} };
+  let clock = Date.parse("2026-02-01T00:00:00Z"), made = 0;
+  const pieces = [];
+  const pipeline = { settings: { site: "https://s" }, configured: true, list: () => pieces, busy: () => false, create: async (p) => { made++; const q = { ...p, id: `p${made}`, state: "still" }; pieces.push(q); return q; } };
+  const story = createStory({ store, pipeline, env: { CREDIT_PAUSE_MIN: "20" }, now: () => new Date(clock) });
+  const end = (state, extra) => pieces.filter((p) => p.state === "still").flatMap((p) => { Object.assign(p, { state, ...extra }); return story.settle(p); });
+  await story.schedule();
+  assert.equal(end("failed", { error: "still failed: Your credit balance is too low" }).length, 0);
+  assert.equal((await story.schedule()).length, 0, "not straight away");
+  clock += 21 * 60_000;
+  assert.equal((await story.schedule()).length, 2, "but at the next try");
+  assert.deepEqual(end("done", { imageUrl: "https://x/i.png" }).map((p) => p.text).sort(), [SCRIPT.hayato.beats.quiet.caption, SCRIPT.sumire.beats.quiet.caption].sort());
+});
