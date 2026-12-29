@@ -1179,7 +1179,7 @@ test("the clean slate archives everything, keeps the coins working, and the Orig
   const story = createStory({ store, pipeline, env: { EPISODE_EVERY_MIN: "0" }, fetcher: async () => ({ ok: false }), now: () => new Date("2030-01-01T00:00:00Z") });
   const made = await story.schedule();
   assert.deepEqual(made.map((p) => p.meta.subject).sort(), ["hayato", "sumire"]);
-  assert.deepEqual(made.map((p) => `${p.meta.beat}:${p.meta.season}`), ["quiet:1", "quiet:1"], "both carry on inside season two");
+  assert.deepEqual(made.map((p) => `${p.meta.beat}:${p.meta.season}`), ["encounter:1", "encounter:1"], "both carry on inside season two");
   // And it can all come back.
   assert.equal(applySlate(store, { env: { SLATE_UNDO: "1" } }).undone, true);
   assert.equal(store.characters.get("baek").mint, "M1");
@@ -1242,7 +1242,7 @@ test("the Originals' second season airs from its own script and never falls back
   for (const id of ["hayato", "sumire"]) {
     const mine = store.posts.filter((p) => p.charId === id).reverse(), s = store.meta.samples[id];
     assert.equal(s.beat, 16, `${id} stops at the end of the season while the writer is out`);
-    assert.deepEqual(mine.filter((p) => p.beat).map((p) => p.text), ["quiet", "encounter", "flashback", "setback", "training", "change", "showdown"].map((k) => SCRIPT[id].beats[k].caption));
+    assert.deepEqual(mine.filter((p) => p.beat).map((p) => p.text), ["encounter", "flashback", "setback", "training", "change", "showdown"].map((k) => SCRIPT[id].beats[k].caption));
     assert.deepEqual(mine.filter((p) => !p.beat).map((p) => p.text), SCRIPT[id].side.map((x) => x.caption));
     assert.equal(s.traits.length, 1);
   }
@@ -1263,5 +1263,5 @@ test("when the art account runs dry the Originals pick up where they were as soo
   assert.equal((await story.schedule()).length, 0, "not straight away");
   clock += 21 * 60_000;
   assert.equal((await story.schedule()).length, 2, "but at the next try");
-  assert.deepEqual(end("done", { imageUrl: "https://x/i.png" }).map((p) => p.text).sort(), [SCRIPT.hayato.beats.quiet.caption, SCRIPT.sumire.beats.quiet.caption].sort());
+  assert.deepEqual(end("done", { videoUrl: "https://x/i.mp4" }).map((p) => p.text).sort(), [SCRIPT.hayato.beats.encounter.caption, SCRIPT.sumire.beats.encounter.caption].sort());
 });

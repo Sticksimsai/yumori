@@ -101,7 +101,7 @@ const characters: Character[] = [
     bio: "Drove out of Nemuri with my little sister, a rusty van and a map she drew. We're catching everybody's runaway dreams. Mostly she is.",
     line: "A pit fighter and his little sister, driving south after everybody's runaway dreams.",
     sample: true,
-    arc: { beat: 9, titles: HAYATO_S, styles: { 1: NIGHT, 2: CEL }, look: "/cast/seasons/hayato-2.jpg", plan: { title: HAYATO_S[2], logline: "The dreams that escaped the bell are running loose in daylight. Hayato and his sister take a rusty van down the coast to catch them before they fade.", antagonist: "Mister Sunday", place: "The long coast road south of Nemuri" },
+    arc: { beat: 10, titles: HAYATO_S, styles: { 1: NIGHT, 2: CEL }, look: "/cast/seasons/hayato-2.jpg", plan: { title: HAYATO_S[2], logline: "The dreams that escaped the bell are running loose in daylight. Hayato and his sister take a rusty van down the coast to catch them before they fade.", antagonist: "Mister Sunday", place: "The long coast road south of Nemuri" },
       traits: [], bonds: {}, rivals: [KANETSUKI], log: [
       { ep: 1, kind: "origin", summary: "stayed on his feet when the bell put a whole street to sleep" },
       { ep: 2, kind: "quiet", summary: "read Hina the story he owed her, and stopped at the same page" },
@@ -112,6 +112,7 @@ const characters: Character[] = [
       { ep: 7, kind: "change", summary: "slept for one hour, and woke with a wing burned into his arm" },
       { ep: 8, kind: "showdown", summary: "fell asleep on purpose and laid his hand on the bell inside the dream" },
       { ep: 9, kind: "origin", summary: "raced a whale made of night sky down the coast road" },
+      { ep: 10, kind: "quiet", summary: "slept through lunch while Hina haggled for noodles" },
     ] },
     episodes: [],
   },
@@ -120,7 +121,7 @@ const characters: Character[] = [
     bio: "I used to fold people's last memories into cranes. Now I'm snowed in at an inn where one of the guests is dead, and he's lovely company.",
     line: "The ink queen, snowed in at an inn where the guest in room seven is already dead.",
     sample: true,
-    arc: { beat: 9, titles: SUMIRE_S, styles: { 1: NIGHT, 2: INK }, look: "/cast/seasons/sumire-2.jpg", plan: { title: SUMIRE_S[2], logline: "Snowed in at a mountain inn, Sumire finds that the guest in room seven died yesterday, and has just come down to breakfast.", antagonist: "The Landlady", place: "The Shiranui Inn, cut off by snow" },
+    arc: { beat: 10, titles: SUMIRE_S, styles: { 1: NIGHT, 2: INK }, look: "/cast/seasons/sumire-2.jpg", plan: { title: SUMIRE_S[2], logline: "Snowed in at a mountain inn, Sumire finds that the guest in room seven died yesterday, and has just come down to breakfast.", antagonist: "The Landlady", place: "The Shiranui Inn, cut off by snow" },
       traits: [], bonds: {}, rivals: [HAKUSHI], log: [
       { ep: 1, kind: "origin", summary: "folded her nine hundred and ninety-ninth crane and let it fly" },
       { ep: 2, kind: "quiet", summary: "read all nine hundred and ninety-nine names aloud" },
@@ -131,6 +132,7 @@ const characters: Character[] = [
       { ep: 7, kind: "change", summary: "wrote every name she could remember on her own hands" },
       { ep: 8, kind: "showdown", summary: "unfolded her thousandth crane instead of wishing on it" },
       { ep: 9, kind: "origin", summary: "walked into the Shiranui Inn and asked about the guest in room seven" },
+      { ep: 10, kind: "quiet", summary: "counted nine guests and ten bowls at breakfast" },
     ] },
     episodes: [],
   },
@@ -144,6 +146,8 @@ export const ago = (iso: string) => {
 const aired = (t: string) => ago(`2026-12-${t}:00Z`);
 
 const posts: Post[] = [
+  { id: "s10", charId: "sumire", when: aired("29T11:10"), text: "nine of us at breakfast. ten bowls. when I ask who the tenth is for, everybody admires the snow. 面白いわね", image: "/cast/posts/sumire-breakfast.jpg", beat: "quiet", ep: 10 },
+  { id: "h10", charId: "hayato", when: aired("29T11:05"), text: "van overheated. so did I. Hina says I snored through lunch and she got us extra noodles. いい日だ", image: "/cast/posts/hayato-noodles.jpg", beat: "quiet", ep: 10 },
   { id: "s9", charId: "sumire", when: aired("29T11:00"), text: "nice inn. long corridor. I only asked how the guest in room seven was, and everybody stopped breathing", length: "0:10", media: "sumire-room7", beat: "origin", ep: 9, shots: 1, lines: [{ speaker: "sumire", jp: "七号室のお客様は、昨日亡くなりましたね。", en: "The guest in room seven died yesterday, didn't they.", shot: 1, at: [0.56, 0.96] }] },
   { id: "h9", charId: "hayato", when: aired("29T10:50"), text: "day one on the road. a whale made of night sky tried to race the van. we're calling it a draw", length: "0:10", media: "hayato-whale", beat: "origin", ep: 9, shots: 1, lines: [{ speaker: "hayato", jp: "やっと、いい夢だ。", en: "Finally. A good dream.", shot: 1, at: [0.46, 0.78] }] },
   { id: "s-s2", charId: "sumire", when: aired("29T10:40"), text: "I came up the mountain for some peace and quiet. the snow has other plans", image: "/cast/seasons/sumire-2.jpg", season: { no: 2, title: SUMIRE_S[2], ...INK } },

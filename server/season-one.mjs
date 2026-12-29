@@ -92,6 +92,7 @@ export const AIRED = {
     ["change", "slept for one hour, and woke with a wing burned into his arm"],
     ["showdown", "fell asleep on purpose and laid his hand on the bell inside the dream"],
     ["origin", "raced a whale made of night sky down the coast road"],
+    ["quiet", "slept through lunch while Hina haggled for noodles"],
   ],
   sumire: [
     ["origin", "folded her nine hundred and ninety-ninth crane and let it fly"],
@@ -103,13 +104,14 @@ export const AIRED = {
     ["change", "wrote every name she could remember on her own hands"],
     ["showdown", "unfolded her thousandth crane instead of wishing on it"],
     ["origin", "walked into the Shiranui Inn and asked about the guest in room seven"],
+    ["quiet", "counted nine guests and ten bowls at breakfast"],
   ],
 };
 
 /** Raised when what ships with the site moves on, so a service that has only the older opening catches up once. */
-export const OPENING = 4;
+export const OPENING = 5;
 
-/** Where the story writer picks them up: season one told in full, and the first episode of season two. */
+/** Where the story writer picks them up: season one told in full, and the first two episodes of season two. */
 export function openingStory(id, at = new Date().toISOString()) {
   const log = AIRED[id].map(([kind, summary], i) => ({ ep: i + 1, kind, summary: `${ORIGINALS[id].name} ${summary}.`, at }));
   const one = PLANS[id], two = PLANS_2[id], order = ["origin", "quiet", "encounter", "flashback", "setback", "training", "change", "showdown"];
