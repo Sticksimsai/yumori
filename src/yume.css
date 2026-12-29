@@ -166,3 +166,12 @@
 @media (max-width: 767px) { .sx-hero-figs { grid-template-columns: 1fr 1fr; gap: 0; } .sx-fig b { font-size: 26px; } .ex-top .tab { font-size: 14px; } }
 .pr-p img { object-position: center 25%; } .pr-p.n1 img { height: 240px; object-position: center 15%; } .pr-p.n2 img { height: 150px; } @media (max-width: 767px) { .pr-p.n1 img { height: 170px; } .pr-p.n2 img { height: 110px; } }
 .srs-c { flex: 1 0 122px; } .srs-c > img { object-position: center 25%; }
+
+/* ── Seasons: each has its own picture, look and kind of story ── */
+.sea { position: relative; display: block; overflow: hidden; border-radius: 16px; aspect-ratio: 16 / 9; background: #161616; isolation: isolate; color: #fff; }
+.post .sea { margin-top: 4px; }
+.sea img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .35s; } .sea:hover img { transform: scale(1.03); }
+.sea::after { content: ""; position: absolute; inset: 20% 0 0; background: linear-gradient(transparent, rgba(0, 0, 0, .72) 55%, rgba(0, 0, 0, .9)); }
+.sea-t { position: absolute; z-index: 1; left: 16px; right: 16px; bottom: 13px; display: grid; } .sea-t small { font-size: 14px; } .sea-t b { font-size: 26px; font-weight: 900; line-height: 1.2; } .sea-t i { font-style: normal; font-size: 14px; color: #dcdcdc; }
+.sea-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(240px, 1fr); gap: 8px; padding: 14px 16px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--bd); } .sea-row .sea-t { left: 12px; right: 12px; bottom: 10px; } .sea-row .sea-t b { font-size: 17px; } .sea-row .sea-t small, .sea-row .sea-t i { font-size: 12px; }
+.wt-seasons .pill small { margin-left: 7px; font-size: 12px; font-weight: 400; opacity: .75; } .wt-style { margin: -4px 0 10px; font-size: 14px; }

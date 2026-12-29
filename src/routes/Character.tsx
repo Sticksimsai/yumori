@@ -1,13 +1,13 @@
 import { Fragment } from "react";
 import { Crane } from "../components/crane";
 import { Link, useParams, Navigate } from "react-router-dom";
-import { api, beatOf, media } from "../lib/data";
+import { api, beatOf, epTag, media } from "../lib/data";
 import { useRemote } from "../lib/remote";
 import { Avatar, Head, Icon, RailCard, Shell, Tick, Tile } from "../components/ui";
 import { ArcCard, HighlightReel, PostCard, Still } from "../components/media";
 import { Paged } from "../components/paged";
 import { useKept } from "../lib/kept";
-import { Follow, WhoToFollow } from "../components/house";
+import { Follow, SeasonRow, WhoToFollow } from "../components/house";
 import { clipOf, seasonsOf } from "../lib/seasons";
 import { VoteCard } from "../components/vote";
 import { Ca, CoinLine, TokenPanel } from "../components/token";
@@ -98,6 +98,7 @@ export default function Character() {
           <button key={k} role="tab" aria-selected={tab === k} className={`tab${tab === k ? " on" : ""}`} onClick={() => setTab(k)}>{label}</button>
         ))}
       </div>
+      {tab !== "coin" && <SeasonRow id={c.id} />}
       {tab === "posts" && c.mint && <HighlightReel c={c} />}
       {tab === "coin" && c.mint && <><TokenPanel id={c.id} ticker={c.ticker ?? ""} mint={c.mint} /><VoteCard id={c.id} /></>}
       {tab === "scenes" && (scenes.length === 0
@@ -115,7 +116,7 @@ export default function Character() {
         return (
           <div key={e.ep} className="ep">
             {thumb
-              ? <Still c={c} src={thumb} tl={`EP ${e.ep}`} className={`thumb${piece?.page ? " is-page" : ""}`} />
+              ? <Still c={c} src={thumb} tl={epTag(e.ep)} className={`thumb${piece?.page ? " is-page" : ""}`} />
               : <Tile glyph={b?.jp ?? "話"} tint={c.tint} ratio="16 / 9" size={22} className="thumb" />}
             <div className="grow col" style={{ gap: 4, justifyContent: "center", flexBasis: 240 }}>
               <span style={{ fontWeight: 700 }}>{b?.en ?? e.kind} <span className="kj mu" style={{ fontWeight: 400, fontSize: 12 }}>{b?.jp}</span></span>

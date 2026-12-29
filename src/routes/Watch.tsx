@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { api, beatOf, media } from "../lib/data";
+import { api, beatOf, epNo, media } from "../lib/data";
 import { clipOf, seasonsOf } from "../lib/seasons";
 import { toggle, useMine } from "../lib/follow";
 import { useRemote } from "../lib/remote";
@@ -119,18 +119,19 @@ export default function Watch() {
           </div>
           <div className="wt-now">
             <Avatar c={c} size={44} />
-            <div className="grow"><span className="num lime">{p.ep ? `Episode ${p.ep} · ` : ""}{label}</span><h2>{name}</h2><p className="mu">{p.text}</p></div>
+            <div className="grow"><span className="num lime">{p.ep ? `Episode ${epNo(p.ep)} · ` : ""}{label}</span><h2>{name}</h2><p className="mu">{p.text}</p></div>
             <Link className="btn ghost" to={`/p/${p.id}`}>Open post</Link>
           </div>
         </div>
         <aside className="wt-side">
-          <div className="wt-seasons" role="tablist" aria-label="Seasons">{[...seasons].reverse().map((s) => <button key={s.no} role="tab" aria-selected={s === season} className={`pill${s === season ? " on" : ""}`} onClick={() => openSeason(s.no)}>Season {s.no}</button>)}</div>
+          <div className="wt-seasons" role="tablist" aria-label="Seasons">{[...seasons].reverse().map((s) => <button key={s.no} role="tab" aria-selected={s === season} className={`pill${s === season ? " on" : ""}`} onClick={() => openSeason(s.no)}>Season {s.no}{s.style && <small> {s.style.name}</small>}</button>)}</div>
           <h3>{season.title?.jp && <span className="kj">{season.title.jp}</span>}{season.title?.en ?? `Season ${season.no}`}</h3>
+          {season.style && <p className="mu wt-style">{season.style.genre}, drawn in {season.style.name}</p>}
           <ol className="wt-list" ref={list}>
             {items.map((x, k) => { const m = clipOf(x), b = beatOf(x.beat); return (
               <li key={x.id}><button className={x.id === p.id ? "on" : ""} aria-current={x.id === p.id} onClick={() => go(k)}>
                 <span className="wt-th"><img src={m?.poster || x.image || media(c.id).poster} alt="" loading="lazy" /><i className="num">{m ? x.length ?? "0:10" : x.page ? "Page" : "Art"}</i></span>
-                <span className="col" style={{ gap: 2, minWidth: 0 }}><b>{x.title?.en ?? (x.grand ? "Grand showdown" : b?.en ?? "Episode")}</b><span className="mu">{x.ep ? `Episode ${x.ep}` : b?.jp}</span></span>
+                <span className="col" style={{ gap: 2, minWidth: 0 }}><b>{x.title?.en ?? (x.grand ? "Grand showdown" : b?.en ?? "Episode")}</b><span className="mu">{x.ep ? `Episode ${epNo(x.ep)}` : b?.jp}</span></span>
               </button></li>); })}
           </ol>
         </aside>

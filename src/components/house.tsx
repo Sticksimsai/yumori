@@ -40,12 +40,29 @@ export function SeriesRow() {
   const list = api.characters().map((c) => {
     const p = posts.find((x) => x.charId === c.id && x.beat !== "flashback" && (x.media || (x.image && !x.page)));
     const s = seasonsOf(c.id).pop();
-    return { c, src: p?.media ? media(p.media).poster : p?.image ?? media(c.id).poster, to: s ? `/watch/${c.id}?s=${s.no}` : `/c/${c.id}`, note: s ? `Season ${s.no}` : c.world };
+    return { c, src: p?.media ? media(p.media).poster : p?.image ?? media(c.id).poster, to: s ? `/watch/${c.id}?s=${s.no}` : `/c/${c.id}`, note: s ? `Season ${s.no}${s.style ? ` · ${s.style.name}` : ""}` : c.world };
   });
   return (
     <section className="srs" aria-label="Series">
       {list.map(({ c, src, to, note }) => (
         <Link key={c.id} to={to} className="srs-c"><img src={src} alt="" loading="lazy" /><Avatar c={c} size={34} /><span><b>{c.name}</b><small>{note}</small></span></Link>
+      ))}
+    </section>
+  );
+}
+
+/** Every season of one series, newest first: its own picture, title, look and kind of story. */
+export function SeasonRow({ id }: { id: string }) {
+  const list = seasonsOf(id).reverse();
+  if (list.length < 2) return null;
+  const pic = (s: (typeof list)[number]) => s.cover ?? s.items.map((p) => (p.media ? media(p.media).poster : p.page ? undefined : p.image)).find(Boolean) ?? media(id).poster;
+  return (
+    <section className="sea-row" aria-label="Seasons">
+      {list.map((s) => (
+        <Link key={s.no} to={`/watch/${id}?s=${s.no}`} className="sea">
+          <img src={pic(s)} alt="" loading="lazy" />
+          <span className="sea-t"><small>Season {s.no}</small><b>{s.title?.en ?? `Season ${s.no}`}</b>{s.style && <i>{s.style.genre} · {s.style.name}</i>}</span>
+        </Link>
       ))}
     </section>
   );

@@ -1,6 +1,6 @@
-import { api, media, type Post } from "./data";
+import { api, media, type Post, type SeasonStyle } from "./data";
 
-export type Season = { no: number; title?: { jp?: string; en?: string }; items: Post[] };
+export type Season = { no: number; title?: { jp?: string; en?: string }; style?: SeasonStyle; /** The picture that opened it. */ cover?: string; items: Post[] };
 const at = (p: Post) => (p.at ? Date.parse(p.at) : 0);
 export const clipOf = (p: Post) => { const m = p.media || p.length ? media(p.media ?? p.charId) : null; return m?.video ? m : null; };
 
@@ -18,8 +18,9 @@ export function seasonsOf(id: string): Season[] {
     add(said || (before ? Math.floor((before.ep! - 1) / 8) + 1 : 1), p);
   }
   const arc = api.character(id)?.arc, now = arc ? Math.floor(arc.beat / 8) + 1 : 0;
+  const cards = api.posts().filter((p) => p.charId === id && p.season);
   return [...by].sort((a, b) => a[0] - b[0]).map(([no, items]) => ({
-    no, title: arc?.titles?.[no] ?? (no === now ? arc?.plan?.title : undefined),
+    no, style: arc?.styles?.[no], cover: cards.find((p) => p.season!.no === no)?.image, title: arc?.titles?.[no] ?? (no === now ? arc?.plan?.title : undefined),
     // Same beat twice means a remade take: the newest one counts. Long specials go where their date puts them.
     items: items.filter((p, i) => !p.ep || p.beat === "episode" || !items.some((q, k) => k > i && q.ep === p.ep && q.beat === p.beat)).sort((a, b) => Number(isFinale(a)) - Number(isFinale(b)) || (a.at && b.at ? at(a) - at(b) : (a.ep ?? 0) - (b.ep ?? 0))),
   }));

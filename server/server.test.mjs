@@ -1179,7 +1179,7 @@ test("the clean slate archives everything, keeps the coins working, and the Orig
   const story = createStory({ store, pipeline, env: { EPISODE_EVERY_MIN: "0" }, fetcher: async () => ({ ok: false }), now: () => new Date("2030-01-01T00:00:00Z") });
   const made = await story.schedule();
   assert.deepEqual(made.map((p) => p.meta.subject).sort(), ["hayato", "sumire"]);
-  assert.ok(made.some((p) => p.kind === "scene"));
+  assert.deepEqual(made.map((p) => `${p.meta.beat}:${p.meta.season}`), ["quiet:1", "quiet:1"], "both carry on inside season two");
   // And it can all come back.
   assert.equal(applySlate(store, { env: { SLATE_UNDO: "1" } }).undone, true);
   assert.equal(store.characters.get("baek").mint, "M1");
@@ -1196,4 +1196,37 @@ test("the two Originals are separate series: they never share a scene, a villain
   assert.notEqual(ORIGINALS.hayato.world, ORIGINALS.sumire.world);
   assert.doesNotMatch(JSON.stringify([h.story, ORIGINALS.hayato]), /sumire|hakushi/i);
   assert.doesNotMatch(JSON.stringify([s.story, ORIGINALS.sumire]), /hayato|hina|kanetsuki|nemuri/i);
+});
+
+test("every season is drawn its own way and opens on its own picture", async () => {
+  const { STYLES, pickStyle } = await import("./styles.mjs");
+  const { openingStory } = await import("./season-one.mjs");
+  const keys = Object.keys(STYLES).filter((k) => k !== "house");
+  const used = [];
+  for (let i = 0; i < keys.length; i++) used.push(pickStyle(i * 7, used));
+  assert.equal(new Set(used).size, keys.length, "no style comes back until all have been seen");
+  assert.notEqual(pickStyle(3, used), used.at(-1));
+  assert.notEqual(pickStyle(5, [], [pickStyle(5)]), pickStyle(5), "two series do not share a style at once");
+
+  const plan = { title: { jp: "新しい", en: "New" }, logline: "He joins a crew.", goal: "g", antagonist: { name: "Zed", look: "tall" }, place: "a station", beats: Object.fromEntries(ARC.map((b) => [b.kind, "x"])), starts_believing: "a", ends_knowing: "b", ends_with: "c", outfit: "a green pilot suit", opening_line: "off we go" };
+  const asked = [];
+  const fetcher = async (_u, init) => { const body = JSON.parse(init.body); asked.push(body); return body.tools?.[0]?.name === "plan_season" ? { ok: true, status: 200, json: async () => ({ content: [{ type: "tool_use", input: plan }], usage: {} }) } : { ok: false, status: 500, text: async () => "" }; };
+  const hf = fakeHiggsfield(), store = { characters: new Map(), posts: [], meta: { samples: { hayato: { ...openingStory("hayato"), beat: 16 }, sumire: openingStory("sumire") } }, save: async () => {} };
+  let story;
+  const pipeline = createPipeline({ env: { ...env, DAILY_SCENE_CAP: "999" }, fetcher: hf.fetcher, onChange: (p) => store.posts.unshift(...story.settle(p)) });
+  story = createStory({ store, pipeline, env: { ANTHROPIC_API_KEY: "k" }, fetcher });
+  const first = await story.tick("hayato");
+  assert.equal(first.meta.beat, "season");
+  const s = store.meta.samples.hayato, style = STYLES[s.styles[2]];
+  assert.ok(style && !["cel90", "ink"].includes(s.styles[2]));
+  assert.equal(JSON.parse(asked[0].messages[0].content).kind_of_story, style.story);
+  const sent = () => JSON.parse(hf.calls.filter((c) => c.init.method === "POST").at(-1).init.body).prompt;
+  assert.ok(sent().includes(style.draw) && sent().includes("green pilot suit"));
+  hf.finishAll(); await pipeline.advance(first.id);
+  assert.equal(s.beat, 16, "the opening picture is not an episode");
+  assert.deepEqual([store.posts[0].season.no, store.posts[0].season.name, store.posts[0].text], [3, style.name, "off we go"]);
+  const next = await story.tick("hayato");
+  assert.equal(next.meta.beat, "origin");
+  assert.ok(sent().includes(style.page.slice(1)) && sent().includes("green pilot suit"));
+  assert.equal(story.arcs().hayato.styles[3].genre, style.genre);
 });

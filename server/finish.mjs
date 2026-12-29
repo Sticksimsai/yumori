@@ -137,7 +137,7 @@ Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour,
 Style: Sub,Inter Display,56,&H00EEECEC,&H000000FF,&H00000000,&H64000000,-1,0,0,0,100,100,0.5,0,1,3.2,1.5,2,160,160,70,1
 Style: Jp,Noto Sans CJK JP Black,112,&H00EEECEC,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,5,60,60,0,1
 Style: En,Inter Display,54,&H00EEECEC,&H000000FF,&H00000000,&H00000000,-1,0,0,0,100,100,8,0,1,0,0,5,60,60,0,1
-Style: Kick,Inter Display,34,&H0033F2C4,&H000000FF,&H00000000,&H00000000,-1,0,0,0,100,100,10,0,1,0,0,5,60,60,0,1
+Style: Kick,Inter Display,34,&H00C8C8C8,&H000000FF,&H00000000,&H00000000,-1,0,0,0,100,100,10,0,1,0,0,5,60,60,0,1
 Style: Vs,Inter Display Medium,30,&H009E9696,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,6,0,1,0,0,5,60,60,0,1
 
 [Events]
@@ -145,7 +145,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 `;
 
 /** Who is speaking (lime) over the line, stacked so a two-line subtitle pushes the name up. */
-export const subsAss = (cues) => HEAD + cues.map((q) => `Dialogue: 0,${stamp(q.start)},${stamp(q.end)},Sub,,0,0,0,,${q.who ? `{\\fs30\\fsp3\\c&H33F2C4&}${safe(q.who).toUpperCase()}\\N{\\r}` : ""}${safe(q.en)}`).join("\n") + "\n";
+export const subsAss = (cues) => HEAD + cues.map((q) => `Dialogue: 0,${stamp(q.start)},${stamp(q.end)},Sub,,0,0,0,,${q.who ? `{\\fs30\\fsp3\\c&HC8C8C8&}${safe(q.who).toUpperCase()}\\N{\\r}` : ""}${safe(q.en)}`).join("\n") + "\n";
 
 export function cardAss({ kicker, title = {}, versus, ticker }, len) {
   const end = stamp(len), jp = safe(title.jp), en = safe(title.en).toUpperCase();

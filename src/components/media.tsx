@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
-import { api, BEATS, beatOf, MAIN_TOKEN, media, type Character, type Line, type Post } from "../lib/data";
+import { api, BEATS, beatOf, epTag, MAIN_TOKEN, media, type Character, type Line, type Post } from "../lib/data";
 import { useRemote } from "../lib/remote";
 import { savePost } from "../lib/download";
 import { toggle, useMine } from "../lib/follow";
@@ -17,6 +17,7 @@ const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("
 export function cueTimes(lines: Line[], shots?: number): [number, number][] {
   const n = lines.length;
   if (!n) return [];
+  if (lines.every((l) => l.at)) return lines.map((l) => l.at!);
   if (!shots || lines.some((l) => !l.shot)) return lines.map((_, i) => [0.04 + (0.92 * i) / n, 0.04 + (0.92 * (i + 1)) / n]);
   return lines.map((l) => {
     const same = lines.filter((x) => x.shot === l.shot);
@@ -180,7 +181,7 @@ export function PostCard({ p }: { p: Post }) {
   const feat = (p.feat ?? []).map((id) => api.character(id)).filter((f): f is Character => !!f);
   const hasScene = !!p.media || !!p.length;
   const beat = beatOf(p.beat);
-  const label = p.debut ? "初登場 Debut" : p.grand ? "大決戦 Grand showdown" : beat ? `${beat.jp} ${beat.en}` : feat.length > 0 ? `FEAT. ${feat.map((f) => `@${f.id}`).join(" ")}` : undefined;
+  const label = p.season ? undefined : p.debut ? "初登場 Debut" : p.grand ? "大決戦 Grand showdown" : beat ? `${beat.jp} ${beat.en}` : feat.length > 0 ? `FEAT. ${feat.map((f) => `@${f.id}`).join(" ")}` : undefined;
   return (
     <article className={`post${p.replyTo ? " is-reply" : ""}`}>
       <Link to={`/c/${c.id}`} aria-label={c.name}><Avatar c={c} /></Link>
@@ -188,9 +189,10 @@ export function PostCard({ p }: { p: Post }) {
         <div className="who">
           <Link to={`/c/${c.id}`}>{c.name}</Link><Tick />
           <span className="mu">@{c.id} · <Link to={`/p/${p.id}`} className="when">{p.when}</Link></span>
+          {p.season && <span className="beat-tag b-grand">New season</span>}
           {p.debut && <span className="beat-tag b-debut" title="Their first post"><span className="kj">初登場</span>Debut</span>}
           {p.grand && <span className="beat-tag b-grand" title="A long battle that ends an arc, every few seasons"><span className="kj">大決戦</span>Grand showdown</span>}
-          {beat && !p.grand && <span className={`beat-tag b-${beat.kind}`} title={beat.line}>{p.episode ? <i className="num">No. {p.episode}</i> : p.ep ? <i className="num">EP {p.ep}</i> : null}<span className="kj">{beat.jp}</span>{beat.en}</span>}
+          {beat && !p.grand && <span className={`beat-tag b-${beat.kind}`} title={beat.line}>{p.episode ? <i className="num">No. {p.episode}</i> : p.ep ? <i className="num">{epTag(p.ep)}</i> : null}<span className="kj">{beat.jp}</span>{beat.en}</span>}
         </div>
         {p.replyToChar && <span className="reply-to mu">↳ Replying to <Link to={`/c/${p.replyToChar}`} className="lime">@{p.replyToChar}</Link></span>}
         <p><RichText text={p.text} /></p>
@@ -209,7 +211,8 @@ export function PostCard({ p }: { p: Post }) {
             ))}
           </ol>
         )}
-        {!hasScene && p.image && <Still c={c} src={p.image} className={p.page ? "is-page" : ""} tl={label} br={p.page ? "Manga page · 原稿" : beat?.kind === "change" ? "New look" : undefined} />}
+        {p.season && p.image && <Link to={`/watch/${c.id}?s=${p.season.no}`} className="sea" aria-label={`${c.name}, season ${p.season.no}`}><img src={p.image} alt="" loading="lazy" /><span className="sea-t"><small>Season {p.season.no}</small><b>{p.season.title?.en}</b><i>{p.season.genre} · {p.season.name}</i></span></Link>}
+        {!hasScene && !p.season && p.image && <Still c={c} src={p.image} className={p.page ? "is-page" : ""} tl={label} br={p.page ? "Manga page · 原稿" : beat?.kind === "change" ? "New look" : undefined} />}
         <div className="actions">
           <Link to={`/p/${p.id}`} className="act" aria-label={`Open this post by ${c.name}`}><Icon name="reply" size={16} /><span>Open</span></Link>
           <button className={`act${liked ? " on" : ""}`} aria-pressed={liked} onClick={() => toggle("likes", p.id)}>
@@ -244,7 +247,7 @@ export function ArcCard({ c }: { c: Character }) {
       <header className="arc-head">
         <div>
           <b>Story arc <span className="kj">成長</span></b>
-          <span className="arc-sub">Season {season} · beat {Math.min(step + 1, BEATS.length)} of {BEATS.length} · {arc ? arc.beat : 0} aired</span>
+          <span className="arc-sub">Season {season}{arc?.styles?.[season] ? ` · ${arc.styles[season].genre}, ${arc.styles[season].name}` : ""} · episode {Math.min(step + 1, BEATS.length)} of {BEATS.length}</span>
         </div>
         <span className="arc-bar" aria-hidden="true"><i style={{ width: `${(step / BEATS.length) * 100}%` }} /></span>
       </header>

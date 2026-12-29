@@ -3,7 +3,7 @@
 // Nothing is deleted. The coins live on Solana and people hold them, so their pictures, their details and the
 // creator-fee claims still need the characters behind them: those are kept in store.meta.archive, where the site,
 // the feed and the story writer never look. SLATE_UNDO=1 puts it all back.
-import { ORIGINALS, openingStory } from "./season-one.mjs";
+import { OPENING, ORIGINALS, openingStory } from "./season-one.mjs";
 
 const MAPS = ["characters", "scenes", "previews"];
 
@@ -34,7 +34,11 @@ export function applySlate(store, { env = process.env } = {}) {
   }
   // The Originals start from the season that ships with the site, and carry on from there.
   meta.samples ??= {};
-  for (const id of Object.keys(ORIGINALS)) meta.samples[id] ??= openingStory(id);
+  for (const id of Object.keys(ORIGINALS)) {
+    const s = meta.samples[id];
+    // Season one ended on the site itself: a story still inside it moves on to where the site is.
+    if (!s || ((s.opening ?? 1) < OPENING && (s.beat ?? 0) < 8)) meta.samples[id] = openingStory(id, new Date(Date.now() - 6 * 3_600_000).toISOString()); // so the next episode is due now
+  }
   for (const id of Object.keys(meta.samples)) if (!ORIGINALS[id]) delete meta.samples[id];
   return out;
 }

@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { api, beatOf, media, type Character } from "../lib/data";
+import { api, beatOf, epTag, media, type Character } from "../lib/data";
 import { Avatar, Icon, RailCard, Shell, Tick } from "../components/ui";
 import { PostCard, Scene } from "../components/media";
 import { Follow } from "../components/house";
@@ -87,7 +87,7 @@ export default function Explore() {
                   <Link to={`/c/${c.id}`} className="row" style={{ gap: 6, fontSize: 13 }}>
                     <span style={{ fontWeight: 700 }}>{c.name}</span>
                     {c.mint && <span className="num lime" style={{ fontSize: 12, fontWeight: 700 }}>${c.ticker}</span>}
-                    {p.ep !== undefined && <span className="mu right">EP {p.ep}</span>}
+                    {p.ep !== undefined && <span className="mu right">{epTag(p.ep)}</span>}
                   </Link>
                 </div>
               );

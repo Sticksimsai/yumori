@@ -2,6 +2,8 @@
 // film grammar it is cut in. Different story beats use different formats, so a
 // character's feed is not the same four-shot action scene every time.
 
+import { drawnAs, styleOf } from "./styles.mjs";
+
 const LINE = "Sharp clean line art, detailed cel shading with hard-edged shadows, high-budget TV anime, never soft watercolour or storybook.";
 /**
  * The house look, from the references the studio wants to match: theatrical anime film and game-cutscene
@@ -108,7 +110,7 @@ export function checkShots(shots, name = "action") {
 }
 
 /** A character's description, including anything their story has changed about them. */
-export const describe = (c) => `${c.name}: ${c.look}${c.traits?.length ? ` Since earlier episodes they also have: ${[...new Set(c.traits)].join("; ")}.` : ""}`;
+export const describe = (c) => `${c.name}: ${c.look}${c.outfit ? ` THIS SEASON they wear something else, instead of the clothes above: ${c.outfit}.` : ""}${c.traits?.length ? ` Since earlier episodes they also have: ${[...new Set(c.traits)].join("; ")}.` : ""}`;
 const everyone = (cast) => cast.map(describe).join(" ");
 /** Said in every image and video prompt, so a character is never drawn twice in the same picture. */
 export const headcount = (cast) =>
@@ -116,10 +118,10 @@ export const headcount = (cast) =>
     ? `${cast[0].name} appears once only: exactly one of them in any frame, never a second copy, twin, reflection-double or past self.`
     : `Exactly ${cast.length} named characters (${cast.map((c) => c.name).join(", ")}), each appearing once in any frame, never duplicated.`;
 
-export function mangaPrompt(cast, shots, name = "action", foe) {
-  const b = checkShots(shots, name);
+export function mangaPrompt(cast, shots, name = "action", foe, style) {
+  const b = checkShots(shots, name), own = styleOf(style).page;
   return (
-    `Black and white ${format(name).page}, laid out landscape, no speech bubbles, no text, no sound effect lettering. ` +
+    `${own ? `${own[0].toUpperCase()}${own.slice(1)}. Layout: ${format(name).page.replace(/,? ?(soft |heavy )?screentone[^,]*/g, "")}` : `Black and white ${format(name).page}`}, laid out landscape, no speech bubbles, no text, no sound effect lettering. ` +
     `Original character${cast.length > 1 ? "s, taken from the reference images" : ""}: ${everyone(cast)} ${headcount(cast)} ${opponent(foe)}` +
     b.map((shot, i) => `Panel ${i + 1}: ${shot}`).join(" ")
   );
@@ -129,19 +131,19 @@ export function mangaPrompt(cast, shots, name = "action", foe) {
  * `refs` is the list of reference images in the order they are sent, each
  * { url, for }: "page" for the manga page, or a character's name.
  */
-export function scenePrompt(cast, shots, sound, name = "action", refs = [], lines = [], foe) {
-  const b = checkShots(shots, name);
+export function scenePrompt(cast, shots, sound, name = "action", refs = [], lines = [], foe, style) {
+  const b = checkShots(shots, name), own = drawnAs(style);
   const page = refs.findIndex((r) => r.for === "page");
   const designs = refs.map((r, i) => (r.for === "page" ? null : `@Image${i + 1} for ${r.for}'s exact design and palette`)).filter(Boolean).join("; ");
   return (
     (page >= 0
-      ? `Adapt the black and white manga page in @Image${page + 1} into a full-colour TV anime sequence. Full-screen anime footage only, never show manga panels or page borders. `
-      : "A full-colour TV anime sequence. ") +
+      ? `Adapt the ${own ? "" : "black and white "}manga page in @Image${page + 1} into ${own ? "an anime sequence in the art style below" : "a full-colour TV anime sequence"}. Full-screen anime footage only, never show manga panels or page borders. `
+      : own ? "An anime sequence. " : "A full-colour TV anime sequence. ") + own +
     `Use ${designs}. Keep every character on model in every shot. ${everyone(cast)} ${headcount(cast)} ${opponent(foe)}` +
-    `${format(name).cut} ${CINEMA} ` +
+    `${format(name).cut} ${own ? "The art style above decides colour, light, line and effects, whatever else is said here. Deliberate camera, readable staging. " : `${CINEMA} `}` +
     (b.length > 1 ? b.map((shot, i) => `Moment ${i + 1}${i ? ", reached in the same take" : ""}: ${shot}`).join(" ") : b[0]) +
     (lines.length ? ` ${voiceLines(cast, lines, "moment")}` : "") +
-    ` ${LINE} Sound: ${(sound || "scene-appropriate effects and score").slice(0, 200)}${lines.length ? ", every spoken line clear and in Japanese" : ""}. ${lines.length ? NO_TEXT_SPOKEN : NO_TEXT}`
+    `${own ? "" : ` ${LINE}`} Sound: ${(sound || "scene-appropriate effects and score").slice(0, 200)}${lines.length ? ", every spoken line clear and in Japanese" : ""}. ${lines.length ? NO_TEXT_SPOKEN : NO_TEXT}`
   );
 }
 
@@ -149,23 +151,25 @@ export function scenePrompt(cast, shots, sound, name = "action", refs = [], line
  * A long Kling episode, animated from its opening frame. Shots get time codes so the day keeps its pace,
  * and every line is spoken aloud in Japanese.
  */
-export function episodePrompt(cast, shots, sound, lines = [], seconds = 30, name = "episode", foe) {
+export function episodePrompt(cast, shots, sound, lines = [], seconds = 30, name = "episode", foe, style) {
+  const own = drawnAs(style);
   const kind = name === "grand" ? "grand" : "episode";
   const b = checkShots(shots, kind);
   const step = seconds / b.length;
   const t = (x) => `${Math.round(x)}s`;
   return (
-    `${FORMATS[kind].intro ?? "A full-colour TV anime episode, starting exactly from the opening frame."} Keep every character on model in every shot, exactly as in the opening frame. ` +
-    `${everyone(cast)} ${headcount(cast)} ${opponent(foe)}${FORMATS[kind].cut} Anime film cinematography: atmospheric inserts, shallow depth of field, volumetric light, drifting particles, hand-drawn effects animation. ${FLOW} ` +
+    `${FORMATS[kind].intro ?? "A full-colour TV anime episode, starting exactly from the opening frame."} ${own}Keep every character on model in every shot, exactly as in the opening frame. ` +
+    `${everyone(cast)} ${headcount(cast)} ${opponent(foe)}${FORMATS[kind].cut} ${own ? "The art style above decides colour, light, line and effects." : `Anime film cinematography: atmospheric inserts, shallow depth of field, volumetric light, drifting particles, hand-drawn effects animation. ${FLOW}`} ` +
     b.map((shot, i) => `Shot ${i + 1} (${t(i * step)}-${t((i + 1) * step)}): ${shot}`).join(" ") +
     (lines.length ? ` ${voiceLines(cast, lines)} All dialogue is spoken aloud in Japanese by Japanese anime voice actors, emotional and natural, lips in sync.` : "") +
-    ` ${LINE} Sound: ${(sound || (kind === "grand" ? "impacts, roaring elements and a rising orchestral battle score" : "ambient sound that changes with the time of day and a gentle anime score")).slice(0, 200)}${lines.length ? ", every spoken line clear and in Japanese" : ""}. ${lines.length ? NO_TEXT_SPOKEN : NO_TEXT}`
+    `${own ? "" : ` ${LINE}`} Sound: ${(sound || (kind === "grand" ? "impacts, roaring elements and a rising orchestral battle score" : "ambient sound that changes with the time of day and a gentle anime score")).slice(0, 200)}${lines.length ? ", every spoken line clear and in Japanese" : ""}. ${lines.length ? NO_TEXT_SPOKEN : NO_TEXT}`
   );
 }
 
 /** One finished frame: a still post, or a character's new look after their story changes them. */
-export function stillPrompt(cast, shot, name = "quiet", look = "", foe) {
-  const [b] = checkShots([shot], "keyart");
+export function stillPrompt(cast, shot, name = "quiet", look = "", foe, style) {
+  const [b] = checkShots([shot], "keyart"), own = drawnAs(style);
+  if (own) return `${own}A single finished frame, ${name === "keyart" ? "a key visual" : format(name).still.split(", ").slice(0, 2).join(", ")}${look ? `, ${look.slice(0, 160)}` : ""}. The art style decides colour and light. The same people as in the reference images: ${everyone(cast)} ${headcount(cast)} ${opponent(foe)}${b} No text, no logos, no watermark.`;
   return `A single frame from a theatrical anime film, ${format(name).still}${look ? `, ${look.slice(0, 160)}` : ""}, shallow depth of field, volumetric light and atmospheric particles, richly detailed painted environment. Characters exactly on model from the reference images: ${everyone(cast)} ${headcount(cast)} ${opponent(foe)}${b} ${LINE} No text, no logos, no watermark.`;
 }
 

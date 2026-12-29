@@ -1,6 +1,8 @@
 // The two Originals and their first seasons, written by hand: the story writer carries on from here.
 // Two separate series. They live in different worlds, with different villains, and never turn up in each other's story.
 
+import { LOOKS_2, PLANS_2, SIDE_2 } from "./season-two.mjs";
+
 export const FOES = {
   hayato: { name: "Kanetsuki", look: "a gaunt, very tall old man in white funeral robes, a cracked bronze temple bell covering his head down to a thin mouth, both hands wrapped in thick bell rope" },
   sumire: { name: "Lord Hakushi", look: "a tall faceless nobleman in layered blank white robes and a smooth white mask with no features, long white gloves, everything he touches turning to empty white paper" },
@@ -10,7 +12,7 @@ export const ORIGINALS = {
   hayato: {
     name: "Hayato", world: "Nemuri City",
     look: "a lean, muscular young man of about twenty-two, warm brown skin, shaggy ash-white hair with a black streak, tired amber eyes with dark shadows under them, a long sleeveless charcoal coat with a torn hem and burnt-orange lining over a bandaged torso, loose black trousers, a rope belt with one small brass bell. His right hand and forearm are charred black with glowing ember cracks like cooling lava.",
-    bio: "Pit fighter. My sister fell asleep when the bell rang and hasn't woken up. I'm going up that tower to break it.",
+    bio: "Drove out of Nemuri with my little sister, a rusty van and a map she drew. We're catching everybody's runaway dreams. Mostly she is.",
     bible: {
       want: "To break the bell that put his little sister Hina to sleep.",
       wound: "Hina is the only person his hand never burned. The night the bell rang she asked him for a story. He said five more minutes and went out to fight.",
@@ -23,7 +25,7 @@ export const ORIGINALS = {
   sumire: {
     name: "Sumire", world: "The Paper Market",
     look: "an adult woman in her late twenties, tall and elegant, dark violet hair in a sharp jaw-length bob with a white paper-crane hairpin, pale gold eyes, a small beauty mark under her left eye, plum lipstick, a high-collared black kimono-gown with a wide ivory sash, a heavy coat of layered black paper feathers over her shoulders, sleeves whose hems dissolve into liquid ink, black ink-brush crane tattoos on her hands. Small white paper cranes with a faint violet glow circle her.",
-    bio: "I fold people's last memories into cranes. Nine hundred and ninety-nine so far. Ask me what the thousandth is for. Go on.",
+    bio: "I used to fold people's last memories into cranes. Now I'm snowed in at an inn where one of the guests is dead, and he's lovely company.",
     bible: {
       want: "To finish a thousand cranes and make one wish: to remember who she was.",
       wound: "The first memory she ever folded was her own. She no longer knows what was in it, or who.",
@@ -86,6 +88,10 @@ export const AIRED = {
     ["encounter", "walked into the belfry in a storm and rang the bell with his fist"],
     ["flashback", "remembered the night Hina asked for a story and he said five more minutes"],
     ["setback", "met the Bellkeeper face to face and lost"],
+    ["training", "sat still until a bell in his hand stopped ringing"],
+    ["change", "slept for one hour, and woke with a wing burned into his arm"],
+    ["showdown", "fell asleep on purpose and laid his hand on the bell inside the dream"],
+    ["origin", "raced a whale made of night sky down the coast road"],
   ],
   sumire: [
     ["origin", "folded her nine hundred and ninety-ninth crane and let it fly"],
@@ -93,16 +99,26 @@ export const AIRED = {
     ["encounter", "drowned the Blanks on the ink bridge, and found nothing behind the masks"],
     ["flashback", "remembered folding her own memory, and not what was in it"],
     ["setback", "lost six hundred cranes in one night"],
+    ["training", "learned to fight with the ink already under her skin"],
+    ["change", "wrote every name she could remember on her own hands"],
+    ["showdown", "unfolded her thousandth crane instead of wishing on it"],
+    ["origin", "walked into the Shiranui Inn and asked about the guest in room seven"],
   ],
 };
 
-/** Where the story writer picks them up. */
+/** Raised when what ships with the site moves on, so a service that has only the older opening catches up once. */
+export const OPENING = 2;
+
+/** Where the story writer picks them up: season one told in full, and the first episode of season two. */
 export function openingStory(id, at = new Date().toISOString()) {
   const log = AIRED[id].map(([kind, summary], i) => ({ ep: i + 1, kind, summary: `${ORIGINALS[id].name} ${summary}.`, at }));
+  const one = PLANS[id], two = PLANS_2[id], order = ["origin", "quiet", "encounter", "flashback", "setback", "training", "change", "showdown"];
   return {
-    beat: log.length, at, episodeAt: at, bible: ORIGINALS[id].bible, plans: { 0: PLANS[id] }, log,
-    past: log.map(({ ep, kind, summary }) => ({ ep, kind, season: 0, summary })),
+    opening: OPENING, beat: log.length, at, episodeAt: at, bible: ORIGINALS[id].bible, plans: { 0: one, 1: two }, titles: { 0: one.title, 1: two.title }, log,
+    past: log.map(({ ep, kind, summary }) => ({ ep, kind, season: Math.floor((ep - 1) / 8), summary })),
+    journey: [`Season 1 "${one.title.en}": ${one.logline} Ended: ${one.ends_with} Learned: ${one.ends_knowing}`],
+    orders: { 0: order, 1: order }, styles: { 1: two.style }, looks: { 1: LOOKS_2[id] }, side: SIDE_2[id],
     bonds: {}, traits: [], forms: [],
-    foes: [{ ...FOES[id], season: 0, firstEp: 3, lastEp: 5, met: 2, beaten: false }],
+    foes: [{ ...FOES[id], season: 0, firstEp: 3, lastEp: 8, met: 3, beaten: true }],
   };
 }

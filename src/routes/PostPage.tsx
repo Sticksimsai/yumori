@@ -1,5 +1,5 @@
 import { Link, useParams } from "react-router-dom";
-import { api, type Post } from "../lib/data";
+import { api, epTag, type Post } from "../lib/data";
 import { useRemote } from "../lib/remote";
 import { Head, Shell } from "../components/ui";
 import { PostCard } from "../components/media";
@@ -22,7 +22,7 @@ export default function PostPage() {
   const near = api.posts().filter((x: Post) => x.charId === c.id && x.id !== p.id && !x.replyTo).slice(0, 4);
   return (
     <Shell rail={<HomeRail />}>
-      <Head title={p.title?.en ?? `${c.name}${p.ep ? `, episode ${p.ep}` : ""}`} back />
+      <Head title={p.title?.en ?? `${c.name}${p.ep ? `, ${epTag(p.ep)}` : ""}`} back />
       {parent && <PostCard p={parent} />}
       <PostCard p={p} />
       {season && season.items.length > 1 && <Link className="pp-watch" to={`/watch/${c.id}?s=${season.no}&p=${p.id}`}><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" fill="currentColor" /></svg><span>Watch season {season.no} from here</span><span className="mu">{season.items.length} episodes</span></Link>}

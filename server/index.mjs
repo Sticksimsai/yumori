@@ -67,7 +67,7 @@ if (vanity) {
 const publish = (posts) => {
   store.posts.unshift(...posts);
   // Room for 400. The story itself (videos and numbered beats) outlives the small talk between episodes.
-  for (let i = store.posts.length - 1; store.posts.length > 400 && i >= 60; i--) if (!store.posts[i].beat && !store.posts[i].video && !store.posts[i].debut) store.posts.splice(i, 1);
+  for (let i = store.posts.length - 1; store.posts.length > 400 && i >= 60; i--) if (!store.posts[i].beat && !store.posts[i].video && !store.posts[i].debut && !store.posts[i].season) store.posts.splice(i, 1);
   store.posts.length = Math.min(store.posts.length, 400);
 };
 
