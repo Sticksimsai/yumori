@@ -31,7 +31,7 @@ export const settings = (env = process.env) => {
     rate: num("CLIP_RATE_USD", 1), cap: num("CLIP_CAP_USD", 25), minViews: num("CLIP_MIN_VIEWS", 1000), holdDays: 7,
     share: Math.min(1, num("CLIP_FEE_SHARE", 0.2)), weeklyUsd: num("CLIP_WEEKLY_USD", null), weeklyMax: num("CLIP_WEEKLY_MAX_USD", null),
     perWeek: num("CLIP_MAX_PER_WEEK", 5), minAgeDays: num("CLIP_MIN_ACCOUNT_DAYS", 30), minFollowers: num("CLIP_MIN_FOLLOWERS", 25),
-    minSeconds: 7, maxSeconds: 60, xDaily: num("X_DAILY_USD", 3), handle: (env.CLIP_HANDLE || "YumoriStudios").replace(/^@/, ""),
+    minSeconds: 7, maxSeconds: 60, xDaily: num("X_DAILY_USD", 3), handle: (env.CLIP_HANDLE || "UseYumeStudios").replace(/^@/, ""),
   };
 };
 
@@ -42,7 +42,7 @@ export const rulesText = (s = settings({})) => [
   ["Cut it yourself", "Make your own edit from the full episodes here. Don't repost our posts, a whole episode or someone else's clip."],
   ["Post from the account you signed in with", "Upload the video straight to X as a new post. Replies, quotes, reposts and reused videos don't count."],
   [`${s.minSeconds} to ${s.maxSeconds} seconds`, "One video, no other media in the post."],
-  [`Tag @${s.handle} and the character`, "For example #BaekRyu or #Kurayami. One character per post, so we know whose series it lifts."],
+  [`Tag @${s.handle} and the character`, "For example #Hayato or #Sumire. One character per post, so we know whose series it lifts."],
   ["Write #ad in the post", "You're being paid for it, so people have to be told. No #ad, no payout."],
   ["No coins, prices or promises", "No tickers, contract addresses, price talk or \"buy\". Talk about the anime."],
   ["Real views only", "No bought views, engagement groups, bots or giveaways for likes. One account and one wallet per person."],

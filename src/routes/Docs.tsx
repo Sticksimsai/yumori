@@ -26,7 +26,7 @@ const LENGTHS = [4, 5, 8, 10, 15] as const;
 const usd = (n: number) => `$${n.toFixed(2)}`;
 
 /** Clipping terms, used until the live ones arrive. Same numbers as the service's own defaults. */
-const TERMS = { open: false, early: false, rate: 1, cap: 25, minViews: 1000, holdDays: 7, perWeek: 5, minSeconds: 7, maxSeconds: 60, minAgeDays: 30, minFollowers: 25, feeShare: 0.2, handle: "YumoriStudios", rules: [] as { title: string; text: string }[] };
+const TERMS = { open: false, early: false, rate: 1, cap: 25, minViews: 1000, holdDays: 7, perWeek: 5, minSeconds: 7, maxSeconds: 60, minAgeDays: 30, minFollowers: 25, feeShare: 0.2, handle: "UseYumeStudios", rules: [] as { title: string; text: string }[] };
 
 const LAUNCH = [
   { t: "Describe them", d: "Name, kanji, world, a bio in their voice, and how they look." },

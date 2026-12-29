@@ -17,7 +17,7 @@ const quiet = { log() {}, warn() {}, error() {} };
 
 function world(env = {}) {
   const w = { t: T0, posts: {}, users: {}, xid: "111", xname: "clipper", calls: [], db: { data: { clippers: {}, sessions: {}, clips: {}, payouts: {}, weeks: {}, admins: {}, spend: {}, log: [] }, durable: true, save: async () => {} }, earned: 10 };
-  w.post = (id, over = {}) => { w.posts[id] = { id, author_id: w.xid, created_at: new Date(w.t - 60_000).toISOString(), text: "He hit quietly. @YumoriStudios #BaekRyu #ad https://t.co/abc", attachments: { media_keys: [`m${id}`] }, public_metrics: { impression_count: 100, like_count: 5, retweet_count: 1, quote_count: 0, reply_count: 1, bookmark_count: 1 }, media: { media_key: `m${id}`, type: "video", duration_ms: 21_000 + Number(id) % 997, public_metrics: { view_count: 60 } }, ...over }; return w.posts[id]; };
+  w.post = (id, over = {}) => { w.posts[id] = { id, author_id: w.xid, created_at: new Date(w.t - 60_000).toISOString(), text: "He hit quietly. @UseYumeStudios #BaekRyu #ad https://t.co/abc", attachments: { media_keys: [`m${id}`] }, public_metrics: { impression_count: 100, like_count: 5, retweet_count: 1, quote_count: 0, reply_count: 1, bookmark_count: 1 }, media: { media_key: `m${id}`, type: "video", duration_ms: 21_000 + Number(id) % 997, public_metrics: { view_count: 60 } }, ...over }; return w.posts[id]; };
   w.metrics = (id, v, l, vv = v * 0.5) => { Object.assign(w.posts[id].public_metrics, { impression_count: v, like_count: l, reply_count: Math.round(l / 8), bookmark_count: Math.round(l / 6), retweet_count: Math.round(l / 5) }); w.posts[id].media.public_metrics.view_count = vv; };
   const json = (x, status = 200) => new Response(JSON.stringify(x), { status });
   w.fetcher = async (u, o) => {
@@ -47,7 +47,7 @@ test("only a genuine, current Privy token for this app signs in, and only with X
 
 test("the owner handle is tied to the first X account that used it", async () => {
   const w = world();
-  assert.equal((await (async () => { w.xid = "900"; w.xname = "YumoriStudios"; return w.c.session(jwt()); })()).admin, true);
+  assert.equal((await (async () => { w.xid = "900"; w.xname = "UseYumeStudios"; return w.c.session(jwt()); })()).admin, true);
   w.xid = "901"; // someone else picks the name up after a rename
   assert.equal((await w.c.session(jwt())).admin, false);
 });
@@ -60,7 +60,7 @@ test("links", () => {
 
 test("every rule is checked, and says what to fix", () => {
   const s = settings({}), clipper = { joinedAt: T0 - 10 * D, x: { id: "1", username: "me" } }, series = [{ id: "baekryu", tag: "#BaekRyu" }, { id: "kurayami", tag: "#Kurayami" }];
-  const ok = { id: "5", author_id: "1", created_at: new Date(T0 - H).toISOString(), text: "wow @yumoristudios #baekryu #AD" };
+  const ok = { id: "5", author_id: "1", created_at: new Date(T0 - H).toISOString(), text: "wow @useyumestudios #baekryu #AD" };
   const vid = [{ type: "video", duration_ms: 20_000 }], user = { created_at: "2024-01-01T00:00:00Z", public_metrics: { followers_count: 50 } };
   const bad = (p, m = vid, u = user) => judge({ post: { ...ok, ...p }, media: m, user: u, clipper, series, now: T0, s }).rules.filter((r) => !r.ok).map((r) => r.id);
   assert.deepEqual(bad({}), []);
@@ -71,10 +71,10 @@ test("every rule is checked, and says what to fix", () => {
   assert.deepEqual(bad({ entities: { urls: [{ expanded_url: "https://x.com/me/status/5/video/1" }] } }), []);
   assert.deepEqual(bad({}, [{ type: "video", duration_ms: 90_000 }]), ["length"]);
   assert.deepEqual(bad({ text: "wow #baekryu #ad" }), ["handle"]);
-  assert.deepEqual(bad({ text: "wow @YumoriStudiosFan #baekryu #ad" }), ["handle"]);
-  assert.deepEqual(bad({ text: "@YumoriStudios #baekryu #kurayami #ad" }), ["series"]);
-  assert.deepEqual(bad({ text: "@YumoriStudios #baekryu #adventure" }), ["ad"]);
-  for (const t of ["$BAEK", "100x", "buy now", `ca ${WALLET}`]) assert.deepEqual(bad({ text: `@YumoriStudios #baekryu #ad ${t}` }), ["money"], t);
+  assert.deepEqual(bad({ text: "wow @UseYumeStudiosFan #baekryu #ad" }), ["handle"]);
+  assert.deepEqual(bad({ text: "@UseYumeStudios #baekryu #kurayami #ad" }), ["series"]);
+  assert.deepEqual(bad({ text: "@UseYumeStudios #baekryu #adventure" }), ["ad"]);
+  for (const t of ["$BAEK", "100x", "buy now", `ca ${WALLET}`]) assert.deepEqual(bad({ text: `@UseYumeStudios #baekryu #ad ${t}` }), ["money"], t);
   assert.deepEqual(bad({ created_at: new Date(T0 - 3 * D).toISOString() }), ["fresh"]);
   assert.deepEqual(bad({}, vid, { created_at: new Date(T0 - 5 * D).toISOString(), public_metrics: { followers_count: 2 } }), ["age", "followers"]);
 });
@@ -117,7 +117,7 @@ test("submit, watch for 7 days, review, close the week, pay once", async () => {
   assert.equal(c.state, "watching");
   assert.equal(JSON.stringify(c).includes("flags"), false);
   await assert.rejects(w.c.submit(me, "https://x.com/clipper/status/10003"), code("already_in"));
-  const owner = await w.join("900", "YumoriStudios");
+  const owner = await w.join("900", "UseYumeStudios");
   const thief = await w.join("222", "thief", OWNER);
   await assert.rejects(w.c.submit(thief, "https://x.com/clipper/status/10003"), code("already_in"));
   w.post("10004", { author_id: "111" });
@@ -150,7 +150,7 @@ test("removing #ad, or deleting the post, voids the clip", async () => {
   const w = world(), me = await w.join("111", "clipper", WALLET);
   w.post("20001"); w.post("20002");
   await w.c.submit(me, "https://x.com/clipper/status/20001"); await w.c.submit(me, "https://x.com/clipper/status/20002");
-  w.posts["20001"].text = "@YumoriStudios #BaekRyu"; delete w.posts["20002"];
+  w.posts["20001"].text = "@UseYumeStudios #BaekRyu"; delete w.posts["20002"];
   w.t += 4 * H; await w.c.tick();
   assert.equal(w.db.data.clips["20001"].state, "void");
   assert.match(w.db.data.clips["20001"].reason, /#ad/);
@@ -171,7 +171,7 @@ test("the pot is a share of the week's creator fees, and a failed read never shr
 
 test("a copied file is flagged, three rejections ban, and the series being clipped gets paced up", async () => {
   const w = world(), a = await w.join("111", "a", WALLET); w.post("30001"); await w.c.submit(a, "x.com/a/status/30001");
-  const b = await w.join("222", "b", OWNER), owner = await w.join("900", "YumoriStudios");
+  const b = await w.join("222", "b", OWNER), owner = await w.join("900", "UseYumeStudios");
   w.xid = "222"; w.post("31998"); w.posts["31998"].media.duration_ms = w.posts["30001"].media.duration_ms;
   await w.c.submit(b, "x.com/b/status/31998");
   assert.ok(w.c.admin().clips.find((c) => c.id === "31998").flags.some((f) => f.id === "same_file"));

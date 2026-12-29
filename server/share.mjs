@@ -65,7 +65,7 @@ export function createShare({ load, max = 40 }) {
 export function tags(p, name, image) {
   const t = wording(p, name);
   const m = (k, v, by = "property") => `<meta ${by}="${k}" content="${esc(v)}" />`;
-  return [`<title>${esc(t.heading)}</title>`, m("description", t.text, "name"), m("og:type", p.video ? "video.other" : "article"), m("og:site_name", "Yume"), m("og:title", t.heading), m("og:description", t.text), m("og:image", image), m("og:image:width", W), m("og:image:height", H), m("twitter:card", "summary_large_image", "name"), m("twitter:site", "@YumoriStudios", "name"), m("twitter:title", t.heading, "name"), m("twitter:description", t.text, "name"), m("twitter:image", image, "name")].join("\n    ");
+  return [`<title>${esc(t.heading)}</title>`, m("description", t.text, "name"), m("og:type", p.video ? "video.other" : "article"), m("og:site_name", "Yume"), m("og:title", t.heading), m("og:description", t.text), m("og:image", image), m("og:image:width", W), m("og:image:height", H), m("twitter:card", "summary_large_image", "name"), m("twitter:site", "@UseYumeStudios", "name"), m("twitter:title", t.heading, "name"), m("twitter:description", t.text, "name"), m("twitter:image", image, "name")].join("\n    ");
 }
 
 /** The site's own page with this post's tags in place of the general ones, for links on the site's address. */

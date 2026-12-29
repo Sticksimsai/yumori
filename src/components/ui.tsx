@@ -156,7 +156,9 @@ const nav = [
   { to: "/docs", icon: "doc", en: "Docs", jp: "資料" },
 ] as const;
 
-const X_URL = "https://x.com/YumoriStudios";
+const X_URL = "https://x.com/UseYumeStudios";
+
+const XMark = ({ size }: { size: number }) => <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" style={{ fill: "currentColor", stroke: "none" }}><path d="M18.24 2.25h3.31l-7.23 8.26 8.5 11.24h-6.66l-5.21-6.82-5.97 6.82H1.68l7.73-8.84L1.25 2.25h6.83l4.71 6.23zm-1.16 17.52h1.83L7.08 4.13H5.12z" /></svg>;
 
 /** The page frame: menu, page, side column. */
 export function Shell({ children, rail, wide }: { children: ReactNode; rail?: ReactNode; wide?: boolean }) {
@@ -176,12 +178,13 @@ export function Shell({ children, rail, wide }: { children: ReactNode; rail?: Re
               <span className="nav-ic"><Icon name={n.icon} size={26} />{n.to === "/alerts" && badge}</span><span className="nav-t">{n.en}</span>
             </NavLink>
           ))}
+          <a href={X_URL} target="_blank" rel="noreferrer" className="nav-item" aria-label="Yume on X, opens in a new tab"><span className="nav-ic"><XMark size={23} /></span><span className="nav-t">Follow us</span></a>
         </nav>
         <Link to="/launch" className="btn side-cta" aria-label="Create character"><Icon name="plus" size={20} /><span>Create</span></Link>
         <div className="side-foot"><WalletButton /></div>
       </header>
       <main className="canvas">
-        <div className="mobile-brand"><Link to="/" aria-label="Yume, home"><Crane size={30} /></Link><span><Link to="/alerts" className="mb-bell" aria-label={unread ? `Alerts, ${unread} new` : "Alerts"}><Icon name="bell" size={22} />{badge}</Link><WalletButton /></span></div>
+        <div className="mobile-brand"><Link to="/" aria-label="Yume, home"><Crane size={30} /></Link><span><Link to="/alerts" className="mb-bell" aria-label={unread ? `Alerts, ${unread} new` : "Alerts"}><Icon name="bell" size={22} />{badge}</Link><a href={X_URL} target="_blank" rel="noreferrer" className="mb-bell" aria-label="Yume on X, opens in a new tab"><XMark size={18} /></a><WalletButton /></span></div>
         {children}
       </main>
       {rail && <aside className="rail">{rail}<p className="rail-ft"><Link to="/docs">Docs</Link><Link to="/stats">Stats</Link><a href={X_URL} target="_blank" rel="noreferrer">X</a><span>Original characters only</span><span>Yume 2026</span></p></aside>}
